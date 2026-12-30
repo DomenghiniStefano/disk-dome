@@ -36,7 +36,7 @@ const CHUNK_WITHOUT_OUTPUT: ScanError = ScanError::BadMft("chunk without output"
 const DOS_NAME: u8 = flag::SCAN_SCRATCH;
 
 /// Why a scan could not run. Codes and values only: the interface turns them into sentences.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScanError {
     /// Opening the volume was refused: administrator rights are needed.
     NotAdmin,
@@ -92,8 +92,10 @@ pub trait Source: Sync {
         DEFAULT_CLUSTER
     }
     /// Hands `$Secure`'s `$SDS` stream, every security descriptor of the volume, to `read`: where the owners come
-    /// from. Nothing where it cannot be read (a dump, a generator).
-    fn security_descriptors(&self, _read: &mut dyn FnMut(&[u8])) {}
+    /// from. Nothing where there is none to read (a dump, a generator); the error when a volume's cannot be read.
+    fn security_descriptors(&self, _read: &mut dyn FnMut(&[u8])) -> Result<(), ScanError> {
+        Ok(())
+    }
     /// The USN journal: the bytes of records it holds, and the output of `FSCTL_READ_USN_JOURNAL` from its first
     /// record. `None` where there is none to read.
     fn journal(&self) -> Option<(u64, Vec<u8>)> {
@@ -161,6 +163,8 @@ pub struct ScanReport {
     pub extension_records: u64,
     pub extra_links: u64,
     pub tree: FinishStats,
+    /// Why the owners could not be read from `$Secure`: the scan goes on without them (`owner:` matches nothing).
+    pub owners_unread: Option<ScanError>,
 }
 
 fn chunk_len(source: &impl Source, opts: &Options) -> usize {
@@ -466,7 +470,7 @@ pub fn scan_with_progress(
     apply_data_extras(&mut tree, &outs);
     report.extra_links = append_links(&mut tree, &outs, &bases);
     let side_start = Instant::now();
-    report.records_in_use = attach_side(&mut tree, source, outs);
+    attach_side(&mut tree, source, outs, &mut report);
     report.side = side_start.elapsed();
     settle_flags(&mut tree);
     report.merge = start.elapsed();
@@ -664,8 +668,14 @@ fn append_links(tree: &mut Tree, outs: &[ChunkOut], bases: &[u32]) -> u64 {
 }
 
 /// Merges the chunks' side tables into the tree, reads the owners from `$Secure` and the journal's numbers, and
-/// records the volume's facts; returns the records in use. The chunks' outputs are freed before the merge.
-fn attach_side(tree: &mut Tree, source: &impl Source, mut outs: Vec<ChunkOut>) -> u64 {
+/// records the volume's facts; counts the records in use and says why the owners are missing into `report`. The
+/// chunks' outputs are freed before the merge.
+fn attach_side(
+    tree: &mut Tree,
+    source: &impl Source,
+    mut outs: Vec<ChunkOut>,
+    report: &mut ScanReport,
+) {
     let sides: Vec<ChunkSide> = outs
         .iter_mut()
         .map(|o| std::mem::take(&mut o.side))
@@ -674,9 +684,11 @@ fn attach_side(tree: &mut Tree, source: &impl Source, mut outs: Vec<ChunkOut>) -
     drop(outs);
     tree.side = side::merge(&sides, to_u32(tree.len() as u64));
     drop(sides);
-    source.security_descriptors(&mut |sds| {
-        (tree.side.owner_sids, tree.side.owners) = side::owners_from_sds(sds);
-    });
+    report.owners_unread = source
+        .security_descriptors(&mut |sds| {
+            (tree.side.owner_sids, tree.side.owners) = side::owners_from_sds(sds);
+        })
+        .err();
     let (usn_bytes, usn_first_time) = source.journal().map_or((0, 0), |(bytes, read)| {
         (bytes, side::first_usn_time(&read).unwrap_or(0))
     });
@@ -687,7 +699,7 @@ fn attach_side(tree: &mut Tree, source: &impl Source, mut outs: Vec<ChunkOut>) -
         usn_bytes,
         usn_first_time,
     });
-    records_in_use
+    report.records_in_use = records_in_use;
 }
 
 /// Turns the scan's flags into the tree's: a base record in use with a name (or the root) stays present, anything

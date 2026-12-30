@@ -255,6 +255,9 @@ fn run_scan(source: &impl Source, args: &Args, drive: char) -> Result<u64, Strin
         tree.side.owner_sids.len(),
         secs(r.side)
     );
+    if let Some(e) = r.owners_unread {
+        println!("owners not read: {e}");
+    }
     println!(
         "root: size {:.3} GB, allocated {:.3} GB",
         tree.size[tree.root as usize] as f64 / 1e9,

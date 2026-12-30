@@ -3,10 +3,12 @@
 use diskdome_core::{ScanProgress, flag};
 
 use crate::pipeline::{
-    DEFAULT_CHUNK_BYTES, DEFAULT_THREADS, Options, ScanError, scan, scan_with_progress,
+    DEFAULT_CHUNK_BYTES, DEFAULT_THREADS, Options, ScanError, Source, scan, scan_with_progress,
 };
 use crate::record::{NS_DOS, NS_POSIX, NS_WIN32, NS_WIN32_AND_DOS};
-use crate::synthetic::{EXTENSIONS, MemorySource, RecordSpec, SyntheticSource, write_record};
+use crate::synthetic::{
+    EXTENSIONS, MemoryReader, MemorySource, RecordSpec, SyntheticSource, write_record,
+};
 
 const RS: usize = 1024;
 
@@ -511,4 +513,53 @@ fn the_scans_scratch_bits_are_cleared_before_hand_out() {
             "entry {i}: {f:#010b}"
         );
     }
+}
+
+/// A volume whose `$Secure` cannot be read is scanned without its owners, and the report says why.
+#[test]
+fn owners_that_cannot_be_read_are_reported() {
+    const DENIED: ScanError = ScanError::Io {
+        op: "ReadFile",
+        code: 5,
+    };
+    struct NoSecure(MemorySource);
+    impl Source for NoSecure {
+        type Reader<'a> = MemoryReader<'a>;
+        fn open_reader(&self) -> Result<Self::Reader<'_>, ScanError> {
+            self.0.open_reader()
+        }
+        fn len(&self) -> u64 {
+            self.0.len()
+        }
+        fn record_size(&self) -> usize {
+            self.0.record_size()
+        }
+        fn alignment(&self) -> usize {
+            self.0.alignment()
+        }
+        fn security_descriptors(&self, _read: &mut dyn FnMut(&[u8])) -> Result<(), ScanError> {
+            Err(DENIED)
+        }
+    }
+    let root = |r: u64, rec: &mut [u8]| {
+        if r == 5 {
+            write_record(
+                rec,
+                r,
+                &RecordSpec {
+                    dir: true,
+                    names: &[(5, ".", NS_WIN32_AND_DOS)],
+                    ..RecordSpec::default()
+                },
+            );
+        }
+    };
+    let (tree, report) = scan(&NoSecure(image(24, root)), &small_options()).expect("scan");
+    assert_eq!(report.owners_unread, Some(DENIED));
+    assert!(tree.side.owner_sids.is_empty());
+    let (_, report) = scan(&image(24, root), &small_options()).expect("scan");
+    assert_eq!(
+        report.owners_unread, None,
+        "a memory image has no $Secure: nothing to read, nothing failed"
+    );
 }

@@ -221,7 +221,9 @@ API hides the inner flags of cloud placeholders), hard links for 99.97%. `verify
    (at most 64 MB, parsed in the buffer it was read into; runs continued in an attribute list are left out) and each
    descriptor's owner SID kept once, found again through a `BTreeMap` for that pass only (`$SDS` is written in
    256 KiB blocks each followed by its mirror, skipped; descriptor numbers past 16 bits, which `Tree::security` never
-   holds, are skipped too); the USN journal is queried
+   holds, are skipped too). When `$SDS` cannot be read (a read fails, larger than 64 MB, its runs do not hold
+   together) the scan goes on without owners and `ScanReport::owners_unread` says why (`diskdome-cli scan` prints
+   it); the USN journal is queried
    (`FSCTL_QUERY_USN_JOURNAL`) and read once from its first record (`FSCTL_READ_USN_JOURNAL`), read-only. Every
    length and offset read there, as in the records, is checked before use.
 6. Sum sizes in one bottom-up pass (sequential: 0.55 s for 14 million entries; parallel only if it matters).
