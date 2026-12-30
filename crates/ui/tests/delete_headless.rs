@@ -17,7 +17,7 @@ use diskdome_platform::file_ops::FileError;
 use diskdome_ui::commands::{self, Command, CommandState};
 use diskdome_ui::generated::{
     ActionProblem, CheckboxState, CommandReason, DeleteApi, DeleteBlock, DeleteKind, DeleteSpecial,
-    FiltersApi, MainWindow, NoticeApi, NoticeWhat, OperationKind, OperationsApi,
+    FiltersApi, MainWindow, NoticeApi, NoticeWhat, OperationKind, OperationState, OperationsApi,
 };
 use diskdome_ui::table_cells::size_text;
 use diskdome_ui::test_tree::wide_drive;
@@ -559,6 +559,34 @@ fn stop_and_close_ends_the_job_after_its_item() {
         vec![at_root("file0.txt")],
         "the item in hand, none after it"
     );
+}
+
+/// § 6.13 «Stop»: a job stopped from its row in the status bar says «Stopping…», then ends after the item in hand.
+#[test]
+fn stop_in_the_status_bar_ends_the_job_after_its_item() {
+    let (mut headless, window, ops, drive) = scanned();
+    let files = show_files(&mut headless, &window, &drive, &[GIB; 3]);
+    ops.gate.hold();
+    ask_recycle(&mut headless, &window, &drive, &files);
+    window.global::<DeleteApi>().invoke_answered(true);
+    wait_until(&mut headless, || ops.gate.reached());
+
+    let api = window.global::<OperationsApi>();
+    let operations = api.get_operations();
+    let id = operations.row_data(0).expect("the job's row").id;
+    api.invoke_stop_requested(id);
+    assert_eq!(
+        operations.row_data(0).map(|row| row.state),
+        Some(OperationState::Stopping)
+    );
+    ops.gate.open();
+    done(&mut headless);
+    assert_eq!(
+        ops.recycled(),
+        vec![at_root("file0.txt")],
+        "the item in hand, none after it"
+    );
+    assert_eq!(operations.row_count(), 0, "the row goes with the job");
 }
 
 /// The edits wait while a reader holds the tree: the window never blocks on it, and the outcomes are taken once it is

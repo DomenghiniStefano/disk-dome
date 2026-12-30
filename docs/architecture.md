@@ -552,13 +552,14 @@ Measured (cards 4.T4 and 4.T10, `cargo run -p diskdome-treemap --release --examp
 - Text through `@tr()`.
 - The main window (`ui/app.slint`) composes the screens of `ui/screens/` (title bar, toolbar, section bar, Start,
   a drive's call to action, status bar), which talk to Rust through their globals (`DrivesApi`, `WindowApi`,
-  `OperationsApi`), answered in `src/main_window.rs`. This PC's volumes are read on a worker thread and become the
-  drive tabs (local drives) and the «+» menu (network drives), as the same `Drive` rows the Kit's fake PC uses
-  (`src/drives.rs`). The own title bar is taken over once the native window exists (`src/title_bar.rs`). Alt+Space
-  and a right click on its drag area open the app's own window menu (`ui/app.slint`), Windows' items with its names;
-  Move and Size go back to Windows (`WM_SYSCOMMAND`), so moving and sizing with the arrows stay native. A window that
-  loses the pointer in the middle of a drag (its mouse capture taken with a button held, another window activated)
-  tells Slint the pointer left it, which ends the drag.
+  `OperationsApi`), answered in `src/main_window.rs`; the status bar's operations have one owner, `src/operations.rs`
+  (the scans' and the file actions' rows, one count of ids, each «Stop» sent by the row's kind). This PC's volumes
+  are read on a worker thread and become the drive tabs (local drives) and the «+» menu (network drives), as the same
+  `Drive` rows the Kit's fake PC uses (`src/drives.rs`). The own title bar is taken over once the native window
+  exists (`src/title_bar.rs`). Alt+Space and a right click on its drag area open the app's own window menu
+  (`ui/app.slint`), Windows' items with its names; Move and Size go back to Windows (`WM_SYSCOMMAND`), so moving and
+  sizing with the arrows stay native. A window that loses the pointer in the middle of a drag (its mouse capture taken
+  with a button held, another window activated) tells Slint the pointer left it, which ends the drag.
 - A scan that gives a tree writes one line to stderr (`src/scan.rs`): the root, walk or index, done or stopped, the
   seconds from «Scan» (a UAC prompt included) to the tree in the window, the files and folders counted, and the app's
   peak committed memory since its launch (not the elevated scanner's).

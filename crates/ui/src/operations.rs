@@ -1,15 +1,24 @@
 //! The answers DiskDome's ActionProgress cannot compute in Slint (`ui/components/operation.slint`,
 //! `crates/ui/ui/components/action-progress.slint`): each running operation's figures and all of them together weighted
 //! by size, as the formatting helpers write them (`table_cells`), and the status bar item's tooltip, one line per
-//! operation worded by `OperationLook`; and whether an operation is still running, for the popup's focus. Pure
-//! functions over the plain `Operation` rows; `install` wires them on a window.
+//! operation worded by `OperationLook`; and whether an operation is still running, for the popup's focus. It also owns
+//! the status bar's rows: one model, their ids, and Stop sent by each row's kind; `install` and `install_rows` wire
+//! them on a window.
 //!
-//! The screen keeps one model of the operations and changes its rows: a new model at every change would build the
-//! popup's rows again and take the focus from a «Stop» (`docs/slint.md`, Slint 1.19 traps).
+//! The main window's status bar has one owner of its operations ([`install_rows`]): the scans' rows (`crate::scan`)
+//! and the file actions' (`crate::file_actions`) in one model, their ids from one count, each «Stop» sent by the row's
+//! kind to what runs it. The rows change in place: a new model at every change would build the popup's rows again and
+//! take the focus from a «Stop» (`docs/slint.md`, Slint 1.19 traps).
 
-use slint::{ComponentHandle, ModelRc, SharedString};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
-use crate::generated::{Operation, OperationFigures, OperationLook, OperationNav};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+
+use crate::generated::{
+    MainWindow, Operation, OperationFigures, OperationKind, OperationLook, OperationNav,
+    OperationsApi,
+};
 use crate::table_cells::{percent_text, size_of_text, size_text};
 use dome_ui::model::tracked;
 
@@ -36,6 +45,83 @@ where
     });
     // Last: the bindings that read an answer before it was wired read it again now.
     nav.set_wired(true);
+}
+
+thread_local! {
+    // The main window's operations, one per thread (each test runs its own), and the last id given.
+    static ROWS: RefCell<Rc<VecModel<Operation>>> = RefCell::default();
+    static LAST_ID: Cell<i32> = const { Cell::new(0) };
+}
+
+/// Gives the main window's status bar its operations (`OperationsApi`) and sends each «Stop» to what runs its row: call
+/// it before `scan::install` and `file_actions::install`, which add rows.
+pub fn install_rows(window: &MainWindow) {
+    let rows = Rc::new(VecModel::default());
+    let api = window.global::<OperationsApi>();
+    api.set_operations(ModelRc::from(rows.clone()));
+    ROWS.set(rows);
+    LAST_ID.set(0);
+    api.on_stop_requested(stop);
+}
+
+/// A new operation's id, counted up from 1, one count for every kind: a «Stop» names one row.
+pub fn new_id() -> i32 {
+    let id = LAST_ID.get() + 1;
+    LAST_ID.set(id);
+    id
+}
+
+/// Adds `row` to the status bar, its id from [`new_id`].
+pub fn push(row: Operation) {
+    rows().push(row);
+}
+
+/// Changes the status bar's row `id`, if it has one.
+pub fn update(id: i32, change: impl FnOnce(&mut Operation)) {
+    let rows = rows();
+    if let Some(at) = position(&rows, id)
+        && let Some(mut row) = rows.row_data(at)
+    {
+        change(&mut row);
+        rows.set_row_data(at, row);
+    }
+}
+
+/// Takes the status bar's row `id` away.
+pub fn remove(id: i32) {
+    let rows = rows();
+    if let Some(at) = position(&rows, id) {
+        rows.remove(at);
+    }
+}
+
+/// The model, cloned out: no borrow spans a call into Slint.
+fn rows() -> Rc<VecModel<Operation>> {
+    ROWS.with_borrow(Rc::clone)
+}
+
+fn position(rows: &VecModel<Operation>, id: i32) -> Option<usize> {
+    rows.iter().position(|row| row.id == id)
+}
+
+/// «Stop» on the row `id`: its kind says what runs it.
+fn stop(id: i32) {
+    let rows = rows();
+    let Some(kind) = position(&rows, id)
+        .and_then(|at| rows.row_data(at))
+        .map(|row| row.kind)
+    else {
+        return;
+    };
+    match kind {
+        OperationKind::Scan => crate::scan::stop_operation(id),
+        OperationKind::Recycle
+        | OperationKind::Delete
+        | OperationKind::Restore
+        | OperationKind::Move => crate::file_actions::stop(id),
+        // Nothing in the app runs these yet: only the Kit shows them.
+        OperationKind::Copy | OperationKind::Compare | OperationKind::Export => {}
+    }
 }
 
 /// `done` of `total` bytes: the ratio, «1.20» of «4.20 GB» and «28.6%»; with no `total` known, the bytes done alone

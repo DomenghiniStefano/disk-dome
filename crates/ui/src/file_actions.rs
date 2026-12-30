@@ -30,7 +30,7 @@ use std::sync::{Arc, RwLock, TryLockError, Weak as TreeWeak};
 
 use diskdome_core::{Arrived, Clusters, NONE, Replaced, Returning, SharedTree, Tree};
 use diskdome_platform::file_ops::{Conflict, FileError, Recycled};
-use slint::{CloseRequestResponse, ComponentHandle, Model, Timer, TimerMode, VecModel, Weak};
+use slint::{CloseRequestResponse, ComponentHandle, Timer, TimerMode, Weak};
 
 pub(crate) use self::delete_dialogs::{LISTED, listed_items, rows_of};
 pub use self::delete_dialogs::{delete_permanently, recycle};
@@ -45,11 +45,11 @@ use crate::explore_tree::{in_tree, read};
 use crate::file_queue::{self, Act, FileOps, NoFileOps, Outcome, Running, Task, To};
 use crate::generated::{
     DeleteApi, MainWindow, NoticeData, NoticeRowAction, NoticeWhat, Operation, OperationKind,
-    OperationState, OperationsApi,
+    OperationState,
 };
 use crate::notices::{self, NoticeAction};
 use crate::table_cells::{size_text, whole_count_text};
-use crate::{explore, scan, to_int};
+use crate::{explore, operations, scan, to_int};
 
 /// One item of a job: its entry, the folder it is (or was) in (for a move back, the folder it goes back into), its
 /// name, its path and where it goes.
@@ -134,9 +134,6 @@ struct State {
     confirmed: Option<delete_dialogs::Confirmed>,
     too_large: Option<delete_dialogs::TooLarge>,
     jobs: Vec<Job>,
-    /// The last job's id in the status bar's operations, counted down from 0: the scans' count up from 1
-    /// (`crate::scan`), so one «Stop» reaches its own.
-    last_id: i32,
     /// The last Undo step's id, counted up from 0: a notice's step 0 is none.
     last_step: i32,
     failures: Option<Failures>,
@@ -204,8 +201,8 @@ fn close(window: &MainWindow) {
 
 /// Wires the delete commands (after `commands::install`, which clears the handlers), the dialogs' answers, the
 /// notices' actions and the question before closing; the jobs' rows join the scans' in the status bar's operations
-/// (after `scan::install`, which sets them and hands each «Stop» to `stop`). The actions reach [`NoFileOps`] until
-/// `use_file_ops` gives another.
+/// (`crate::operations`, installed first, which hands a job's «Stop» to [`stop`]). The actions reach [`NoFileOps`]
+/// until `use_file_ops` gives another.
 pub fn install(window: &MainWindow) {
     use_file_ops(no_ops());
     STATE.set(State {
@@ -413,9 +410,9 @@ fn launch(
         Some(To::Here | To::Name(_)) | None => String::new(),
     };
     let running = file_queue::start(ops(), act, tasks);
-    let id = STATE.with_borrow_mut(|state| {
-        state.last_id -= 1;
-        let id = state.last_id;
+    // A rename has no row, but its id still names its job.
+    let id = operations::new_id();
+    STATE.with_borrow_mut(|state| {
         state.jobs.push(Job {
             id,
             act,
@@ -433,7 +430,6 @@ fn launch(
             back: Vec::new(),
             failed: Vec::new(),
         });
-        id
     });
     if act != Act::Restore && shown {
         explore::set_pending(window, &drive, &entries, true);
@@ -446,17 +442,15 @@ fn launch(
         Act::Rename | Act::RenameBack => None,
     };
     if let Some(kind) = kind {
-        with_rows(window, |rows| {
-            rows.push(Operation {
-                id,
-                kind,
-                state: OperationState::Running,
-                count: to_int(count),
-                subject: drive.as_str().into(),
-                total: total as f32,
-                seconds_left: -1,
-                ..Operation::default()
-            });
+        operations::push(Operation {
+            id,
+            kind,
+            state: OperationState::Running,
+            count: to_int(count),
+            subject: drive.as_str().into(),
+            total: total as f32,
+            seconds_left: -1,
+            ..Operation::default()
         });
     }
     // The drive's scan and deletes wait for the job (§ 6.13).
@@ -492,7 +486,7 @@ fn poll() {
         if finished && job.waiting.is_empty() {
             end(&window, job);
         } else {
-            show_progress(&window, &job);
+            show_progress(&job);
             kept.push(job);
         }
     }
@@ -688,49 +682,20 @@ fn moved_back(
 }
 
 /// `job`'s row in the status bar: the bytes done so far.
-fn show_progress(window: &MainWindow, job: &Job) {
+fn show_progress(job: &Job) {
     let done = job
         .running
         .progress
         .done
         .load(std::sync::atomic::Ordering::Relaxed);
-    with_row(window, job.id, |row| row.done = done as f32);
-}
-
-/// Changes the status bar's operations, the scans' and the jobs' in one model (`scan::install` sets it).
-fn with_rows(window: &MainWindow, change: impl FnOnce(&VecModel<Operation>)) {
-    let operations = window.global::<OperationsApi>().get_operations();
-    if let Some(rows) = operations.as_any().downcast_ref::<VecModel<Operation>>() {
-        change(rows);
-    }
-}
-
-/// Where the row of operation `id` is in `rows`.
-fn row_at(rows: &VecModel<Operation>, id: i32) -> Option<usize> {
-    rows.iter().position(|row| row.id == id)
-}
-
-/// Changes the status bar's row of operation `id`, if it has one.
-fn with_row(window: &MainWindow, id: i32, change: impl FnOnce(&mut Operation)) {
-    with_rows(window, |rows| {
-        if let Some(at) = row_at(rows, id)
-            && let Some(mut row) = rows.row_data(at)
-        {
-            change(&mut row);
-            rows.set_row_data(at, row);
-        }
-    });
+    operations::update(job.id, |row| row.done = done as f32);
 }
 
 /// `job` ended: its row goes, what it sent to the Recycle Bin is kept for Undo, what failed stays selected and is kept
 /// for its details, the filters count the edited tree, and its notice says the result. The selection changes only on
 /// the scan the job edited.
 fn end(window: &MainWindow, job: Job) {
-    with_rows(window, |rows| {
-        if let Some(at) = row_at(rows, job.id) {
-            rows.remove(at);
-        }
-    });
+    operations::remove(job.id);
     let shown = is_shown(&job.drive, &job.tree);
     if shown {
         if job.act != Act::Restore {
@@ -911,9 +876,9 @@ fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) 
     }
 }
 
-/// «Stop» on the status bar's row `id` (`scan::install` hands each one here too): the job ends at its next item, the
-/// rest staying where it is. Nothing for a scan's row.
-pub fn stop(window: &MainWindow, id: i32) {
+/// «Stop» on the status bar's row `id` (`crate::operations` sends a job's here): the job ends at its next item, the
+/// rest staying where it is.
+pub fn stop(id: i32) {
     let found = STATE.with_borrow(|state| {
         let job = state.jobs.iter().find(|job| job.id == id);
         if let Some(job) = job {
@@ -922,7 +887,7 @@ pub fn stop(window: &MainWindow, id: i32) {
         job.is_some()
     });
     if found {
-        with_row(window, id, |row| row.state = OperationState::Stopping);
+        operations::update(id, |row| row.state = OperationState::Stopping);
     }
 }
 
