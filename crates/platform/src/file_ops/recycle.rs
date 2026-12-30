@@ -14,6 +14,7 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::ptr::{null, null_mut};
 
+use diskdome_core::MIB;
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, MAX_PATH};
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_REPARSE_POINT, GetDriveTypeW, GetVolumeNameForVolumeMountPointW,
@@ -52,7 +53,6 @@ const DRIVE_FIXED: u32 = 3;
 const VOLUME_NAME_LEN: usize = 50;
 /// Where Windows keeps each volume's bin settings for this user.
 const BIT_BUCKET: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume";
-const MIB: u64 = 1024 * 1024;
 /// shortcut: a volume whose bin was never opened has no `MaxCapacity` yet; Windows' default is about 5 % of it, read
 /// as exactly 5 % here. A wrong guess is safe either way: too small offers the permanent delete with its confirmation,
 /// too large meets Windows' own warning.

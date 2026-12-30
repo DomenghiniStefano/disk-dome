@@ -266,7 +266,7 @@ fn sort_files(files: &mut [u32], compare: impl Fn(u32, u32) -> Ordering + Sync) 
 /// The Folder column's text (§ 4.9): the whole path of the folder holding `entry`, from the drive's root.
 fn folder_text(drive: &DriveRead<'_>, entry: u32) -> String {
     let mut text = String::new();
-    for folder in drive.trail(drive.folder_of(entry)) {
+    for folder in drive.trail(drive.tree().folder_of(entry)) {
         if !text.is_empty() && !text.ends_with(MAIN_SEPARATOR) {
             text.push(MAIN_SEPARATOR);
         }
@@ -519,7 +519,10 @@ impl<C: ExploreWindow> Model for Lister<C> {
             return None;
         }
         let drive = explore.map.drive.read();
-        ((entry as usize) < drive.tree().len()).then(|| self.row(&drive, explore, entry))
+        drive
+            .tree()
+            .contains(entry)
+            .then(|| self.row(&drive, explore, entry))
     }
 
     fn model_tracker(&self) -> &dyn ModelTracker {

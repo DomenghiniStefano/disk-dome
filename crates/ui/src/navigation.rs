@@ -17,6 +17,7 @@ use crate::explore::{self, ExplorePlace};
 use crate::filters;
 use crate::generated::{Drive, DrivesApi, MainWindow, NavApi, NoticeData, NoticeWhat, Section};
 use crate::table_cells::{size_text, whole_count_text};
+use crate::to_int;
 
 /// How many places Back keeps per tab (§ 6.11).
 pub const HISTORY_STEPS: usize = 30;
@@ -348,9 +349,9 @@ fn done_notice(drive: &str, end: ScanEnd) -> NoticeData {
     NoticeData {
         what: NoticeWhat::ScanDone,
         drive: drive.into(),
-        count: i32::try_from(end.files).unwrap_or(i32::MAX),
+        count: to_int(end.files),
         count_text: whole_count_text(end.files).into(),
-        second_count: i32::try_from(end.folders).unwrap_or(i32::MAX),
+        second_count: to_int(end.folders),
         second_count_text: whole_count_text(end.folders).into(),
         ..NoticeData::default()
     }

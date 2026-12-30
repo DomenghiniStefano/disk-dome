@@ -69,6 +69,11 @@ pub use tree::{
     DEFAULT_CLUSTER_SIZE, Entry, EntrySlots, NONE, SECURITY_OTHER, SharedTree, Tree, clusters,
 };
 
+/// The binary size units in bytes, the steps of 1024 File Explorer labels KB, MB and GB.
+pub const KIB: u64 = 1 << 10;
+pub const MIB: u64 = KIB << 10;
+pub const GIB: u64 = MIB << 10;
+
 /// Builds small trees for the tests of every module.
 #[cfg(test)]
 pub(crate) mod testing {

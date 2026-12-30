@@ -23,7 +23,7 @@ use crate::map_view::{self, Colours};
 use crate::settings::{
     self, Choice, CsvSeparator, Language, SavedScanMode, Settings, ThemeChoice, Units, mode_of,
 };
-use crate::table_cells::{self, cell, flat_row, set_units, size_cell, size_text};
+use crate::table_cells::{cell, flat_row, set_units, size_cell, size_text};
 use crate::{explore, main_window, model, navigation};
 
 /// The controls' items, in § 6.10's order, where `settings.rs` has no list (`Choice::ALL` is the others'): each index
@@ -46,7 +46,7 @@ const PREVIEW_ROWS: [(&str, u64, bool); 3] = [
     ("Windows", 32 * GB, true),
     ("pagefile.sys", 16 * GB, false),
 ];
-const GB: u64 = table_cells::GIB as u64;
+const GB: u64 = diskdome_core::GIB;
 
 /// The map styles' tiles: four files in two folders, each its own category and size, so every style shows its edges,
 /// its gradient and, for Folders, its frames.
@@ -68,13 +68,6 @@ fn index_of<T: PartialEq>(all: &[T], value: &T) -> i32 {
 /// A place found in a list of a few items as Slint's index, 0 when none.
 fn place(found: Option<usize>) -> i32 {
     found.and_then(|at| i32::try_from(at).ok()).unwrap_or(0)
-}
-
-/// The item at `index` of `all`, none out of range.
-fn at<T: Copy>(all: &[T], index: i32) -> Option<T> {
-    usize::try_from(index)
-        .ok()
-        .and_then(|at| all.get(at).copied())
 }
 
 /// The settings as at the start (§ 6.10 «Restore the defaults»), keeping what the dialog does not show: the saved
@@ -187,45 +180,45 @@ pub fn install(window: &MainWindow) {
 fn choose(window: &MainWindow, choice: SettingsChoice, index: i32) {
     match choice {
         SettingsChoice::Language => {
-            if let Some(language) = at(Language::ALL, index) {
+            if let Some(&language) = crate::at(Language::ALL, index) {
                 settings::update(window, |s| s.language = language);
             }
         }
         SettingsChoice::Units => {
-            if let Some(units) = at(&Units::ALL, index) {
+            if let Some(&units) = crate::at(&Units::ALL, index) {
                 settings::update(window, |s| s.units = units);
                 written_again(window);
             }
         }
         SettingsChoice::Csv => {
-            if let Some(csv) = at(CsvSeparator::ALL, index) {
+            if let Some(&csv) = crate::at(CsvSeparator::ALL, index) {
                 settings::update(window, |s| s.csv = csv);
             }
         }
         SettingsChoice::Theme => {
-            if let Some(theme) = at(ThemeChoice::ALL, index) {
+            if let Some(&theme) = crate::at(ThemeChoice::ALL, index) {
                 settings::update(window, |s| s.theme = theme);
             }
         }
         SettingsChoice::Density => {
-            if let Some(compact) = at(&DENSITIES, index) {
+            if let Some(&compact) = crate::at(&DENSITIES, index) {
                 settings::update(window, |s| s.compact = compact);
             }
         }
         SettingsChoice::MapStyle => {
-            if let Some(style) = at(&MapStyle::ALL, index) {
+            if let Some(&style) = crate::at(&MapStyle::ALL, index) {
                 settings::update(window, |s| s.map_style = style);
             }
         }
         SettingsChoice::MapPalette => {
-            if let Some(palette) = at(DataPalette::ALL, index) {
+            if let Some(&palette) = crate::at(DataPalette::ALL, index) {
                 settings::update(window, |s| s.map_palette = palette);
                 repainted(window);
                 draw_previews(window);
             }
         }
         SettingsChoice::MapNames => {
-            if let Some(names) = at(&NAMES, index) {
+            if let Some(&names) = crate::at(&NAMES, index) {
                 // The map's menu's own way: drawn at once, and kept in the settings.
                 explore_map::set_names(window, names);
             }
@@ -419,7 +412,7 @@ fn draw_previews(window: &MainWindow) {
 mod tests {
     use diskdome_treemap::{MapStyle, Shape};
 
-    use super::{NAMES, at, index_of, restored};
+    use super::{NAMES, index_of, restored};
     use crate::explore_map;
     use crate::generated::{DataPalette, MapColouring, ScanMode};
     use crate::settings::{
@@ -487,9 +480,9 @@ mod tests {
         assert_eq!(index_of(ThemeChoice::ALL, &defaults.theme), 0);
         assert_eq!(index_of(CsvSeparator::ALL, &defaults.csv), 0);
         assert_eq!(index_of(DataPalette::ALL, &defaults.map_palette), 0);
-        assert_eq!(at(CsvSeparator::ALL, 3), Some(CsvSeparator::Tab));
-        assert_eq!(at(CsvSeparator::ALL, 4), None);
-        assert_eq!(at(CsvSeparator::ALL, -1), None);
+        assert_eq!(crate::at(CsvSeparator::ALL, 3), Some(&CsvSeparator::Tab));
+        assert_eq!(crate::at(CsvSeparator::ALL, 4), None);
+        assert_eq!(crate::at(CsvSeparator::ALL, -1), None);
         assert_eq!(
             NAMES.map(explore_map::names),
             diskdome_treemap::NamesMode::ALL,

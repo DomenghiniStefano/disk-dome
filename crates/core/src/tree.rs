@@ -193,6 +193,25 @@ impl Tree {
         self.flags[i as usize] & flag::DIR != 0
     }
 
+    /// Whether `i` is a slot of this tree (present or not): the check before reading an index kept from elsewhere.
+    pub fn contains(&self, i: u32) -> bool {
+        (i as usize) < self.len()
+    }
+
+    /// The folder holding entry `i`; the root for an index past the end.
+    pub fn parent_or_root(&self, i: u32) -> u32 {
+        self.parent.get(i as usize).copied().unwrap_or(self.root)
+    }
+
+    /// The folder a view of entry `i` opens: `i` itself for a folder, the folder holding it for a file.
+    pub fn folder_of(&self, i: u32) -> u32 {
+        if self.is_dir(i) {
+            i
+        } else {
+            self.parent_or_root(i)
+        }
+    }
+
     /// The children of entry `i` (empty before `finish`).
     pub fn children(&self, i: u32) -> &[u32] {
         let i = i as usize;
@@ -268,6 +287,7 @@ impl Tree {
 #[cfg(test)]
 mod tests {
     use super::{Entry, NONE, Tree, clusters};
+    use crate::flag;
 
     /// Slots: 0 the root (its own parent), 1 below it, 2 below 1, 3 an orphan.
     fn chain() -> Tree {
@@ -300,6 +320,30 @@ mod tests {
         // 1 and 2 are each other's parent: the walk never reaches the root.
         t.parent[1] = 2;
         assert_eq!(t.ancestors(2).count(), t.len());
+    }
+
+    #[test]
+    fn a_slot_past_the_end_is_not_in_the_tree() {
+        let t = chain();
+        assert!(t.contains(3));
+        assert!(!t.contains(4));
+        assert!(!t.contains(NONE));
+    }
+
+    #[test]
+    fn the_parent_past_the_end_is_the_root() {
+        let t = chain();
+        assert_eq!(t.parent_or_root(2), 1);
+        assert_eq!(t.parent_or_root(3), NONE, "an orphan keeps its broken link");
+        assert_eq!(t.parent_or_root(9), t.root);
+    }
+
+    #[test]
+    fn a_folder_opens_itself_and_a_file_its_folder() {
+        let mut t = chain();
+        t.flags[1] |= flag::DIR;
+        assert_eq!(t.folder_of(1), 1);
+        assert_eq!(t.folder_of(2), 1);
     }
 
     #[test]
