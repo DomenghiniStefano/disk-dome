@@ -72,6 +72,7 @@ import { KitState } from "../../kit-state.slint";
 import { PopupSide } from "../../popup.slint";
 import { InputMode } from "../../input-mode.slint";
 import { TextEntry } from "../../primitives/text-entry.slint";
+import { FocusKeys } from "../../primitives/focus-keys.slint";
 import { FieldFrame } from "../../primitives/field-frame.slint";
 import { Placement, PopupAnchor } from "../../primitives/placement.slint";
 import { ProgressRing } from "../../primitives/progress-ring.slint";
@@ -401,7 +402,7 @@ export component SearchField {
                 // Tab and Shift+Tab move the focus on: the list closes now, one fading out too, or its popup closing would
                 // bring the focus back to the text. Closed before the field's own close, which then finds nothing to fade:
                 // a fade started and stopped in one handler would still fire (`AnchoredPopup`).
-                if (event.text == Key.Tab || event.text == Key.Backtab) {
+                if (FocusKeys.moves-focus(event)) {
                     popup.finish();
                     root.close-list();
                     return reject;

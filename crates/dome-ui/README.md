@@ -90,12 +90,12 @@ text, which like `Label` sets font properties, and whose Tab out turns the keybo
 `FieldFrame` (a field's box), `Wait` (a one-shot wait, the one `Timer` of Dome UI), `Typeahead` (a type-ahead's
 letters), `BarTrack` (a bar's track and fill, `UsageBar`'s and the table's), and the globals `NoticeLook` (a
 notice's colours, icon and announcement), `BarValue` (how much of its track a bar fills), `PointerDrag` (the drag
-the pointer holds, which an Esc heard by `DomeWindow` puts back), `FocusKeys` (whether a key is Shift+Tab, in either
-form Slint sends) and `TooltipLayer` (the window's one tooltip, drawn by `DomeWindow` or by the popup it is in, and put
-away by `dismiss()`). `KitItem` (in `kit-state.slint`) is a group's
-forced Kit item.
-`index.slint` also exports `Pressable`, `FocusTarget`, `RovingGroup`, `FocusRing`, `ProgressRing`, `PointerShield`,
-`StateLook`, `TabMark` and `TabFocusRing` for an app's own components; screens never use them.
+the pointer holds, which an Esc heard by `DomeWindow` puts back, and when a press becomes one), `FocusKeys` (whether a
+key moves the focus, and whether it is Shift+Tab, in either form Slint sends) and `TooltipLayer` (the window's one
+tooltip, drawn by `DomeWindow` or by the popup it is in, and put away by `dismiss()`). `KitItem` (in
+`kit-state.slint`) is a group's forced Kit item.
+`index.slint` also exports `Pressable`, `FocusTarget`, `RovingGroup`, `FocusRing`, `ProgressRing`, `PointerDrag`,
+`PointerShield`, `StateLook`, `TabMark` and `TabFocusRing` for an app's own components; screens never use them.
 
 ## Run-time switches
 

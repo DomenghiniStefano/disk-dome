@@ -4,13 +4,25 @@
 // which raises `cancels`: the dragging component watches it and puts itself back. Through the window and not the
 // component, because a drag does not take the focus and Slint sends keys only along the focused element's parents.
 //
-// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+// `past-start` says when a press has moved far enough to become a drag, for every component that drags (the table's
+// header, the map, a context menu's press and hold, the app's drive tabs).
+//
+// Not a component of the design system: screens never use it (`index.slint` exports it only for an app's own
+// components).
+
+import { Size } from "../tokens/size.slint";
 
 export global PointerDrag {
     // A drag that Esc puts back is in progress.
     in-out property <bool> held;
     // Raised by each Esc that cancelled a drag.
     in-out property <int> cancels;
+
+    // Whether a press has moved far enough, `dx` and `dy` from where it went down, to become a drag (Windows' drag
+    // rectangle, `Size.drag-start` either way); a gesture that follows one axis passes 0 for the other.
+    public pure function past-start(dx: length, dy: length) -> bool {
+        return abs(dx) >= Size.drag-start || abs(dy) >= Size.drag-start;
+    }
 
     // Esc: the drag held is cancelled; false with none, so the key goes on to whoever wants it (a dialog closes).
     public function cancel() -> bool {

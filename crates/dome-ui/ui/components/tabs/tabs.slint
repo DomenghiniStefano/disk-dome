@@ -91,7 +91,7 @@ export global TabKeys {
         if (!event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
             return 0;
         }
-        if (event.text == Key.Tab || event.text == Key.Backtab) {
+        if (FocusKeys.moves-focus(event)) {
             return FocusKeys.backwards(event) ? -1 : 1;
         }
         if (!event.modifiers.shift && (event.text == Key.PageDown || event.text == Key.PageUp)) {

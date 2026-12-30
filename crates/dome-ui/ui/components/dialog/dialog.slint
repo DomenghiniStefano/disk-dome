@@ -77,6 +77,7 @@ import { KitState } from "../../kit-state.slint";
 import { InputMode } from "../../input-mode.slint";
 import { Modal } from "../../modal.slint";
 import { FocusSentinel } from "../../primitives/focus-sentinel.slint";
+import { FocusKeys } from "../../primitives/focus-keys.slint";
 import { PointerShield } from "../../primitives/pointer-shield.slint";
 import { Label, LabelWrap } from "../label/label.slint";
 import {
@@ -446,7 +447,7 @@ export component Dialog inherits Rectangle {
                     return accept;
                 }
                 // Tab and Shift+Tab go to the window, which moves the focus; the stops at both ends bring it round.
-                if ((event.text == Key.Tab || event.text == Key.Backtab)
+                if (FocusKeys.moves-focus(event)
                     && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta) {
                     return reject;
                 }

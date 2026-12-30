@@ -141,6 +141,12 @@ export global MenuKeys {
         return event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift);
     }
 
+    // A key that types a letter into a type-ahead or a search: printable, with neither Ctrl nor Alt held (Shift may
+    // have typed a capital). Read by the list, the closed select and the table's rows.
+    public pure function types-letter(event: KeyEvent) -> bool {
+        return !event.modifiers.control && !event.modifiers.alt && MenuNav.printable(event.text);
+    }
+
     // Where a key that `moves` takes the highlight from `from` (-1: none yet); -1 when there is no item.
     public pure function target(entries: [MenuEntry], from: int, key: string, page: int, wrap: bool) -> int {
         return key == Key.DownArrow ? MenuNav.step(entries, from, 1, wrap)
@@ -623,7 +629,7 @@ export component MenuList {
             root.choose(root.highlighted-index, true);
             return accept;
         }
-        if (!event.modifiers.control && !event.modifiers.alt && MenuNav.printable(event.text)) {
+        if (MenuKeys.types-letter(event)) {
             root.type(event.text);
             return accept;
         }

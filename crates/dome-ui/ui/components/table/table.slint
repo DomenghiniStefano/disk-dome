@@ -56,6 +56,7 @@ import { Faded } from "../../primitives/faded.slint";
 import { Wait } from "../../primitives/wait.slint";
 import { Typeahead } from "../../primitives/typeahead.slint";
 import { FocusKeys } from "../../primitives/focus-keys.slint";
+import { PointerDrag } from "../../primitives/pointer-drag.slint";
 import { PopupAlign } from "../../popup.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { EmptyState } from "../empty-state/empty-state.slint";
@@ -65,7 +66,6 @@ import {
     MenuEntry,
     MenuEntryKind,
     MenuKeys,
-    MenuNav,
     MenuStart,
 } from "../menu/menu-list.slint";
 import {
@@ -588,7 +588,7 @@ export component Table {
             if (event.text == Key.Escape) {
                 root.cancel-rename(true);
             }
-            if (event.text == Key.Tab || event.text == Key.Backtab) {
+            if (FocusKeys.moves-focus(event)) {
                 return reject;
             }
             return accept;
@@ -611,7 +611,7 @@ export component Table {
         }
         // The window's own chords are never the table's (§ 6.2: Ctrl+Tab between the drive tabs, Alt+← → back and
         // forward, Alt+Enter for Properties): from the rows, the actions and the header they go on to the window.
-        if (event.modifiers.alt || (event.modifiers.control && (event.text == Key.Tab || event.text == Key.Backtab))) {
+        if (event.modifiers.alt || (event.modifiers.control && FocusKeys.moves-focus(event))) {
             return reject;
         }
         if (root.header-cursor >= 0) {
@@ -706,7 +706,7 @@ export component Table {
         }
         // Type-ahead (Explorer's, the menus'): the letters typed go to the next row whose name starts with them, and
         // select it alone, whatever Shift typed a capital with.
-        if (!event.modifiers.control && !event.modifiers.alt && MenuNav.printable(event.text) && root.count > 0) {
+        if (MenuKeys.types-letter(event) && root.count > 0) {
             InputMode.keyboard = true;
             letters.type(event.text);
             let found = TableNav.typeahead(root.rows, root.cursor-row, letters.typed);
@@ -757,7 +757,7 @@ export component Table {
             return accept;
         }
         // Tab and Shift+Tab, in either form (`FocusKeys`): the keys leave the header for the focus walk.
-        if (event.text == Key.Tab || FocusKeys.backwards(event)) {
+        if (FocusKeys.moves-focus(event)) {
             root.header-cursor = -1;
             return reject;
         }
@@ -864,7 +864,7 @@ export component Table {
             return;
         }
         if (root.drag-from < 0) {
-            if (max(x - root.press-x, root.press-x - x) < Size.drag-start) {
+            if (!PointerDrag.past-start(x - root.press-x, 0)) {
                 return;
             }
             if (!root.column-reorder) {

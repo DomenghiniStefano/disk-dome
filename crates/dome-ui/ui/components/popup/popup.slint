@@ -94,7 +94,7 @@ component PopupBody {
             // From the panel, Tab goes to the first control inside. With none, a Tab would take the focus from the
             // panel and leave it nowhere: it stays.
             let back = FocusKeys.backwards(event);
-            if ((event.text == Key.Tab || back) && panel-stop.has-focus) {
+            if (FocusKeys.moves-focus(event) && panel-stop.has-focus) {
                 root.focus-first();
                 if (back && !panel-stop.has-focus) {
                     // Back on the panel, which Slint then leaves for the control before it: the last inside.
