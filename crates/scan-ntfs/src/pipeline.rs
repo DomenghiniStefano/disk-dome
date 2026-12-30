@@ -19,7 +19,7 @@ use crate::record::{NS_DOS, apply_fixup, parse, push_name_utf8};
 use crate::side::{self, ChunkSide};
 
 /// Record number of the root folder (`.`) on every NTFS volume.
-pub const ROOT_RECORD: u32 = 5;
+const ROOT_RECORD: u32 = 5;
 /// Record number of `$BadClus`, whose `$Bad` stream is a sparse map as large as the volume: its
 /// streams take no real space and are not counted.
 const BADCLUS_RECORD: u64 = 8;
@@ -82,7 +82,7 @@ pub trait Source: Sync {
     fn alignment(&self) -> usize;
     /// The volume's cluster size: the unit of the size on disk.
     fn cluster_size(&self) -> u32 {
-        4096
+        DEFAULT_CLUSTER
     }
     /// Hands `$Secure`'s `$SDS` stream, every security descriptor of the volume, to `read`: where the owners come
     /// from. Nothing where it cannot be read (a dump, a generator).
@@ -113,6 +113,8 @@ pub struct Options {
 pub const DEFAULT_THREADS: usize = 8;
 /// Bytes per read: 4 MB beat 1 MB and 16 MB on the same drive.
 pub const DEFAULT_CHUNK_BYTES: usize = 4 << 20;
+/// The cluster size of a source that does not know its own (NTFS's default).
+pub const DEFAULT_CLUSTER: u32 = 4096;
 
 impl Default for Options {
     fn default() -> Self {
