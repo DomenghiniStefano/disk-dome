@@ -45,6 +45,7 @@ pub use age::{AGE_EDGES_DAYS, AGES, age_bucket};
 pub use calendar::{DAY, civil_from_days};
 pub use category::{FileCategory, category_of};
 pub use derived::Derived;
+pub use edit::{Arrived, Clusters, Replaced, Returning, file_name};
 pub use filter::{AttrState, Attribute, Filter, Inherited};
 pub use filter_parse::{
     FilterError, FilterErrorKind, FilterKey, ParsedSearch, key_named as filter_key, parse_search,

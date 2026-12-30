@@ -1,6 +1,10 @@
 //! Editing a finished tree in place (`docs/architecture.md` › Keeping the model current): an action of the app, a change
 //! the USN journal reports or a folder scanned again changes its entries and the totals of every folder above them at
-//! once, with no new `finish`.
+//! once, with no new `finish`. The edits of the interface's file actions are in [`actions`].
+
+mod actions;
+
+pub use actions::{Arrived, Clusters, Replaced, Returning, file_name};
 
 use crate::{Entry, NONE, Passed, Totals, Tree, flag};
 

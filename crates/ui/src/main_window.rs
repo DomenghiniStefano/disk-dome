@@ -93,6 +93,8 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     table_cells::follow_language(window);
     drives::install(window);
     operations::install(window);
+    // Before the scans and the file actions, which add their rows.
+    operations::install_rows(window);
     let scanner = scan::install(window, engines);
     explore::install(window);
     crate::explore_map::install(window);

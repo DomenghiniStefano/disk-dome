@@ -5,7 +5,7 @@
 //! every other drive, its folders are walked (`diskdome_scan_fs::scan`, without administrator rights: the interface never
 //! runs elevated, rule 4). One timer reads every running scan's counters (`ScanProgress`) every `POLL` and feeds the
 //! drive's tab (its ring and percentage), the progress view (`ScanApi.view`) and the status bar's operations
-//! (`OperationsApi`), and takes the scans that ended from a channel, each tree already prepared for Explore by its worker
+//! (`crate::operations`), and takes the scans that ended from a channel, each tree already prepared for Explore by its worker
 //! (the passes over every entry stay off the interface's thread). Per drive it keeps the last tree and when it was read:
 //! a stopped walk keeps what it read, a stopped index read or an error keeps the previous tree. What a scan says
 //! (stopped, an error, unreadable folders) is a code that Slint words (`ScanLook`); paths only go to the log. A drive read to
@@ -33,15 +33,14 @@ use diskdome_core::{ScanProgress, SharedTree, Summary, Tree};
 use diskdome_platform::elevated::{ElevatedError, Owner};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use raw_window_handle::HasWindowHandle;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
+use slint::{ComponentHandle, Model, SharedString, Timer, TimerMode, Weak};
 
 use crate::delete_plan::special;
 use crate::explore::Prepared;
 use crate::explore_selection::top_level;
 use crate::generated::{
     DeleteSpecial, Drive, DriveKind, DriveScanState, DrivesApi, MainWindow, NoticeData, NoticeWhat,
-    Operation, OperationKind, OperationState, OperationsApi, ScanApi, ScanMode, ScanNotice,
-    ScanPhase, ScanView,
+    Operation, OperationKind, OperationState, ScanApi, ScanMode, ScanNotice, ScanPhase, ScanView,
 };
 use crate::table_cells::{percent_text, size_text, whole_count_text};
 use crate::{drives, model, navigation, notices, operations, scan_time, settings, to_int};
@@ -256,7 +255,6 @@ struct Scans {
     save: Save,
     running: Vec<Running>,
     records: Vec<Record>,
-    next_id: i32,
 }
 
 impl Scans {
@@ -289,9 +287,6 @@ impl Scans {
 struct Shared {
     window: Weak<MainWindow>,
     scans: RefCell<Scans>,
-    /// The status bar's operations: one model whose rows change, so a focused «Stop» keeps its place
-    /// (`operations.rs`).
-    operations: Rc<VecModel<Operation>>,
     timer: Timer,
     sender: Sender<Ended>,
     ended: Receiver<Ended>,
@@ -342,14 +337,11 @@ impl Scanner {
 }
 
 /// Wires the window's scans: «Scan» on a drive (`DrivesApi.scan-requested`), the progress view and the info bars
-/// (`ScanApi`), the status bar's «Stop» (`OperationsApi.stop-requested`). `engines` read the drives; the mode starts as
-/// the settings keep it, the drive's index only where it is offered (§ 6.7, `settings::mode_of`).
+/// (`ScanApi`); its rows in the status bar go through `crate::operations`, installed first, which hands a scan's «Stop»
+/// to `stop_operation`. `engines` read the drives; the mode starts as the settings keep it, the drive's index only
+/// where it is offered (§ 6.7, `settings::mode_of`).
 pub fn install(window: &MainWindow, engines: Engines) -> Scanner {
     let (sender, ended) = channel();
-    let operations = Rc::new(VecModel::default());
-    window
-        .global::<OperationsApi>()
-        .set_operations(ModelRc::from(operations.clone()));
     let shared = Rc::new(Shared {
         window: window.as_weak(),
         scans: RefCell::new(Scans {
@@ -358,9 +350,7 @@ pub fn install(window: &MainWindow, engines: Engines) -> Scanner {
             save: engines.save,
             running: Vec::new(),
             records: Vec::new(),
-            next_id: 1,
         }),
-        operations,
         timer: Timer::default(),
         sender,
         ended,
@@ -391,16 +381,6 @@ pub fn install(window: &MainWindow, engines: Engines) -> Scanner {
     });
     let on = shared.clone();
     api.on_drive_shown(move |drive| show_tree(&on, &drive.name));
-    let on = shared.clone();
-    window
-        .global::<OperationsApi>()
-        .on_stop_requested(move |id| {
-            stop(&on, |running| running.id == id);
-            // The file actions' rows share the model (`crate::file_actions`, their ids below 1).
-            if let Some(window) = on.window.upgrade() {
-                crate::file_actions::stop(&window, id);
-            }
-        });
     // Last: the bindings that asked `view` before it was wired ask again.
     api.set_tick(api.get_tick() + 1);
     Scanner(shared)
@@ -452,8 +432,7 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
         {
             return;
         }
-        let id = scans.next_id;
-        scans.next_id += 1;
+        let id = operations::new_id();
         let total = drive.used.max(0.0) as u64;
         scans.running.push(Running {
             id,
@@ -534,7 +513,7 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
         progress_text: SharedString::default(),
         ..row
     });
-    shared.operations.push(Operation {
+    operations::push(Operation {
         id,
         kind: OperationKind::Scan,
         state: OperationState::Running,
@@ -635,8 +614,7 @@ fn start_rescan(shared: &Rc<Shared>, drive: &Drive, rescan: Rescan, root: PathBu
         {
             return;
         }
-        let id = scans.next_id;
-        scans.next_id += 1;
+        let id = operations::new_id();
         scans.running.push(Running {
             id,
             drive: drive.name.clone(),
@@ -667,7 +645,7 @@ fn start_rescan(shared: &Rc<Shared>, drive: &Drive, rescan: Rescan, root: PathBu
             );
         }
     });
-    shared.operations.push(Operation { id, ..operation });
+    operations::push(Operation { id, ..operation });
     if let Some(window) = shared.window.upgrade() {
         crate::explore::set_reading(&window, &drive.name, Some((entry, 0.0, "")));
     }
@@ -818,10 +796,9 @@ fn poll(weak: &RcWeak<Shared>) {
                 ..row
             }),
         }
-        update_operation(&shared, reading.id, |operation| Operation {
-            done: reading.done,
-            seconds_left: reading.seconds_left,
-            ..operation
+        operations::update(reading.id, |operation| {
+            operation.done = reading.done;
+            operation.seconds_left = reading.seconds_left;
         });
     }
     if shared.scans.borrow().running.is_empty() {
@@ -870,7 +847,7 @@ fn end(
         let at = scans.running.iter().position(|running| running.id == id)?;
         scans.running.remove(at)
     };
-    remove_operation(shared, id);
+    operations::remove(id);
     if running.dropped {
         // Its tab is gone: the tree (or the error) leaves memory here, unseen.
         return None;
@@ -1011,7 +988,7 @@ fn end_rescan(
         };
         (scans.running.remove(at), swapped)
     };
-    remove_operation(shared, id);
+    operations::remove(id);
     crate::explore::set_reading(window, &running.drive, None);
     let (Some(rescan), Some(swap)) = (running.rescan, swapped) else {
         return Ok(());
@@ -1045,17 +1022,6 @@ struct Swap {
     after: u64,
     unreadable_before: u64,
     forgotten: usize,
-}
-
-/// Takes the status bar's row of operation `id` away.
-fn remove_operation(shared: &Shared, id: i32) {
-    if let Some(at) = shared
-        .operations
-        .iter()
-        .position(|operation| operation.id == id)
-    {
-        shared.operations.remove(at);
-    }
 }
 
 /// A scan's duration as the status bar says it: the nearest second, never «0 s» (0 means not known).
@@ -1113,6 +1079,13 @@ fn notice_of(failure: Failure, network: bool) -> ScanNotice {
     }
 }
 
+/// «Stop» on the status bar's row `id` (`crate::operations` sends a scan's here).
+pub(crate) fn stop_operation(id: i32) {
+    if let Some(shared) = SCANNER.with_borrow(RcWeak::upgrade) {
+        stop(&shared, |running| running.id == id);
+    }
+}
+
 /// «Stop» on the walks `which` picks: each stops at its next check and keeps what it read; its operation says
 /// «Stopping…» until then.
 fn stop(shared: &Shared, which: impl Fn(&Running) -> bool) {
@@ -1128,10 +1101,7 @@ fn stop(shared: &Shared, which: impl Fn(&Running) -> bool) {
         })
         .collect();
     for id in ids {
-        update_operation(shared, id, |operation| Operation {
-            state: OperationState::Stopping,
-            ..operation
-        });
+        operations::update(id, |operation| operation.state = OperationState::Stopping);
     }
 }
 
@@ -1213,17 +1183,6 @@ fn update_drive(window: &MainWindow, drive: &str, change: impl Fn(Drive) -> Driv
         {
             rows.set_row_data(at, change(row));
         }
-    }
-}
-
-fn update_operation(shared: &Shared, id: i32, change: impl Fn(Operation) -> Operation) {
-    if let Some(at) = shared
-        .operations
-        .iter()
-        .position(|operation| operation.id == id)
-        && let Some(operation) = shared.operations.row_data(at)
-    {
-        shared.operations.set_row_data(at, change(operation));
     }
 }
 
