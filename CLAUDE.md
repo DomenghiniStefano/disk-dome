@@ -123,7 +123,8 @@ Ctrl+K opens the command palette (`crates/ui/ui/screens/command-palette.slint`, 
 `Menu` over that list, Settings' sections and main choices, the 5 largest items found by name on a worker, the saved
 filters and the drives, its recent commands kept in the settings; Ctrl+\ the keyboard shortcuts
 (`crates/ui/ui/screens/shortcuts-dialog.slint`, `src/shortcuts.rs`), by area, searched by action or keys.
-Delete from Explore (`src/file_actions.rs`, its dialogs `crates/ui/ui/screens/delete-*.slint`, `action-details-dialog.slint`
+Delete from Explore (`src/file_actions.rs` with `src/file_actions/{delete_dialogs,undo,failures}.rs` and the tree's side
+in `crates/core/src/edit/actions.rs`, its dialogs `crates/ui/ui/screens/delete-*.slint`, `action-details-dialog.slint`
 and `close-dialog.slint`): Del moves to the Recycle Bin and Shift+Del deletes permanently, each asking first over what
 `src/delete_plan.rs` sorts out (five items listed, system items and items the filters hide left out until ticked, system
 items asked twice, items too large for the Recycle Bin in their own confirmation, a permanent delete's default «Cancel»),
