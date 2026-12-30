@@ -5,6 +5,11 @@
 // Not a component of the design system: screens never use it.
 
 export global FocusKeys {
+    // Whether the key moves the focus: Tab or Shift+Tab, in either form, whatever else is held.
+    public pure function moves-focus(event: KeyEvent) -> bool {
+        return event.text == Key.Tab || event.text == Key.Backtab;
+    }
+
     // Whether the key moves the focus backwards: Shift+Tab, in either form.
     public pure function backwards(event: KeyEvent) -> bool {
         return event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift);

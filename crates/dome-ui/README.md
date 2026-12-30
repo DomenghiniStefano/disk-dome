@@ -90,12 +90,12 @@ text, which like `Label` sets font properties, and whose Tab out turns the keybo
 `FieldFrame` (a field's box), `Wait` (a one-shot wait, the one `Timer` of Dome UI), `Typeahead` (a type-ahead's
 letters), `BarTrack` (a bar's track and fill, `UsageBar`'s and the table's), and the globals `NoticeLook` (a
 notice's colours, icon and announcement), `BarValue` (how much of its track a bar fills), `PointerDrag` (the drag
-the pointer holds, which an Esc heard by `DomeWindow` puts back), `FocusKeys` (whether a key is Shift+Tab, in either
-form Slint sends) and `TooltipLayer` (the window's one tooltip, drawn by `DomeWindow` or by the popup it is in, and put
-away by `dismiss()`). `KitItem` (in `kit-state.slint`) is a group's
-forced Kit item.
-`index.slint` also exports `Pressable`, `FocusTarget`, `RovingGroup`, `FocusRing`, `ProgressRing`, `PointerShield`,
-`StateLook`, `TabMark` and `TabFocusRing` for an app's own components; screens never use them.
+the pointer holds, which an Esc heard by `DomeWindow` puts back, and when a press becomes one), `FocusKeys` (whether a
+key moves the focus, and whether it is Shift+Tab, in either form Slint sends) and `TooltipLayer` (the window's one
+tooltip, drawn by `DomeWindow` or by the popup it is in, and put away by `dismiss()`). `KitItem` (in
+`kit-state.slint`) is a group's forced Kit item.
+`index.slint` also exports `Pressable`, `FocusTarget`, `RovingGroup`, `FocusRing`, `ProgressRing`, `PointerDrag`,
+`PointerShield`, `StateLook`, `TabMark` and `TabFocusRing` for an app's own components; screens never use them.
 
 ## Run-time switches
 
@@ -152,7 +152,7 @@ header comment and its test.
 | `Label` | every text, at a `TypeStep` and an `InkTone` (behaviour: its header comment and its test) | `components/label/label.slint` | `kit-label-section.slint` | `label_headless.rs` |
 | `SelectableLabel` | text that can be selected and copied | `components/label/selectable-label.slint` | `kit-label-section.slint` | `label_headless.rs` |
 | `Menu` | the popup menu, three levels (walk in `src/menu.rs`; its popup with the fade out, `anchored-popup.slint`, is the SearchField suggestions' too) | `components/menu/menu.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
-| `MenuList`, `MenuFrame` | the entries from `[MenuEntry]` (rows the owner can remove, `removable`; only the rows in view built) and the level-1 surface, for a popup of its own | `components/menu/menu-list.slint` | `kit-menu-section.slint` | `menu_headless.rs`, `long_list_headless.rs` |
+| `MenuList`, `MenuFrame` | the entries from `[MenuEntry]` (rows the owner can remove, `removable`; only the rows in view built) and the level-1 surface, for a popup of its own (types and globals in `menu-types.slint`, the row in `menu-row.slint`) | `components/menu/menu-list.slint` | `kit-menu-section.slint` | `menu_headless.rs`, `long_list_headless.rs` |
 | `ContextMenu` | a menu on right click, a long touch or pen press, the Menu key or Shift+F10 | `components/menu/context-menu.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `MenuButton` | a button that opens a menu (its key shell, `menu-trigger.slint`, is the Select's too; its «⋯» preset, `overflow-button.slint`, is the overflow of Tabs and Breadcrumb) | `components/menu/menu-button.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `InfoBar` | a message in the bars, with `NoticeIcon`, `primitives/notice-look.slint` and `NoticeCopy` (`notice-copy.slint`: the text selectable, «Copy the text» in its context menu, the Toast's too); behaviour: its header comment and its test | `components/notice/info-bar.slint` | `kit-alerts-section.slint` | `alerts_headless.rs`, `kit_notice_headless.rs` (`crates/ui`) |
@@ -168,7 +168,7 @@ header comment and its test.
 | `Select` | one item from a list (answers in `src/select.rs`; behaviour: its header comment and its test) | `components/select/select.slint` | `kit-select-section.slint` | `select_headless.rs` |
 | `Splitter` | the handle between two panels, in pixels or percent, a pane that can close; behaviour: its header comment and its tests, `bars_headless.rs`, `splitter_headless.rs` | `components/splitter/splitter.slint` | `kit-bars-section.slint` | `splitter_headless.rs` |
 | `StatusBar`, `StatusBarItem` | the bar at the window's bottom and its items; behaviour: its header comment and its test | `components/status-bar/status-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
-| `Table` | the virtual table (types in `table-types.slint`, globals in `table-look.slint`, parts in `table-cell.slint`, `table-name.slint`, `table-header.slint`, `table-row.slint`, `table-fit.slint`; selection in `src/table.rs`, columns in `src/table_columns.rs`, the type-ahead's index over millions of rows in `src/table_typeahead.rs`; behaviour: its header comment and its tests, `crates/ui/tests/table_*_headless.rs`; a `path` column's middle elision: `table_path_headless.rs`; the rename with F2, given up when rows are inserted or removed, ended by the app before it re-sorts or refreshes its rows in place: `table_rename_headless.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |
+| `Table` | the virtual table (types in `table-types.slint`, globals in `table-look.slint`, parts in `table-cell.slint`, `table-name.slint`, `table-header.slint`, `table-row.slint`, `table-fit.slint`, `table-actions.slint`; selection in `src/table.rs`, columns in `src/table_columns.rs`, the type-ahead's index over millions of rows in `src/table_typeahead.rs`; behaviour: its header comment and its tests, `crates/ui/tests/table_*_headless.rs`; a `path` column's middle elision: `table_path_headless.rs`; the rename with F2, given up when rows are inserted or removed, ended by the app before it re-sorts or refreshes its rows in place: `table_rename_headless.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |
 | `Tabs`, `TabPanel` | tabs and the content of one (walk in `src/roving.rs`; behaviour: its header comment and its test) | `components/tabs/tabs.slint` | `kit-tabs-section.slint` | `tabs_headless.rs` |
 | `ToggleButton` | a button that stays on or off (behaviour: its header comment and its test) | `components/toggle-button/toggle-button.slint` | `kit-toggle-section.slint` | `toggle_headless.rs` |
 | `ToolBar` | a bar of tools, horizontal or vertical, one Tab stop walked by the arrows, whose extra items fold into «⋯» (fit and walk in `src/tool_bar.rs`; behaviour: its header comment and its tests, `bars_headless.rs`, `tool_bar_headless.rs`) | `components/tool-bar/tool-bar.slint` | `kit-bars-section.slint` | `tool_bar_headless.rs` |

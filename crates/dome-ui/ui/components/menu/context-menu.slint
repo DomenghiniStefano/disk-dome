@@ -21,9 +21,9 @@
 
 import { InputMode } from "../../input-mode.slint";
 import { Motion } from "../../tokens/motion.slint";
-import { Size } from "../../tokens/size.slint";
 import { Wait } from "../../primitives/wait.slint";
 import { MenuKeys } from "menu-list.slint";
+import { PointerDrag } from "../../primitives/pointer-drag.slint";
 
 export component ContextMenu {
     in property <bool> enabled: true;
@@ -64,7 +64,7 @@ export component ContextMenu {
         }
         // A touch that moves is a drag or a scroll, not a press and hold (Windows' drag rectangle).
         moved => {
-            if (abs(self.mouse-x - root.hold-x) >= Size.drag-start || abs(self.mouse-y - root.hold-y) >= Size.drag-start) {
+            if (PointerDrag.past-start(self.mouse-x - root.hold-x, self.mouse-y - root.hold-y)) {
                 hold.stop();
             }
         }

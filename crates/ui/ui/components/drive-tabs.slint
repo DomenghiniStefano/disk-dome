@@ -63,6 +63,7 @@ import {
     MenuStart,
     Modal,
     Motion,
+    PointerDrag,
     PointerShield,
     PopupAlign,
     Pressable,
@@ -442,7 +443,7 @@ export component DriveTabs {
     // pointer, as in Edge and Windows Terminal.
     function drag-move(x: length) {
         root.pointer-x = x;
-        if (root.drag-from < 0 && root.press-index >= 1 && abs(x - root.press-x) >= Size.drag-start) {
+        if (root.drag-from < 0 && root.press-index >= 1 && PointerDrag.past-start(x - root.press-x, 0)) {
             root.drag-from = root.press-index;
             root.dragged = true;
             group.focus();

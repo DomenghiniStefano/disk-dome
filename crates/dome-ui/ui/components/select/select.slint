@@ -49,7 +49,6 @@ import { ButtonContent } from "../button/button-content.slint";
 import { Menu } from "../menu/menu.slint";
 import {
     MenuEntry,
-    MenuNav,
     MenuEntryKind,
     MenuLook,
     MenuStart,
@@ -295,7 +294,7 @@ export component Select {
             root.open(start);
         }
         unhandled-key(event) => {
-            if (!event.modifiers.control && !event.modifiers.alt && MenuNav.printable(event.text)) {
+            if (MenuKeys.types-letter(event)) {
                 if (root.searchable) {
                     // Typing starts a search: the list opens with the letter in its field.
                     InputMode.keyboard = true;

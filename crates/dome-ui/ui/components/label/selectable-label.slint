@@ -18,6 +18,7 @@ import { LabelLook, LabelWrap } from "label.slint";
 import { InputMode } from "../../input-mode.slint";
 import { KitState } from "../../kit-state.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
+import { FocusKeys } from "../../primitives/focus-keys.slint";
 
 export component SelectableLabel {
     in property <string> text;
@@ -68,7 +69,7 @@ export component SelectableLabel {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         capture-key-released(event) => {
-            if (event.text == Key.Tab || event.text == Key.Backtab) {
+            if (FocusKeys.moves-focus(event)) {
                 InputMode.keyboard = true;
                 root.by-tab = true;
             }

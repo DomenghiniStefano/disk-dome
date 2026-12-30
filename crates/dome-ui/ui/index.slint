@@ -24,11 +24,12 @@ export { InputMode } from "input-mode.slint";
 export { Modal } from "modal.slint";
 export { Viewport, Placement, PopupAnchor } from "primitives/placement.slint";
 // The behaviour every control shares, a group with one Tab stop, the progress ring, the veil under the pointer, the
-// current tab's mark and focus ring, and the area that keeps the pointer off what is under it (a title bar under a
-// dialog), for an app's own components built from these ones (DiskDome's drive tabs and cards, `docs/slint.md` ›
-// Layers and files); screens never use them.
+// current tab's mark and focus ring, the area that keeps the pointer off what is under it (a title bar under a
+// dialog) and the press that becomes a drag, for an app's own components built from these ones (DiskDome's drive
+// tabs and cards, `docs/slint.md` › Layers and files); screens never use them.
 export { FocusRing } from "primitives/focus-ring.slint";
 export { FocusTarget } from "primitives/focus-target.slint";
+export { PointerDrag } from "primitives/pointer-drag.slint";
 export { PointerShield } from "primitives/pointer-shield.slint";
 export { Pressable } from "primitives/pressable.slint";
 export { ProgressRing } from "primitives/progress-ring.slint";

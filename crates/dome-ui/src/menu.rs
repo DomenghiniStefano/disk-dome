@@ -421,7 +421,7 @@ fn radio_group(entries: &[MenuEntry], index: usize) -> std::ops::Range<usize> {
 }
 
 /// Writes `pub fn install_menu_nav(window)` in the calling module: it wires a window's `MenuNav` global
-/// (`crates/dome-ui/ui/components/menu/menu-list.slint`) to [`crate::menu`]. The app names its own generated types,
+/// (`crates/dome-ui/ui/components/menu/menu-types.slint`) to [`crate::menu`]. The app names its own generated types,
 /// since each app compiles the Slint half itself:
 ///
 /// ```ignore

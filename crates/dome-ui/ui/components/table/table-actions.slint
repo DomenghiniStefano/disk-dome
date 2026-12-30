@@ -1,0 +1,183 @@
+// TableActions: the keys in the cursor row's actions cells and the table's one «…» menu (`table.slint`'s header):
+// which stop the keys are on, running an action, opening the menu under a «…». The table holds the focus and draws
+// the stops (`TableRowView`); this part only decides.
+
+import { Size } from "../../tokens/size.slint";
+import { InputMode } from "../../input-mode.slint";
+import { FocusKeys } from "../../primitives/focus-keys.slint";
+import { PopupAlign } from "../../popup.slint";
+import { Menu } from "../menu/menu.slint";
+import { MenuEntry, MenuStart } from "../menu/menu-list.slint";
+import { TableColumn, TableColumnKind, TableRow } from "table-types.slint";
+import { TableLook, TableNav } from "table-look.slint";
+
+export component TableActions {
+    // As the table's.
+    in property <[TableColumn]> columns;
+    in property <[TableRow]> rows;
+    in property <int> cursor-row;
+    in property <int> first-row;
+    in property <length> row-offset;
+    in property <length> row-height;
+    in property <length> header-height;
+    in property <length> scroll-x;
+    in property <bool> enabled;
+    // The keys' place in the cursor row's actions: the actions column and the stop in it, its buttons then its «…»;
+    // -1 while the keys are on the row. Both sides write it: the keys here, the table as a press elsewhere takes the
+    // keys back to the row.
+    in-out property <int> column: -1;
+    in-out property <int> stop: -1;
+
+    property <int> count: root.rows.length;
+    property <int> cursor-stops: root.stops-at(root.cursor-row, root.column);
+    // The keys are in the actions while the cursor row has some there; on a row without, they act on the row.
+    out property <bool> in-actions: root.column >= 0 && root.cursor-stops > 0;
+    out property <int> focus-stop: min(root.stop, root.cursor-stops - 1);
+    out property <bool> menu-open: popup.is-open;
+    // The cell whose «…» menu is open, and its actions.
+    out property <int> menu-row: -1;
+    out property <int> menu-column: -1;
+    property <[MenuEntry]> menu-actions;
+
+    // An enabled action was run: the action's `id` on `row`, in `column`.
+    callback cell-action(row: int, column: int, id: string);
+    // The keys reached `column`'s actions: the table scrolls it into view.
+    callback column-reached(column: int);
+    // Tab after the last stop: the keys go on to the header.
+    callback header-requested();
+    // The menu started fading: the table takes the keys back.
+    callback focus-requested();
+
+    // The stops of an actions cell: its buttons and its «…»; 0 outside the rows or in another kind of column.
+    pure function stops-at(row: int, column: int) -> int {
+        return row < 0 || row >= root.count || column < 0 || column >= root.columns.length
+            || root.columns[column].kind != TableColumnKind.actions ? 0
+            : TableLook.stops(root.rows[row].cells[column].actions, root.columns[column].inline-actions, root.columns[column].width, root.row-height);
+    }
+
+    // Puts the keys on `stop` of the cursor row's actions in `column`, scrolled into view.
+    function move-to(column: int, stop: int) {
+        InputMode.keyboard = true;
+        root.column = column;
+        root.stop = stop;
+        root.column-reached(column);
+    }
+
+    // The keys enter the cursor row's first actions cell, if it has one (→ on a row the tree has nothing to do with,
+    // Tab from the rows: WAI-ARIA's treegrid, where → on a row without children moves into its cells).
+    public function enter() -> bool {
+        let column = TableNav.actions-column(root.columns, root.rows[root.cursor-row].cells, 0, 1);
+        if (column < 0) {
+            return false;
+        }
+        root.move-to(column, 0);
+        return true;
+    }
+
+    // The keys in a row's actions, as WAI-ARIA's grid: → ← and Tab / Shift+Tab between the stops and on to the
+    // next actions column, ← or Shift+Tab before the first back to the row, Tab after the last on to the header, Home
+    // and End, Enter or Space run (the «…» opens its menu), Esc back to the row. Whether the key was taken: the others
+    // (↑ ↓, PgUp, PgDn, Shift+F10…) act on the rows, and the keys stay in the same column.
+    public function key(event: KeyEvent) -> bool {
+        let stop = root.focus-stop;
+        let cells = root.rows[root.cursor-row].cells;
+        let back = FocusKeys.backwards(event);
+        if (event.text == Key.RightArrow || (event.text == Key.Tab && !back)) {
+            InputMode.keyboard = true;
+            let next = TableNav.actions-column(root.columns, cells, root.column, 1);
+            if (stop + 1 < root.cursor-stops) {
+                root.stop = stop + 1;
+            } else if (next >= 0) {
+                root.move-to(next, 0);
+            } else if (event.text == Key.Tab) {
+                root.column = -1;
+                root.header-requested();
+            }
+            return true;
+        }
+        if (event.text == Key.LeftArrow || back) {
+            InputMode.keyboard = true;
+            let previous = TableNav.actions-column(root.columns, cells, root.column, -1);
+            if (stop > 0) {
+                root.stop = stop - 1;
+            } else if (previous >= 0) {
+                root.move-to(previous, root.stops-at(root.cursor-row, previous) - 1);
+            } else {
+                root.column = -1;
+            }
+            return true;
+        }
+        if (event.text == Key.Home || event.text == Key.End) {
+            InputMode.keyboard = true;
+            root.stop = event.text == Key.Home ? 0 : root.cursor-stops - 1;
+            return true;
+        }
+        if ((event.text == Key.Return || event.text == Key.Space) && !event.modifiers.control && !event.modifiers.shift) {
+            InputMode.keyboard = true;
+            root.run-stop(stop);
+            return true;
+        }
+        if (event.text == Key.Escape) {
+            root.column = -1;
+            return true;
+        }
+        return false;
+    }
+
+    // Enter or Space on a stop: its button's action, or the «…» menu on its first item, under the «…» (at the cell's end
+    // less its padding, where the row ends up).
+    function run-stop(stop: int) {
+        let column = root.columns[root.column];
+        let actions = root.rows[root.cursor-row].cells[root.column].actions;
+        if (stop < TableLook.buttons(actions, column.inline-actions, column.width, root.row-height)) {
+            root.run-action(root.cursor-row, root.column, actions[TableLook.action-at(actions, column.inline-actions, stop)]);
+        } else {
+            root.open-menu(
+                root.cursor-row,
+                root.column,
+                TableNav.column-x(root.columns, root.column) - root.scroll-x + column.width - Size.cell-pad-x - root.row-height,
+                root.header-height + (root.cursor-row - root.first-row) * root.row-height - root.row-offset,
+                root.row-height,
+                MenuStart.first);
+        }
+    }
+
+    // A disabled action never runs, nor any in a disabled table.
+    function run-action(row: int, column: int, action: MenuEntry) {
+        if (root.enabled && !action.disabled) {
+            root.cell-action(row, column, action.id);
+        }
+    }
+
+    // The «…» of `row` in `column` opens the table's one actions menu under it (`x`, `y` in the table, `side` square).
+    // The cell is noted after `open-for`: a menu still fading closes first, and its choice and `closed` run on its own
+    // cell.
+    public function open-menu(row: int, column: int, x: length, y: length, side: length, start: MenuStart) {
+        root.menu-actions = root.rows[row].cells[column].actions;
+        popup.open-for(x, y, side, side, start);
+        root.menu-row = row;
+        root.menu-column = column;
+    }
+
+    // The row actions' menu: one for the table, opened under the «…» of a row; it lists every action of
+    // the cell, and a disabled one is never chosen.
+    // Aligned on the «…»'s right edge, at the row's end: the menu stays over the table (it still flips and shifts at
+    // the window's edges).
+    popup := Menu {
+        align: PopupAlign.end;
+        entries: root.menu-actions;
+        // A choice arrives after the menu's fade (`menu.slint`), before `closed` clears `menu-row`.
+        activated(entry, index) => {
+            root.run-action(root.menu-row, root.menu-column, entry);
+        }
+        // The keys reach the table again as the menu starts fading.
+        changed is-open => {
+            if (!self.is-open) {
+                root.focus-requested();
+            }
+        }
+        closed => {
+            root.menu-row = -1;
+        }
+    }
+}

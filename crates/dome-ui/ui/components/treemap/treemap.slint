@@ -29,6 +29,7 @@
 
 import { InputMode } from "../../input-mode.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
+import { PointerDrag } from "../../primitives/pointer-drag.slint";
 import { Faded } from "../../primitives/faded.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { PhysicalPixel, Size } from "../../tokens/size.slint";
@@ -442,7 +443,7 @@ export component Treemap {
                 pointer-event(event) => {
                     if event.kind == PointerEventKind.move {
                         root.pointer-moved(root.to-pixel(self.mouse-x), root.to-pixel(self.mouse-y));
-                        if self.pressed && (abs(self.mouse-x - root.press-x) >= Size.drag-start || abs(self.mouse-y - root.press-y) >= Size.drag-start) {
+                        if self.pressed && PointerDrag.past-start(self.mouse-x - root.press-x, self.mouse-y - root.press-y) {
                             root.dragged = true;
                         }
                     }

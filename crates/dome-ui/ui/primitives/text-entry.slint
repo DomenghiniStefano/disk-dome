@@ -11,6 +11,7 @@
 import { Type, TypeStep } from "../tokens/type.slint";
 import { Theme } from "../tokens/theme.slint";
 import { InputMode } from "../input-mode.slint";
+import { FocusKeys } from "focus-keys.slint";
 
 export component TextEntry {
     // The inner input's own: the user's typing and the field that owns it both write the text.
@@ -94,13 +95,13 @@ export component TextEntry {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         capture-key-pressed(event) => {
-            if (event.text == Key.Tab || event.text == Key.Backtab) {
+            if (FocusKeys.moves-focus(event)) {
                 InputMode.keyboard = true;
             }
             return reject;
         }
         capture-key-released(event) => {
-            if (event.text == Key.Tab || event.text == Key.Backtab) {
+            if (FocusKeys.moves-focus(event)) {
                 InputMode.keyboard = true;
             }
             return reject;

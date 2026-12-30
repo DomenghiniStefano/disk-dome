@@ -67,7 +67,8 @@ that cannot follow the design is replaced by ours, without waiting for the owner
 - **The app's own components** (those that know a drive, a scan or a view: `DriveTabs`, `DrivePicker`, `DriveCard`)
   are in `crates/ui/ui/components/`, built only from `@dome-ui`. For them `index.slint` also exports the primitives
   that give a control its behaviour (`Pressable`, `FocusTarget`, `RovingGroup`, `FocusRing`, `ProgressRing`), the
-  hover and press veil (`StateLook`), the current tab's mark (`TabMark`) and a tab's focus ring (`TabFocusRing`);
+  hover and press veil (`StateLook`), the current tab's mark (`TabMark`), a tab's focus ring (`TabFocusRing`) and
+  the drag's start (`PointerDrag`);
   screens never use them. Their data and their Rust
   answers (`Drive`, `DriveNav`) are in one file of theirs (`drive.slint`), exported by `app.slint` for Rust.
 - **Components**: one folder per component in `crates/dome-ui/ui/components/`, the main file named like it
@@ -366,7 +367,8 @@ meet.
     `PointerDrag.cancels`; `DomeWindow` hears the Esc before the focused element (`capture-key-pressed`) and cancels
     the drag held, since a press does not take the focus. With nothing focused in the window no key arrives at all.
     A release lost outside the window comes as `PointerEventKind.cancel` and ends the drag as a release does (the
-    headless gesture `leave_window` sends it).
+    headless gesture `leave_window` sends it). Whether a press has moved far enough to become a drag is
+    `PointerDrag.past-start(dx, dy)`, for every component that drags.
   - **A tooltip's text and the Kit's guard**: `Tooltip` says its `text`, or `full-text` when `cut`, and hears neither
     hover nor focus in a forced `kit-state`; a control passes its own values, never a ternary. What the bubble
     shows a screen reader hears after the control's name: its `accessible-description` is
@@ -650,7 +652,8 @@ lists only shrink.
 | `token-comment` | every `out` property of a global in Dome UI's `tokens/` has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; one comment above a group covers every token of the group |
 | `no-transform` | no `transform-rotation`, `transform-scale`, `rotation-angle`, everywhere: the software renderer draws neither («Slint 1.19 traps» below) | – |
 | `raw-timer` | no `Timer` outside `primitives/wait.slint` (`TIMER_OWNERS`), everywhere: a wait is a `Wait`, which starts a running one again («Slint 1.19 traps» below) | – |
-| `context-key` | no `Key.Menu` outside `components/menu/menu-list.slint` (`MENU_KEY_OWNERS`), everywhere: an area that opens a context menu asks `MenuKeys.opens-context(event)` (the Menu key and Shift+F10) | Shift+F10 tested alone, without the Menu key |
+| `context-key` | no `Key.Menu` outside `components/menu/menu-types.slint` (`MENU_KEY_OWNERS`), everywhere: an area that opens a context menu asks `MenuKeys.opens-context(event)` (the Menu key and Shift+F10) | Shift+F10 tested alone, without the Menu key |
+| `input-helper` | in Dome UI and the screens, no `Key.Backtab` nor `Key.Tab || FocusKeys.backwards` outside `primitives/focus-keys.slint`, no `MenuNav.printable` outside `components/menu/menu-types.slint`, no `Size.drag-start` outside `primitives/pointer-drag.slint` (`INPUT_HELPERS`): Tab in either direction is `FocusKeys.moves-focus(event)` (or `backwards`), a letter typed into a type-ahead `MenuKeys.types-letter(event)`, a press moved into a drag `PointerDrag.past-start(dx, dy)` | a test written without the key or token named (`Key.Tab` alone); the Kit and the test windows |
 | `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
 | `no-fill-hover` | no `control-hover` or `control-pressed` in the same statement as `transparent`, everywhere: a control with no fill at rest takes the veil (`StateLook.veil`) | a rest colour held in a property, or `transparent` returned by another statement; a veil written by hand |
 | `token-primitive` | no `Palette` (the primitive ramps) outside Dome UI's `tokens/`, everywhere: components and screens use `Theme`'s roles; `Palette` has no `export`, so the compiler refuses an import too | a ramp's value copied as a literal (that is `literal-colour`'s) |
@@ -712,7 +715,7 @@ What Slint 1.19 does and does not do for this design (checked 2026-11-24):
 | OpenType features (tabular figures) | no (`Text` has family, size, weight, letter-spacing, overflow, wrap) | a font with tabular default figures (Segoe UI) |
 | middle elision | no (end only) | a `path` column elides in Rust (`TableNav.middle-elided` → `dome_ui::elide`), fed by a measured guess |
 | keyboard shortcuts | `KeyBinding` + `@keys()` (1.16) | § 6.2 |
-| Shift+Tab in a key handler | `Key.Backtab` from some platforms, Tab with `modifiers.shift` from others (winit on Windows, the tests' `press_key_with`); the window takes both as «previous» (`i-slint-core` `window.rs` ~1486) | a component that hears Shift+Tab itself asks `FocusKeys.backwards(event)` (`primitives/focus-keys.slint`) |
+| Shift+Tab in a key handler | `Key.Backtab` from some platforms, Tab with `modifiers.shift` from others (winit on Windows, the tests' `press_key_with`); the window takes both as «previous» (`i-slint-core` `window.rs` ~1486) | a component that hears Shift+Tab itself asks `FocusKeys.backwards(event)`, and Tab in either direction `FocusKeys.moves-focus(event)`, never `Key.Tab || backwards` (`primitives/focus-keys.slint`, rule `input-helper`) |
 | tooltips | `Tooltip` element | ours (decision 11, `crates/dome-ui/ui/components/tooltip/tooltip.slint`) |
 | context menu, menu bar | `ContextMenuArea`, `Menu`, `MenuItem` | ours (decision 11, `crates/dome-ui/ui/components/menu/menu.slint`) |
 | huge lists | `Model` trait, only visible rows | the virtual table |
