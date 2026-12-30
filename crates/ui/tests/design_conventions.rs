@@ -226,7 +226,7 @@ const ALLOWED_DUPLICATES: &[(&str, &str, &str)] = &[
     (
         "dome-ui/components/tool-bar/tool-bar-row.slint",
         "dome-ui/components/tool-bar/tool-bar-row.slint",
-        "two control types in one cell: the item's fields given to Button and ToggleButton; Slint cannot share bindings across types",
+        "two control types in one cell: the item's fields given to Button and ToggleButton, and their behaviour too, the focus a move asks for and the length handed to the cell (an element inside an `if` can be neither focused nor read from outside, and the cell's own size comes from that length); Slint cannot share bindings across types",
     ),
 ];
 

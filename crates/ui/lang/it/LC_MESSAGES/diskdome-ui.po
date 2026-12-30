@@ -975,10 +975,6 @@ msgctxt "DriveCall"
 msgid "Scan {0}"
 msgstr "Analizza {0}"
 
-msgctxt "DriveCall"
-msgid "{0} used"
-msgstr "Spazio usato su {0}"
-
 msgctxt "DriveCard"
 msgid "Almost full"
 msgstr "Quasi pieno"
@@ -1006,10 +1002,6 @@ msgstr "Riprova"
 msgctxt "DriveCard"
 msgid "Try again: {0}"
 msgstr "Riprova: {0}"
-
-msgctxt "DriveCard"
-msgid "{0} used"
-msgstr "Spazio usato su {0}"
 
 msgctxt "DriveLook"
 msgid "Choose a folder…"
@@ -1072,6 +1064,10 @@ msgstr "veloce"
 msgctxt "DriveLook"
 msgid "{0} of {1} used"
 msgstr "{0} usati di {1}"
+
+msgctxt "DriveLook"
+msgid "{0} used"
+msgstr "Spazio usato su {0}"
 
 msgctxt "DriveLook"
 msgid "{0} · fast scan"
@@ -2512,10 +2508,6 @@ msgstr "{0} è piena al {1}: {2} usati, {3} liberi."
 msgctxt "OverviewScreen"
 msgid "{0} of {1}"
 msgstr "{0} di {1}"
-
-msgctxt "OverviewScreen"
-msgid "{0} used"
-msgstr "Spazio usato su {0}"
 
 msgctxt "OverviewScreen"
 msgid "{n} file"

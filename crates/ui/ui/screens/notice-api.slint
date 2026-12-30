@@ -87,6 +87,24 @@ export global NoticeWords {
     }
 
     public pure function toast(data: NoticeData) -> ToastNotice {
+        if data.what == NoticeWhat.scan-done || data.what == NoticeWhat.rescanned || data.what == NoticeWhat.rescan-failed {
+            return NoticeWords.scan-toast(data);
+        }
+        if data.what == NoticeWhat.rows-copied || data.what == NoticeWhat.hidden-by-filters || data.what == NoticeWhat.hidden-by-search {
+            return NoticeWords.selection-toast(data);
+        }
+        if data.what == NoticeWhat.recycled || data.what == NoticeWhat.deleted || data.what == NoticeWhat.recycle-failed || data.what == NoticeWhat.delete-failed || data.what == NoticeWhat.restored || data.what == NoticeWhat.restore-failed {
+            return NoticeWords.delete-toast(data);
+        }
+        if data.what == NoticeWhat.saved-filter-deleted || data.what == NoticeWhat.summary-deleted {
+            return NoticeWords.saved-toast(data);
+        }
+        // The rest: a rename, a move and their Undo; `none` says nothing.
+        return NoticeWords.rename-move-toast(data);
+    }
+
+    // A drive's scan and a folder's rescan.
+    pure function scan-toast(data: NoticeData) -> ToastNotice {
         if data.what == NoticeWhat.scan-done {
             // § 6.11 «Analysis of C: complete · 3,789,066 files in 270,761 folders».
             return {
@@ -96,6 +114,35 @@ export global NoticeWords {
                 kind: NoticeKind.success,
             };
         }
+        // § 6.17 «Rescan this folder»: the folder's change in size, signed by Rust («+1.2 GB»), empty for none; `count`
+        // the Undo steps that pointed inside it and were dropped with its old content.
+        if data.what == NoticeWhat.rescanned && data.count > 0 {
+            return {
+                text: data.size-text == ""
+                    ? @tr("\"{0}\" rescanned at {1}: no difference since last time. What you did inside it can no longer be undone.", data.name, data.time)
+                    : @tr("\"{0}\" rescanned at {1}: {2} since last time. What you did inside it can no longer be undone.", data.name, data.time, data.size-text),
+                kind: NoticeKind.success,
+            };
+        }
+        if data.what == NoticeWhat.rescanned {
+            return {
+                text: data.size-text == ""
+                    ? @tr("\"{0}\" rescanned at {1}: no difference since last time", data.name, data.time)
+                    : @tr("\"{0}\" rescanned at {1}: {2} since last time", data.name, data.time, data.size-text),
+                kind: NoticeKind.success,
+            };
+        }
+        if data.what == NoticeWhat.rescan-failed {
+            return {
+                text: @tr("\"{0}\" could not be read again: the folder is gone, or you are not allowed to open it. Scan the drive again (Ctrl+F5) to see it as it is now.", data.name),
+                kind: NoticeKind.warning,
+            };
+        }
+        return { };
+    }
+
+    // What happened to the selection: rows copied, items the filters or the search hide.
+    pure function selection-toast(data: NoticeData) -> ToastNotice {
         if data.what == NoticeWhat.rows-copied {
             // § 6.3 «Copy the selection as a list»: «12 rows copied».
             return {
@@ -120,6 +167,11 @@ export global NoticeWords {
                 kind: NoticeKind.info,
             };
         }
+        return { };
+    }
+
+    // The Recycle Bin, a permanent delete and the Undo that puts items back from the bin.
+    pure function delete-toast(data: NoticeData) -> ToastNotice {
         // § 6.4 point 6, § 6.5 Undo: `count` items done and the space freed; only the Recycle Bin can be undone.
         if data.what == NoticeWhat.recycled {
             return {
@@ -160,6 +212,11 @@ export global NoticeWords {
                 kind: NoticeKind.warning,
             };
         }
+        return { };
+    }
+
+    // A rename, a move and their Undo.
+    pure function rename-move-toast(data: NoticeData) -> ToastNotice {
         // § 6.5 Rename: the new name, which «Undo» takes back; a failure says it in the details (§ 6.14).
         if data.what == NoticeWhat.renamed {
             return {
@@ -221,30 +278,11 @@ export global NoticeWords {
                 sticky: true,
             };
         }
-        // § 6.17 «Rescan this folder»: the folder's change in size, signed by Rust («+1.2 GB»), empty for none; `count`
-        // the Undo steps that pointed inside it and were dropped with its old content.
-        if data.what == NoticeWhat.rescanned && data.count > 0 {
-            return {
-                text: data.size-text == ""
-                    ? @tr("\"{0}\" rescanned at {1}: no difference since last time. What you did inside it can no longer be undone.", data.name, data.time)
-                    : @tr("\"{0}\" rescanned at {1}: {2} since last time. What you did inside it can no longer be undone.", data.name, data.time, data.size-text),
-                kind: NoticeKind.success,
-            };
-        }
-        if data.what == NoticeWhat.rescanned {
-            return {
-                text: data.size-text == ""
-                    ? @tr("\"{0}\" rescanned at {1}: no difference since last time", data.name, data.time)
-                    : @tr("\"{0}\" rescanned at {1}: {2} since last time", data.name, data.time, data.size-text),
-                kind: NoticeKind.success,
-            };
-        }
-        if data.what == NoticeWhat.rescan-failed {
-            return {
-                text: @tr("\"{0}\" could not be read again: the folder is gone, or you are not allowed to open it. Scan the drive again (Ctrl+F5) to see it as it is now.", data.name),
-                kind: NoticeKind.warning,
-            };
-        }
+        return { };
+    }
+
+    // A saved filter or saved summaries deleted, which «Undo» brings back.
+    pure function saved-toast(data: NoticeData) -> ToastNotice {
         // § 6.6 «Saved filters»: one deleted, which «Undo» puts back.
         if data.what == NoticeWhat.saved-filter-deleted {
             return {

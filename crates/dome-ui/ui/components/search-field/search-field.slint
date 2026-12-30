@@ -361,6 +361,63 @@ export component SearchField {
         root.wait-for-rest();
     }
 
+    // The chips' keys, as Radix's TagsInput and Windows: ← from the text's start chooses the last chip, ← → walk them, →
+    // past the last one goes back to the text, Delete and Backspace remove the chosen one; Esc or any other key goes
+    // back to the text, which then takes that key. True when the key is taken here.
+    function chips-key(event: KeyEvent) -> bool {
+        if (root.chip-index >= 0) {
+            if (event.text == Key.LeftArrow) {
+                root.chip-index = max(0, root.chip-index - 1);
+                return true;
+            }
+            if (event.text == Key.RightArrow) {
+                root.chip-index = root.chip-index + 1 < root.chip-count ? root.chip-index + 1 : -1;
+                return true;
+            }
+            if (event.text == Key.Delete || event.text == Key.Backspace) {
+                root.chip-removed(root.chip-index);
+                return true;
+            }
+            root.chip-index = -1;
+            return event.text == Key.Escape;
+        }
+        if (event.text == Key.LeftArrow && !event.modifiers.shift && root.has-chips && entry.caret-at-start()) {
+            InputMode.keyboard = true;
+            root.chip-index = root.chip-count - 1;
+            return true;
+        }
+        return false;
+    }
+
+    // The suggestion list's keys: while it is open the arrows, Enter on a highlighted row and Delete on a recent
+    // search; closed, ↓ ↑ open it.
+    function list-key(event: KeyEvent) -> EventResult {
+        if (root.list-open) {
+            if (MenuKeys.moves(event.text)) {
+                InputMode.keyboard = true;
+                root.highlighted-index = MenuKeys.target(root.list-entries, root.highlighted-index, event.text, root.list-page, true);
+                return accept;
+            }
+            if (event.text == Key.Return && root.highlighted-index >= 0) {
+                root.choose(root.highlighted-index);
+                return accept;
+            }
+            // The empty field has no text to delete: Delete takes the highlighted recent search out.
+            if (event.text == Key.Delete && root.showing-recent && root.highlighted-index >= 0) {
+                root.remove-recent(root.highlighted-index);
+                return accept;
+            }
+            return reject;
+        }
+        if ((event.text == Key.DownArrow || event.text == Key.UpArrow) && root.list-entries.length > 0) {
+            InputMode.keyboard = true;
+            root.highlighted-index = MenuKeys.target(root.list-entries, -1, event.text, root.list-page, true);
+            root.list-asked = true;
+            return accept;
+        }
+        return reject;
+    }
+
     Faded {
         enabled: root.enabled;
         min-height: root.height;
@@ -374,29 +431,7 @@ export component SearchField {
                 if (!entry.has-focus) {
                     return reject;
                 }
-                // The chips, as Radix's TagsInput and Windows: ← from the text's start chooses the last chip, ← → walk
-                // them, → past the last one goes back to the text, Delete and Backspace remove the chosen one; Esc or any
-                // other key goes back to the text, which then takes that key.
-                if (root.chip-index >= 0) {
-                    if (event.text == Key.LeftArrow) {
-                        root.chip-index = max(0, root.chip-index - 1);
-                        return accept;
-                    }
-                    if (event.text == Key.RightArrow) {
-                        root.chip-index = root.chip-index + 1 < root.chip-count ? root.chip-index + 1 : -1;
-                        return accept;
-                    }
-                    if (event.text == Key.Delete || event.text == Key.Backspace) {
-                        root.chip-removed(root.chip-index);
-                        return accept;
-                    }
-                    root.chip-index = -1;
-                    if (event.text == Key.Escape) {
-                        return accept;
-                    }
-                } else if (event.text == Key.LeftArrow && !event.modifiers.shift && root.has-chips && entry.caret-at-start()) {
-                    InputMode.keyboard = true;
-                    root.chip-index = root.chip-count - 1;
+                if (root.chips-key(event)) {
                     return accept;
                 }
                 // Tab and Shift+Tab move the focus on: the list closes now, one fading out too, or its popup closing would
@@ -433,30 +468,7 @@ export component SearchField {
                     root.request-chip();
                     return reject;
                 }
-                if (root.list-open) {
-                    if (MenuKeys.moves(event.text)) {
-                        InputMode.keyboard = true;
-                        root.highlighted-index = MenuKeys.target(root.list-entries, root.highlighted-index, event.text, root.list-page, true);
-                        return accept;
-                    }
-                    if (event.text == Key.Return && root.highlighted-index >= 0) {
-                        root.choose(root.highlighted-index);
-                        return accept;
-                    }
-                    // The empty field has no text to delete: Delete takes the highlighted recent search out.
-                    if (event.text == Key.Delete && root.showing-recent && root.highlighted-index >= 0) {
-                        root.remove-recent(root.highlighted-index);
-                        return accept;
-                    }
-                    return reject;
-                }
-                if ((event.text == Key.DownArrow || event.text == Key.UpArrow) && root.list-entries.length > 0) {
-                    InputMode.keyboard = true;
-                    root.highlighted-index = MenuKeys.target(root.list-entries, -1, event.text, root.list-page, true);
-                    root.list-asked = true;
-                    return accept;
-                }
-                return reject;
+                return root.list-key(event);
             }
 
             // The frame holds the box's content: its hover covers the clear `x` and the toggles too.

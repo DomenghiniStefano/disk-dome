@@ -435,21 +435,40 @@ component KitValue inherits Label {
     width: Size.bar-w;
 }
 
-// Colours as swatches with their names, in as many columns as the width holds (Slint layouts do not wrap).
-component KitSwatchGrid {
-    in property <[KitColour]> colours;
-
-    property <length> cell-h: Size.control-lg + Spacing.space-4 + Type.line(TypeStep.caption) + KitGrid.gap;
-    property <int> columns: Math.max(1, Math.floor(self.width / KitGrid.pitch));
+// `count` cells `cell-h` tall, in as many columns as the width holds (Slint layouts do not wrap); a cell sits at
+// `cell-x(index)`, `cell-y(index)`.
+component KitCells {
+    in property <int> count;
+    in property <length> cell-h;
     // The cells share the whole width: no empty band at the right edge.
-    property <length> cell-w: self.width / self.columns;
+    out property <length> cell-w: self.width / self.columns;
+
+    property <int> columns: Math.max(1, Math.floor(self.width / KitGrid.pitch));
 
     min-width: KitGrid.pitch;
-    height: Math.ceil(self.colours.length / self.columns) * self.cell-h;
+    height: Math.ceil(self.count / self.columns) * self.cell-h;
+
+    public pure function cell-x(index: int) -> length {
+        return Math.mod(index, root.columns) * root.cell-w;
+    }
+
+    public pure function cell-y(index: int) -> length {
+        return Math.floor(index / root.columns) * root.cell-h;
+    }
+
+    @children
+}
+
+// Colours as swatches with their names.
+component KitSwatchGrid inherits KitCells {
+    in property <[KitColour]> colours;
+
+    count: self.colours.length;
+    cell-h: Size.control-lg + Spacing.space-4 + Type.line(TypeStep.caption) + KitGrid.gap;
 
     for item[index] in root.colours: VerticalLayout {
-        x: Math.mod(index, root.columns) * root.cell-w;
-        y: Math.floor(index / root.columns) * root.cell-h;
+        x: root.cell-x(index);
+        y: root.cell-y(index);
         width: root.cell-w - KitGrid.gap;
         height: root.cell-h - KitGrid.gap;
         spacing: Spacing.space-4;
@@ -471,18 +490,13 @@ component KitSwatchGrid {
 }
 
 // The file categories: the name on the base colour in its `on-data` ink, the three shades underneath.
-component KitCategoryGrid {
-    property <length> cell-h: Size.control-lg + Size.control-sm + KitGrid.gap;
-    property <int> columns: Math.max(1, Math.floor(self.width / KitGrid.pitch));
-    // The cells share the whole width: no empty band at the right edge.
-    property <length> cell-w: self.width / self.columns;
-
-    min-width: KitGrid.pitch;
-    height: Math.ceil(KitTokenData.categories.length / self.columns) * self.cell-h;
+component KitCategoryGrid inherits KitCells {
+    count: KitTokenData.categories.length;
+    cell-h: Size.control-lg + Size.control-sm + KitGrid.gap;
 
     for item[index] in KitTokenData.categories: VerticalLayout {
-        x: Math.mod(index, root.columns) * root.cell-w;
-        y: Math.floor(index / root.columns) * root.cell-h;
+        x: root.cell-x(index);
+        y: root.cell-y(index);
         width: root.cell-w - KitGrid.gap;
         height: root.cell-h - KitGrid.gap;
 

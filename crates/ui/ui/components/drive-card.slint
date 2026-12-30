@@ -136,7 +136,7 @@ export component DriveCard inherits Card {
     bar := UsageBar {
         value: root.drive.used;
         maximum: root.drive.total;
-        label: @tr("{0} used", DriveLook.title(root.drive));
+        label: DriveLook.used-label(DriveLook.title(root.drive));
         value-label: DriveLook.space(root.drive);
     }
 
