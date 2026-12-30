@@ -1,0 +1,155 @@
+// Settings › Saved summaries (§ 6.10, § 4.8 «Saved summaries»): what DiskDome keeps and why, then one row per drive
+// (its name, «31 summaries · 74.2 MB · since 2025-10-24», «Delete…»), which opens to its scans, one per row (date and
+// time, «the scan of now», «among the last 30» (the engine's count) or «one a month», the used space), each with «Delete» but the scan of
+// now. A scan's «Delete» hides it at once and the window's notice offers «Undo» (Rust, `src/saved_summaries.rs`,
+// deletes it for good when that notice closes); a drive's «Delete…» asks in place, «Delete» `danger` and «Cancel», the
+// default, which takes the focus. Under the list the total and DiskDome's folder with «Open the folder». Rust lists the
+// summaries on a worker as the section opens. Nothing here touches a file of the user's (rule 3): a summary is
+// DiskDome's own cache.
+
+import {
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    Icons,
+    InkTone,
+    Label,
+    LabelWrap,
+    Size,
+    Spacing,
+    TypeStep,
+} from "@dome-ui";
+import { SummariesApi, SummariesWords, SummaryKept } from "changes-api.slint";
+
+export component SettingsSummaries inherits VerticalLayout {
+    // The drive whose «Delete…» asks, by its serial; empty while none asks.
+    property <string> asking;
+
+    spacing: Spacing.group-gap;
+
+    Label {
+        text: @tr("DiskDome keeps a summary of every scan, only on this PC: the last {n} and one per month. Timeline, History and \"Since yesterday\" use them." | "DiskDome keeps a summary of every scan, only on this PC: the last {n} and one per month. Timeline, History and \"Since yesterday\" use them." % SummariesApi.kept-last);
+        tone: InkTone.muted;
+        wrap: LabelWrap.word;
+    }
+
+    if SummariesApi.rows.length == 0: Label {
+        text: @tr("No summary yet: DiskDome keeps one after every scan of a whole drive.");
+        tone: InkTone.muted;
+        wrap: LabelWrap.word;
+    }
+
+    for row in SummariesApi.rows: VerticalLayout {
+        spacing: Size.field-gap;
+
+        if row.drive-row: HorizontalLayout {
+            spacing: Spacing.label-gap;
+
+            Button {
+                icon: row.open ? Icons.chevron-down : Icons.chevron-right;
+                text: SummariesWords.drive-name(row);
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.small;
+                expandable: true;
+                expanded: row.open;
+                clicked => {
+                    SummariesApi.toggled(row.id);
+                }
+            }
+
+            Label {
+                horizontal-stretch: 1;
+                text: SummariesWords.drive-detail(row);
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+
+            Button {
+                text: @tr("Delete…");
+                variant: ButtonVariant.danger-ghost;
+                size: ButtonSize.small;
+                clicked => {
+                    root.asking = row.id;
+                }
+            }
+        }
+
+        if row.drive-row && root.asking == row.id: HorizontalLayout {
+            spacing: Spacing.label-gap;
+            init => {
+                cancel.focus();
+            }
+
+            Label {
+                horizontal-stretch: 1;
+                text: SummariesWords.question(row);
+                wrap: LabelWrap.word;
+            }
+
+            Button {
+                text: @tr("Delete");
+                variant: ButtonVariant.danger;
+                size: ButtonSize.small;
+                clicked => {
+                    root.asking = "";
+                    SummariesApi.drive-deleted(row.id);
+                }
+            }
+
+            cancel := Button {
+                text: @tr("Cancel");
+                variant: ButtonVariant.secondary;
+                size: ButtonSize.small;
+                clicked => {
+                    root.asking = "";
+                }
+            }
+        }
+
+        if !row.drive-row: HorizontalLayout {
+            padding-left: Size.indent;
+            spacing: Spacing.label-gap;
+
+            Label {
+                text: row.name;
+                step: TypeStep.caption;
+            }
+
+            Label {
+                horizontal-stretch: 1;
+                text: SummariesWords.scan-detail(row);
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+
+            if row.kept != SummaryKept.now: Button {
+                text: @tr("Delete");
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.small;
+                clicked => {
+                    SummariesApi.scan-deleted(row.id);
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Spacing.label-gap;
+
+        Label {
+            horizontal-stretch: 1;
+            text: @tr("{0} in all, in {1}", SummariesApi.total-text, SummariesApi.folder);
+            step: TypeStep.caption;
+            tone: InkTone.muted;
+        }
+
+        Button {
+            text: @tr("Open the folder");
+            variant: ButtonVariant.ghost;
+            size: ButtonSize.small;
+            clicked => {
+                SummariesApi.folder-opened();
+            }
+        }
+    }
+}

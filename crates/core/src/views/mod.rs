@@ -7,7 +7,9 @@ mod overview;
 mod statistics;
 
 pub use dates::{CALENDAR_DAYS, DateBuckets, LAST_DAYS, MONTHS, dates, month_starts};
-pub use overview::{BIG_OLD_POINTS, BigOld, LARGEST_FILES, PLACES, Places, big_and_old, places};
+pub use overview::{
+    BIG_OLD_POINTS, BigOld, DOMINANT_PERCENT, LARGEST_FILES, PLACES, Places, big_and_old, places,
+};
 pub use statistics::{
     Attributes, BAND_EDGES, Content, LONG_PATH, Links, NamesAndPaths, Space, Statistics, statistics,
 };

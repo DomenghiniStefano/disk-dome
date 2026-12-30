@@ -9,8 +9,9 @@
 // list) and, on the system drive only, Windows' space (each row opens Windows' own tool, never elevated). Nothing on
 // this screen deletes, moves or renames anything (rule 3): its buttons only navigate or open Windows' tools.
 //
-// Not done: «Since the last scan» (App 22, which reads the saved summaries); restore points' «Not readable without the
-// scanner» in the no-admin mode (a part not found is not listed).
+// Under the headline, from the second scan of the drive, «Since the last scan» (`since-last-scan.slint`).
+//
+// Not done: restore points' «Not readable without the scanner» in the no-admin mode (a part not found is not listed).
 
 import {
     Button,
@@ -38,6 +39,8 @@ import {
     UsageBar,
 } from "@dome-ui";
 import { ExploreView } from "../components/view-switch.slint";
+import { ChangesApi } from "changes-api.slint";
+import { SinceLastScan } from "since-last-scan.slint";
 import {
     ExploreApi,
     MapColouring,
@@ -178,6 +181,8 @@ export component OverviewScreen inherits Rectangle {
                 step: TypeStep.body-strong;
                 wrap: LabelWrap.word;
             }
+
+            if ChangesApi.counted && ChangesApi.available: SinceLastScan { }
 
             if OverviewApi.has-capacity: UsageBar {
                 value: OverviewApi.used;

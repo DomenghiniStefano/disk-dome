@@ -176,6 +176,7 @@ pub(crate) fn drill(window: &Weak<MainWindow>, chip: Option<String>) {
 /// The Timeline of the drive shown, when it is the section shown: the drive's last count at once when it is of the scan
 /// as it is; else a count, the last figures of the same scan staying meanwhile.
 pub fn show(window: &MainWindow) {
+    crate::timeline_changes::show(window);
     if window.global::<NavApi>().get_section() != Section::Timeline {
         return;
     }

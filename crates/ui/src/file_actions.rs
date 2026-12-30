@@ -1886,6 +1886,7 @@ fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) 
             undo(window, notice.step);
         }
         (NoticeWhat::SavedFilterDeleted, NoticeAction::Main) => crate::saved_filters::undo(window),
+        (NoticeWhat::SummaryDeleted, NoticeAction::Main) => crate::saved_summaries::undo(window),
         (
             NoticeWhat::RecycleFailed
             | NoticeWhat::DeleteFailed
@@ -1916,6 +1917,7 @@ fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) 
             | NoticeWhat::Restored
             | NoticeWhat::RestoreFailed
             | NoticeWhat::SavedFilterDeleted
+            | NoticeWhat::SummaryDeleted
             | NoticeWhat::Renamed
             | NoticeWhat::RenameFailed
             | NoticeWhat::RenameUndone

@@ -102,7 +102,11 @@ files and, on the system drive, Windows' space, whose rows open Windows' own too
 last count; a folder or file drills into Explore, a file type is highlighted in Explore's map. The Timeline
 (`crates/ui/ui/screens/timeline.slint`, `src/timeline.rs`) counts the file dates the same way, by local day: Modified
 in the last 7 days, When the space arrived (24 months and «earlier», in the age ramp), the Calendar and «From the next
-scan»; a bar or a cell opens Explore with its day or month added as a `modified:` chip. Statistics (`crates/ui/ui/screens/statistics.slint`, `src/statistics.rs`) counts the same way every card of § 4.6 (the side tables' owners, links, streams, downloads and volume facts only from the drive's index, «Not available folder by folder» on a walk); Enter or a double-click on a row opens Explore with its chip or its entry selected, «Copy the numbers» puts the rows on the clipboard. The other sections are stubs (`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
+scan»; a bar or a cell opens Explore with its day or month added as a `modified:` chip. Above them, from a drive's second
+summary, What changed and History and forecast (`src/timeline_changes.rs`, `crates/ui/ui/screens/changes-api.slint`):
+the drive now against a saved summary (the scan before by default, «compared with…» or a History point picks another),
+the rows where the change is with the moved folders and «Other folders», every scan's used space and the steady
+trend's forecast; the same comparison is the Overview's «Since the last scan» line (`since-last-scan.slint`). Statistics (`crates/ui/ui/screens/statistics.slint`, `src/statistics.rs`) counts the same way every card of § 4.6 (the side tables' owners, links, streams, downloads and volume facts only from the drive's index, «Not available folder by folder» on a walk); Enter or a double-click on a row opens Explore with its chip or its entry selected, «Copy the numbers» puts the rows on the clipboard. The other sections are stubs (`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
 (`crates/ui/ui/screens/notice-api.slint`, `src/notices.rs`; F6 reaches it), and the toolbar scans again or stops.
 F5 reads the selected folder (a file's folder) again on a worker with the user's rights and swaps it into the scan
 (`scan::rescan`, `Tree::replace_subtree` when no reader holds the tree), its row ringed and its box veiled in the map
@@ -147,7 +151,9 @@ cut and paste not yet called by the interface). Scan mode 1
 has its elevated scanner, `diskdome-scanner` (`crates/scanner`), and the interface's call
 `diskdome_platform::elevated::scan_volume` (UAC prompt, shared memory), which «Scan» uses in that mode. A drive scanned
 to its end leaves its summary in `%LOCALAPPDATA%\DiskDome\scans\<volume serial>\` (`diskdome_core::{Summary, compare}`,
-`docs/architecture.md` › Saved scan summaries); no screen reads them yet. The settings are kept in
+`docs/architecture.md` › Saved scan summaries); the Timeline and the Overview compare with them, and Settings › Saved
+summaries (`src/saved_summaries.rs`, `crates/ui/ui/screens/settings-summaries.slint`) lists and deletes them, one with
+«Undo» (deleted for good when its notice closes or the app exits). The settings are kept in
 `%LOCALAPPDATA%\DiskDome\settings.txt` (`src/settings.rs`, `docs/architecture.md` › Settings): the language, theme,
 density, units and window size apply at launch, «Like Windows» follows Windows. The Settings dialog
 (`crates/ui/ui/screens/settings-dialog.slint` and its `settings-*.slint` sections, `src/settings_dialog.rs`; Ctrl+,, the

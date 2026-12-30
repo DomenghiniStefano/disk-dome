@@ -9,8 +9,8 @@
 // Not done, waiting for Dome UI: the side column is an `OptionCardGroup` (no indicator, stacked): Dome UI has no vertical
 // tabs («Not done: vertical tabs» in `tabs.slint`), so the current section is the card's `accent` edge and `accent-soft`
 // fill instead of § 6.10's `control` row with a 2 px `accent` mark. The notice «about what happens in Settings» inside
-// the dialog (§ 6.10): the Dialog has no place for a Toast; the language's caption says when it applies instead. The
-// Saved summaries section joins with its own card.
+// the dialog (§ 6.10): the Dialog has no place for a Toast; the language's caption says when it applies instead, and a
+// saved summary's «Undo» shows once the dialog closes.
 
 import {
     ButtonVariant,
@@ -32,6 +32,7 @@ import { SettingsApi, SettingsLook, SettingsSection } from "settings-api.slint";
 import { SettingsGeneral } from "settings-general.slint";
 import { SettingsAppearance } from "settings-appearance.slint";
 import { SettingsScan } from "settings-scan.slint";
+import { SettingsSummaries } from "settings-summaries.slint";
 import { SettingsColumns } from "settings-columns.slint";
 import { SettingsExplorer } from "settings-explorer.slint";
 
@@ -55,13 +56,15 @@ export component SettingsDialog inherits Rectangle {
         SettingsSection.general,
         SettingsSection.appearance,
         SettingsSection.scan,
+        SettingsSection.saved-summaries,
         SettingsSection.columns,
         SettingsSection.file-explorer,
     ];
     property <int> section-index: SettingsApi.section == SettingsSection.appearance ? 1
         : SettingsApi.section == SettingsSection.scan ? 2
-        : SettingsApi.section == SettingsSection.columns ? 3
-        : SettingsApi.section == SettingsSection.file-explorer ? 4 : 0;
+        : SettingsApi.section == SettingsSection.saved-summaries ? 3
+        : SettingsApi.section == SettingsSection.columns ? 4
+        : SettingsApi.section == SettingsSection.file-explorer ? 5 : 0;
     // The tiles follow the theme, which «Like Windows» may change while the dialog is open.
     property <color> ground: Theme.bg;
 
@@ -136,6 +139,7 @@ export component SettingsDialog inherits Rectangle {
                             { title: SettingsLook.section-name(SettingsSection.general) },
                             { title: SettingsLook.section-name(SettingsSection.appearance) },
                             { title: SettingsLook.section-name(SettingsSection.scan) },
+                            { title: SettingsLook.section-name(SettingsSection.saved-summaries) },
                             { title: SettingsLook.section-name(SettingsSection.columns) },
                             { title: SettingsLook.section-name(SettingsSection.file-explorer) },
                         ];
@@ -162,6 +166,7 @@ export component SettingsDialog inherits Rectangle {
                     if SettingsApi.section == SettingsSection.general: SettingsGeneral { }
                     if SettingsApi.section == SettingsSection.appearance: SettingsAppearance { }
                     if SettingsApi.section == SettingsSection.scan: SettingsScan { }
+                    if SettingsApi.section == SettingsSection.saved-summaries: SettingsSummaries { }
                     if SettingsApi.section == SettingsSection.columns: SettingsColumns { }
                     if SettingsApi.section == SettingsSection.file-explorer: SettingsExplorer { }
                 }

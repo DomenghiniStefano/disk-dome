@@ -57,6 +57,7 @@ pub mod owners;
 pub mod palette;
 pub mod rename_move;
 pub mod saved_filters;
+pub mod saved_summaries;
 pub mod scan;
 pub mod scan_time;
 pub mod settings;
@@ -68,6 +69,7 @@ pub mod table_columns;
 #[cfg(any(test, feature = "kit"))]
 pub mod test_tree;
 pub mod timeline;
+pub mod timeline_changes;
 pub mod title_bar;
 
 /// Rows as a model for Slint, to change and give back whole.

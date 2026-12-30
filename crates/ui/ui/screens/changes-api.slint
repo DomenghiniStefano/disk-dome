@@ -1,0 +1,203 @@
+// What changed and History and forecast (§ 4.7, § 4.8 «Comparing with a saved scan»), the Overview's «Since the last
+// scan» line (§ 4.5) and Settings › Saved summaries (§ 6.10): what Rust gives them (`src/timeline_changes.rs`,
+// `src/saved_summaries.rs`) and hears from them, and their words. Rust gives figures (`size_text`, dates, day counts);
+// the sentences are made here.
+
+import {
+    ChartAxis,
+    ChartDelta,
+    ChartPoint,
+    ChartScale,
+    ChartTick,
+    MenuEntry,
+} from "@dome-ui";
+
+export global ChangesApi {
+    // The drive shown can have saved summaries: a drive, not a folder or a network path (they leave none).
+    in property <bool> offered;
+    // The figures below are of the drive shown (false until its first count ends).
+    in property <bool> counted;
+    // A saved scan to compare with: What changed, History and the Overview's line show; else «From the next scan».
+    in property <bool> available;
+    // The drive («C:»).
+    in property <string> drive;
+
+    // What changed: the net change on disk («+3.5 GB», «−1.2 GB»), and whether there is none.
+    in property <string> net-text;
+    in property <bool> net-zero;
+    // The scan compared, as a date and a time («2026-11-17 21:14»), and how many days before today it ran.
+    in property <string> compared-text;
+    in property <int> compared-days;
+    // The used space then and now («666 GB»).
+    in property <string> before-used;
+    in property <string> after-used;
+    // Folders were matched by path (a walk): a moved folder shows as shrunk here and grown there.
+    in property <bool> matched-by-path;
+    // The rows: the folders that changed most, the moved folders, then «Other folders».
+    in property <[ChartDelta]> deltas;
+    // «compared with…»'s menu: the saved scans in their two groups, then «Manage saved scans…».
+    in property <[MenuEntry]> scans;
+    // The Overview's line: the largest rows' names and changes, at most two.
+    in property <int> top-count;
+    in property <string> top-name-1;
+    in property <string> top-text-1;
+    in property <string> top-name-2;
+    in property <string> top-text-2;
+
+    // History and forecast: each saved scan's used space, oldest first, x in days since the first.
+    in property <[ChartPoint]> points;
+    // The forecast's line, empty without a steady trend.
+    in property <[ChartPoint]> trend;
+    in property <ChartAxis> x-axis: { min: 0, max: 1, scale: ChartScale.linear };
+    in property <ChartAxis> y-axis: { min: 0, max: 1, scale: ChartScale.linear };
+    in property <[ChartTick]> x-ticks;
+    in property <[ChartTick]> y-ticks;
+    // The capacity's hairline.
+    in property <[ChartTick]> references;
+    // The point of the scan compared (its `accent` ring), -1 with none.
+    in property <int> compared-index: -1;
+    // The used space now: History's key number.
+    in property <string> used-text;
+    // A steady trend: the forecast shows; growing, with the day the drive would be full («2027-03-14»).
+    in property <bool> forecast;
+    in property <bool> growing;
+    in property <string> full-text;
+    // How many weeks back the trend looks (`TREND_WEEKS`), set once by Rust.
+    in property <int> trend-weeks;
+
+    // An entry of «compared with…»: a scan's time, or «manage».
+    callback scan-chosen(id: string);
+    // A point of History: compare with that scan.
+    callback point-activated(index: int);
+    // A row of What changed: the folder in Explore.
+    callback row-activated(index: int);
+}
+
+// The words Rust builds the rows, the points and the menu with (`src/timeline_changes.rs`), and the screens' sentences.
+export global ChangesWords {
+    out property <string> other: @tr("Other folders");
+    out property <string> last-scans: @tr("Last scans");
+    out property <string> monthly: @tr("One a month");
+    out property <string> manage: @tr("Manage saved scans…");
+    out property <string> no-forecast: @tr("Not enough scans for a forecast yet");
+
+    // How long ago a scan ran, in days.
+    public pure function ago(days: int) -> string {
+        return days <= 0 ? @tr("today") : days == 1 ? @tr("yesterday") : @tr("{n} day ago" | "{n} days ago" % days);
+    }
+
+    // A scan of «compared with…»'s menu, after its date: «the scan before · 7 days ago · 666 GB used».
+    public pure function scan-hint(before: bool, days: int, used: string) -> string {
+        return before ? @tr("the scan before · {0} · {1} used", ChangesWords.ago(days), used) : @tr("{0} · {1} used", ChangesWords.ago(days), used);
+    }
+
+    // A point of History: its date and used space, and what a click does; the scan of now compares with nothing.
+    public pure function point-tip(when: string, used: string, now: bool) -> string {
+        return now ? @tr("{0}: {1} · the scan of now", when, used) : @tr("{0}: {1} · click: compare with this scan", when, used);
+    }
+
+    // A moved folder's row (§ 4.8): one line, counted neither more nor less.
+    public pure function moved(name: string, from: string, to: string) -> string {
+        return @tr("{0} moved: {1} → {2}", name, from, to);
+    }
+
+    public pure function moved-value(size: string) -> string {
+        return @tr("{0}, counts neither more nor less", size);
+    }
+
+    // The capacity's hairline.
+    public pure function capacity(size: string) -> string {
+        return @tr("capacity {0}", size);
+    }
+
+    // What changed's line under the header.
+    public pure function span() -> string {
+        return @tr("From {0} ({1}) to today: {2} → {3} used.", ChangesApi.compared-text, ChangesWords.ago(ChangesApi.compared-days), ChangesApi.before-used, ChangesApi.after-used);
+    }
+
+    public pure function matching() -> string {
+        return ChangesApi.matched-by-path ? @tr("Folders are matched by path: a moved folder shows as shrunk here and grown there.") : @tr("Folders are recognised by their number in the MFT, even if you moved or renamed them.");
+    }
+
+    // History's caption: the forecast, or why there is none.
+    public pure function forecast() -> string {
+        return !ChangesApi.forecast ? ChangesWords.no-forecast
+            : ChangesApi.growing ? @tr("At this pace {0} is full around {1}: a projection of the last {n} week." | "At this pace {0} is full around {1}: a projection of the last {n} weeks." % ChangesApi.trend-weeks, ChangesApi.drive, ChangesApi.full-text)
+            : @tr("At this pace the used space of {0} does not grow: a projection of the last {n} week." | "At this pace the used space of {0} does not grow: a projection of the last {n} weeks." % ChangesApi.trend-weeks, ChangesApi.drive);
+    }
+
+    // The Overview's line (§ 4.5): since when, the net change, and where it mostly went.
+    public pure function since() -> string {
+        let when = ChangesApi.compared-days <= 0 ? @tr("Since earlier today: {0}.", ChangesApi.net-text)
+            : ChangesApi.compared-days == 1 ? @tr("Since yesterday: {0}.", ChangesApi.net-text)
+            : @tr("Since {0}: {1}.", ChangesApi.compared-text, ChangesApi.net-text);
+        return ChangesApi.top-count >= 2 ? @tr("{0} Mostly {1} ({2}) and {3} ({4}).", when, ChangesApi.top-name-1, ChangesApi.top-text-1, ChangesApi.top-name-2, ChangesApi.top-text-2)
+            : ChangesApi.top-count == 1 ? @tr("{0} Mostly {1} ({2}).", when, ChangesApi.top-name-1, ChangesApi.top-text-1)
+            : when;
+    }
+}
+
+// Why a saved scan is kept (§ 4.8): it is the scan of now, among the last ones, or its month's.
+export enum SummaryKept { now, last, monthly }
+
+// One row of Settings › Saved summaries: a drive's, with its scans under it while open, or one scan's.
+export struct SummaryRow {
+    drive-row: bool,
+    // What the callbacks hand back: a drive's serial, a scan's file.
+    id: string,
+    // The drive («C:»), empty for one not connected now; a scan's date and time.
+    name: string,
+    // A drive's row: its scans are listed under it.
+    open: bool,
+    // A drive's: how many summaries, their size, the oldest one's date.
+    count: int,
+    count-text: string,
+    size-text: string,
+    since: string,
+    // A scan's.
+    kept: SummaryKept,
+    // Its used space («666 GB»), empty until read.
+    used-text: string,
+}
+
+export global SummariesApi {
+    in property <[SummaryRow]> rows;
+    // Every summary's size, and DiskDome's folder.
+    in property <string> total-text;
+    in property <string> folder;
+    // How many of the last scans are kept (the engine's `KEPT_LAST`), set once by Rust.
+    in property <int> kept-last;
+
+    // A drive's row opened or closed.
+    callback toggled(id: string);
+    // A scan's «Delete»: hidden at once, deleted for good when its notice closes without «Undo».
+    callback scan-deleted(id: string);
+    // «Delete» in a drive's question: every summary of it, for good.
+    callback drive-deleted(id: string);
+    callback folder-opened();
+}
+
+// Settings › Saved summaries' words.
+export global SummariesWords {
+    // A drive's row's name; one not connected now by its serial.
+    public pure function drive-name(row: SummaryRow) -> string {
+        return row.name != "" ? row.name : @tr("Drive {0}, not connected", row.id);
+    }
+
+    // «31 summaries · 74.2 MB · since 2025-10-24».
+    public pure function drive-detail(row: SummaryRow) -> string {
+        return @tr("{0} summary · {1} · since {2}" | "{0} summaries · {1} · since {2}" % row.count, row.count-text, row.size-text, row.since);
+    }
+
+    // «the scan of now · 666 GB used».
+    public pure function scan-detail(row: SummaryRow) -> string {
+        let kept = row.kept == SummaryKept.now ? @tr("the scan of now")
+            : row.kept == SummaryKept.last ? @tr("among the last {n}" | "among the last {n}" % SummariesApi.kept-last) : @tr("one a month");
+        return row.used-text == "" ? kept : @tr("{0} · {1} used", kept, row.used-text);
+    }
+
+    // A drive's «Delete…» asks in place.
+    public pure function question(row: SummaryRow) -> string {
+        return @tr("Delete the {0} summary of {1}? Timeline, History and \"Since yesterday\" start again from the next scan." | "Delete the {0} summaries of {1}? Timeline, History and \"Since yesterday\" start again from the next scan." % row.count, row.count-text, SummariesWords.drive-name(row));
+    }
+}

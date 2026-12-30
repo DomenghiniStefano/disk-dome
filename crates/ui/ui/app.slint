@@ -149,6 +149,14 @@ export { TextJoin } from "components/text-join.slint";
 
 // The screens' globals, answered by Rust (`src/main_window.rs`, `src/scan.rs`, `src/explore.rs`).
 export {
+    ChangesApi,
+    ChangesWords,
+    SummariesApi,
+    SummariesWords,
+    SummaryKept,
+    SummaryRow,
+} from "screens/changes-api.slint";
+export {
     CommandLook,
     CommandName,
     CommandReason,
@@ -480,6 +488,9 @@ export component MainWindow inherits DomeWindow {
                 }
                 focus-return-requested => {
                     title-bar.focus();
+                }
+                closed(end) => {
+                    NoticeApi.toast-closed(end);
                 }
             }
         }
