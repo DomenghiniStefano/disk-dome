@@ -12,6 +12,7 @@ use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use diskdome_core::attr;
 use diskdome_platform::file_ops::{
     Conflict, CopyFailed, Existing, FileError, FileProgress, Moved, Recycled,
 };
@@ -55,8 +56,6 @@ pub fn at_root(name: &str) -> PathBuf {
 
 /// The program the fake says holds a failing item.
 pub const HOLDER: &str = "Word";
-/// `FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM`: what Windows marks its protected files with.
-const SYSTEM_FILE: u32 = 0x2 | 0x4;
 
 /// What the fake was asked, in order.
 #[derive(Default)]
@@ -162,10 +161,12 @@ impl FakeOps {
 
     /// A system file `path` already there (hidden and system).
     pub fn put_system(&self, path: PathBuf) {
+        // Windows' hidden and system bits have `attr`'s values, as `explore_selection::is_system_file` relies on.
+        let attributes = u32::from(attr::HIDDEN | attr::SYSTEM);
         self.existing
             .lock()
             .expect("the existing items")
-            .push((path, false, SYSTEM_FILE));
+            .push((path, false, attributes));
     }
 
     /// The destinations' volume has `bytes` free.

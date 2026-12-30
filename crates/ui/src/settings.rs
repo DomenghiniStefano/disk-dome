@@ -26,9 +26,6 @@ const FILE: &str = "settings.txt";
 const PART: &str = "settings.txt.part";
 /// The first line of the file, for whoever opens it.
 const HEADER: &str = "# DiskDome's settings, one `key = value` per line, written by DiskDome.";
-/// Written by every DiskDome since «Folders» became the map's default: a file without it holds the old default, saved
-/// at close and never chosen, so its style gives way to Folders once.
-const FOLDERS_DEFAULT: &str = "map_style_since_folders";
 /// How often «Like Windows» looks at Windows' theme and «Animation effects» again: they change while DiskDome runs.
 const SYSTEM_CHECK: Duration = Duration::from_secs(2);
 
@@ -418,6 +415,46 @@ fn one_line(text: &str) -> String {
     text.replace(['\n', '\r', '\t'], " ")
 }
 
+/// The file's keys, each named once for `parse` and `write`.
+mod key {
+    pub const LANGUAGE: &str = "language";
+    pub const UNITS: &str = "units";
+    pub const CSV: &str = "csv";
+    pub const NOTIFY_SCAN_END: &str = "notify_scan_end";
+    pub const THEME: &str = "theme";
+    pub const COMPACT: &str = "compact";
+    pub const MAP_STYLE: &str = "map_style";
+    /// Written by every DiskDome since «Folders» became the map's default: a file without it holds the old default,
+    /// saved at close and never chosen, so its style gives way to Folders once.
+    pub const FOLDERS_DEFAULT: &str = "map_style_since_folders";
+    pub const MAP_PALETTE: &str = "map_palette";
+    pub const MAP_NAMES: &str = "map_names";
+    pub const MAP_SHAPE: &str = "map_shape";
+    pub const MAP_COLOURS: &str = "map_colours";
+    pub const MAP_FREE_SPACE: &str = "map_free_space";
+    pub const SCAN_MODE: &str = "scan_mode";
+    pub const LIVE_UPDATES: &str = "live_updates";
+    pub const RESCAN_AT_LAUNCH: &str = "rescan_at_launch";
+    pub const HIDDEN_DRIVE: &str = "hidden_drive";
+    pub const EXPLORER_ENTRY: &str = "explorer_entry";
+    pub const TREE_COLUMN: &str = "tree_column";
+    pub const TREE_SORT: &str = "tree_sort";
+    pub const LIST_COLUMN: &str = "list_column";
+    pub const WINDOW_SIZE: &str = "window_size";
+    pub const WINDOW_MAXIMIZED: &str = "window_maximized";
+    pub const EXPLORE_VIEW: &str = "explore_view";
+    pub const EXPLORE_TABLE_SHARE: &str = "explore_table_share";
+    pub const EXPLORE_PANEL_WIDTH: &str = "explore_panel_width";
+    pub const EXPLORE_PANEL_HIDDEN: &str = "explore_panel_hidden";
+    pub const SAVED_FILTER: &str = "saved_filter";
+    pub const READY_FILTERS_ADDED: &str = "ready_filters_added";
+    pub const RECENT_SEARCH: &str = "recent_search";
+    pub const RECENT_FOLDER: &str = "recent_folder";
+    pub const RECENT_NETWORK: &str = "recent_network";
+    pub const RECENT_DESTINATION: &str = "recent_destination";
+    pub const RECENT_COMMAND: &str = "recent_command";
+}
+
 /// Reads the file's text; every line it cannot read is skipped, every value it cannot read keeps its default (§ 6.14:
 /// the log says which).
 pub fn parse(text: &str) -> Settings {
@@ -431,7 +468,7 @@ pub fn parse(text: &str) -> Settings {
             eprintln!("settings: a line without «=» skipped: {line}");
             continue;
         };
-        if key.trim() == FOLDERS_DEFAULT {
+        if key.trim() == key::FOLDERS_DEFAULT {
             since_folders = true;
             continue;
         }
@@ -456,39 +493,41 @@ fn read_value(s: &mut Settings, key: &str, value: &str) -> bool {
     }
     let text = (!value.is_empty()).then(|| value.to_owned());
     match key {
-        "language" => set(&mut s.language, choice(value)),
-        "units" => set(&mut s.units, choice(value)),
-        "csv" => set(&mut s.csv, choice(value)),
-        "notify_scan_end" => set(&mut s.notify_scan_end, flag(value)),
-        "theme" => set(&mut s.theme, choice(value)),
-        "compact" => set(&mut s.compact, flag(value)),
-        "map_style" => set(&mut s.map_style, choice(value)),
-        "map_palette" => set(&mut s.map_palette, choice(value)),
-        "map_names" => set(&mut s.map_names, choice(value)),
-        "map_shape" => set(&mut s.map_shape, choice(value)),
-        "map_colours" => set(&mut s.map_colours, choice(value)),
-        "map_free_space" => set(&mut s.map_free_space, flag(value)),
-        "scan_mode" => set(&mut s.scan_mode, choice(value)),
-        "live_updates" => set(&mut s.live_updates, flag(value)),
-        "rescan_at_launch" => set(&mut s.rescan_at_launch, flag(value)),
-        "hidden_drive" => push(&mut s.hidden_drives, text),
-        "explorer_entry" => set(&mut s.explorer_entry, flag(value)),
-        "tree_column" => push(&mut s.tree_columns.0, column(value)),
-        "tree_sort" => set(&mut s.tree_sort, sort(value).map(Some)),
-        "list_column" => push(&mut s.list_columns.0, column(value)),
-        "window_size" => set(&mut s.window.size, size(value).map(Some)),
-        "window_maximized" => set(&mut s.window.maximized, flag(value)),
-        "explore_view" => set(&mut s.explore_layout.view, choice(value)),
-        "explore_table_share" => set(&mut s.explore_layout.table_share, share(value).map(Some)),
-        "explore_panel_width" => set(&mut s.explore_layout.panel_width, positive(value).map(Some)),
-        "explore_panel_hidden" => set(&mut s.explore_layout.panel_hidden, flag(value)),
-        "saved_filter" => push(&mut s.saved_filters, saved_filter(value)),
-        "ready_filters_added" => set(&mut s.ready_filters_added, flag(value)),
-        "recent_search" => push(&mut s.recent_searches, text),
-        "recent_folder" => push(&mut s.recent_folders, text),
-        "recent_network" => push(&mut s.recent_network, text),
-        "recent_destination" => push(&mut s.recent_destinations, text),
-        "recent_command" => push(&mut s.recent_commands, text),
+        key::LANGUAGE => set(&mut s.language, choice(value)),
+        key::UNITS => set(&mut s.units, choice(value)),
+        key::CSV => set(&mut s.csv, choice(value)),
+        key::NOTIFY_SCAN_END => set(&mut s.notify_scan_end, flag(value)),
+        key::THEME => set(&mut s.theme, choice(value)),
+        key::COMPACT => set(&mut s.compact, flag(value)),
+        key::MAP_STYLE => set(&mut s.map_style, choice(value)),
+        key::MAP_PALETTE => set(&mut s.map_palette, choice(value)),
+        key::MAP_NAMES => set(&mut s.map_names, choice(value)),
+        key::MAP_SHAPE => set(&mut s.map_shape, choice(value)),
+        key::MAP_COLOURS => set(&mut s.map_colours, choice(value)),
+        key::MAP_FREE_SPACE => set(&mut s.map_free_space, flag(value)),
+        key::SCAN_MODE => set(&mut s.scan_mode, choice(value)),
+        key::LIVE_UPDATES => set(&mut s.live_updates, flag(value)),
+        key::RESCAN_AT_LAUNCH => set(&mut s.rescan_at_launch, flag(value)),
+        key::HIDDEN_DRIVE => push(&mut s.hidden_drives, text),
+        key::EXPLORER_ENTRY => set(&mut s.explorer_entry, flag(value)),
+        key::TREE_COLUMN => push(&mut s.tree_columns.0, column(value)),
+        key::TREE_SORT => set(&mut s.tree_sort, sort(value).map(Some)),
+        key::LIST_COLUMN => push(&mut s.list_columns.0, column(value)),
+        key::WINDOW_SIZE => set(&mut s.window.size, size(value).map(Some)),
+        key::WINDOW_MAXIMIZED => set(&mut s.window.maximized, flag(value)),
+        key::EXPLORE_VIEW => set(&mut s.explore_layout.view, choice(value)),
+        key::EXPLORE_TABLE_SHARE => set(&mut s.explore_layout.table_share, share(value).map(Some)),
+        key::EXPLORE_PANEL_WIDTH => {
+            set(&mut s.explore_layout.panel_width, positive(value).map(Some))
+        }
+        key::EXPLORE_PANEL_HIDDEN => set(&mut s.explore_layout.panel_hidden, flag(value)),
+        key::SAVED_FILTER => push(&mut s.saved_filters, saved_filter(value)),
+        key::READY_FILTERS_ADDED => set(&mut s.ready_filters_added, flag(value)),
+        key::RECENT_SEARCH => push(&mut s.recent_searches, text),
+        key::RECENT_FOLDER => push(&mut s.recent_folders, text),
+        key::RECENT_NETWORK => push(&mut s.recent_network, text),
+        key::RECENT_DESTINATION => push(&mut s.recent_destinations, text),
+        key::RECENT_COMMAND => push(&mut s.recent_commands, text),
         _ => true,
     }
 }
@@ -497,29 +536,29 @@ fn read_value(s: &mut Settings, key: &str, value: &str) -> bool {
 pub fn write(s: &Settings) -> String {
     let mut lines = vec![HEADER.to_owned()];
     let mut line = |key: &str, value: &str| lines.push(format!("{key} = {value}"));
-    line("language", s.language.key());
-    line("units", Choice::key(s.units));
-    line("csv", s.csv.key());
-    line("notify_scan_end", flag_text(s.notify_scan_end));
-    line("theme", s.theme.key());
-    line("compact", flag_text(s.compact));
-    line("map_style", Choice::key(s.map_style));
-    line(FOLDERS_DEFAULT, flag_text(true));
-    line("map_palette", s.map_palette.key());
-    line("map_names", Choice::key(s.map_names));
-    line("map_shape", s.map_shape.key());
-    line("map_colours", s.map_colours.key());
-    line("map_free_space", flag_text(s.map_free_space));
-    line("scan_mode", s.scan_mode.key());
-    line("live_updates", flag_text(s.live_updates));
-    line("rescan_at_launch", flag_text(s.rescan_at_launch));
+    line(key::LANGUAGE, s.language.key());
+    line(key::UNITS, Choice::key(s.units));
+    line(key::CSV, s.csv.key());
+    line(key::NOTIFY_SCAN_END, flag_text(s.notify_scan_end));
+    line(key::THEME, s.theme.key());
+    line(key::COMPACT, flag_text(s.compact));
+    line(key::MAP_STYLE, Choice::key(s.map_style));
+    line(key::FOLDERS_DEFAULT, flag_text(true));
+    line(key::MAP_PALETTE, s.map_palette.key());
+    line(key::MAP_NAMES, Choice::key(s.map_names));
+    line(key::MAP_SHAPE, s.map_shape.key());
+    line(key::MAP_COLOURS, s.map_colours.key());
+    line(key::MAP_FREE_SPACE, flag_text(s.map_free_space));
+    line(key::SCAN_MODE, s.scan_mode.key());
+    line(key::LIVE_UPDATES, flag_text(s.live_updates));
+    line(key::RESCAN_AT_LAUNCH, flag_text(s.rescan_at_launch));
     for drive in &s.hidden_drives {
-        line("hidden_drive", &one_line(drive));
+        line(key::HIDDEN_DRIVE, &one_line(drive));
     }
-    line("explorer_entry", flag_text(s.explorer_entry));
+    line(key::EXPLORER_ENTRY, flag_text(s.explorer_entry));
     for (key, columns) in [
-        ("tree_column", &s.tree_columns),
-        ("list_column", &s.list_columns),
+        (key::TREE_COLUMN, &s.tree_columns),
+        (key::LIST_COLUMN, &s.list_columns),
     ] {
         for column in &columns.0 {
             let shown = if column.shown { SHOWN } else { HIDDEN };
@@ -532,32 +571,32 @@ pub fn write(s: &Settings) -> String {
         } else {
             ASCENDING
         };
-        line("tree_sort", &format!("{} {direction}", sort.id));
+        line(key::TREE_SORT, &format!("{} {direction}", sort.id));
     }
     if let Some((width, height)) = s.window.size {
-        line("window_size", &format!("{width} {height}"));
+        line(key::WINDOW_SIZE, &format!("{width} {height}"));
     }
-    line("window_maximized", flag_text(s.window.maximized));
+    line(key::WINDOW_MAXIMIZED, flag_text(s.window.maximized));
     let layout = &s.explore_layout;
-    line("explore_view", layout.view.key());
+    line(key::EXPLORE_VIEW, layout.view.key());
     if let Some(share) = layout.table_share {
-        line("explore_table_share", &share.to_string());
+        line(key::EXPLORE_TABLE_SHARE, &share.to_string());
     }
     if let Some(width) = layout.panel_width {
-        line("explore_panel_width", &width.to_string());
+        line(key::EXPLORE_PANEL_WIDTH, &width.to_string());
     }
-    line("explore_panel_hidden", flag_text(layout.panel_hidden));
+    line(key::EXPLORE_PANEL_HIDDEN, flag_text(layout.panel_hidden));
     for filter in &s.saved_filters {
         let value = format!("{}\t{}", one_line(&filter.name), one_line(&filter.written));
-        line("saved_filter", &value);
+        line(key::SAVED_FILTER, &value);
     }
-    line("ready_filters_added", flag_text(s.ready_filters_added));
+    line(key::READY_FILTERS_ADDED, flag_text(s.ready_filters_added));
     for (key, list) in [
-        ("recent_search", &s.recent_searches),
-        ("recent_folder", &s.recent_folders),
-        ("recent_network", &s.recent_network),
-        ("recent_destination", &s.recent_destinations),
-        ("recent_command", &s.recent_commands),
+        (key::RECENT_SEARCH, &s.recent_searches),
+        (key::RECENT_FOLDER, &s.recent_folders),
+        (key::RECENT_NETWORK, &s.recent_network),
+        (key::RECENT_DESTINATION, &s.recent_destinations),
+        (key::RECENT_COMMAND, &s.recent_commands),
     ] {
         for item in list {
             line(key, &one_line(item));
