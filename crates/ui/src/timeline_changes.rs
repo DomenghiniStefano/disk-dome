@@ -802,7 +802,7 @@ fn show_kept(window: &MainWindow, at: usize) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::MAIN_SEPARATOR;
+    use std::path::{MAIN_SEPARATOR, MAIN_SEPARATOR_STR};
 
     use diskdome_core::{Change, Summary, SummaryFolder, Totals, stats};
 
@@ -822,7 +822,7 @@ mod tests {
             })
         };
         Change {
-            key: path.replace('/', &MAIN_SEPARATOR.to_string()),
+            key: path.replace('/', MAIN_SEPARATOR_STR),
             before: totals(before),
             after: totals(after),
         }
