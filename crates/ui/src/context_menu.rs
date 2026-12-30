@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use diskdome_core::{SharedTree, Tree, category_of};
 use diskdome_platform::clipboard::ClipEffect;
+use diskdome_platform::places::system_places;
 use slint::{ComponentHandle, Weak};
 
 use crate::commands::{self, Command};
@@ -482,8 +483,11 @@ pub fn refresh(window: &MainWindow) {
     let api = window.global::<SelectionApi>();
     let picked = match explore_selection::shown::<MainWindow>() {
         Some(shown) => {
+            let places = navigation::shown_drive(window)
+                .map(|drive| system_places(&crate::scan::root_of(&drive).display().to_string()))
+                .unwrap_or_default();
             let tree = read(&shown.tree);
-            let picked = summary(&tree, &shown.entries);
+            let picked = summary(&tree, &shown.entries, &places);
             if picked.count == 1
                 && let Some(&only) = top_level(&tree, &shown.entries).first()
             {

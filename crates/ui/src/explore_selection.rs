@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use diskdome_core::category::is_system_name;
+use diskdome_core::protected::{SystemPlaces, is_protected, is_protected_at};
 use diskdome_core::{NONE, SharedTree, Tree, attr};
 use slint::{ModelRc, VecModel};
 
@@ -188,22 +189,31 @@ fn held_by(tree: &Tree, entry: u32, chosen: &[u32]) -> bool {
     false
 }
 
-/// A system item (§ 6.4): an NTFS metafile or one of Windows' own files by its name, or what Windows hides as a
-/// protected operating-system file (system and hidden at once). shortcut: the folders § 6.4 names (`Windows`, `Program
-/// Files`) are not told apart yet; the clean-up engine's protected items replace this test when they exist.
-pub fn is_system(tree: &Tree, entry: u32) -> bool {
+/// A system item (§ 6.4 point 3, rule 3): one of Windows' folders or inside one, what a drive's root holds for Windows
+/// (`diskdome_core::protected`), an NTFS metafile or one of Windows' own files by its name, or what Windows hides as a
+/// protected operating-system file (system and hidden at once). The one rule the selection bar's «1 system item» and
+/// the delete's, rename's and move's second question follow, so they never disagree.
+pub fn is_system(tree: &Tree, entry: u32, places: &SystemPlaces) -> bool {
     let attrs = tree.attrs.get(entry as usize).copied().unwrap_or(0);
-    is_system_file(u32::from(attrs), tree.name(entry))
+    is_protected(tree, entry, places) || is_system_file(u32::from(attrs), tree.name(entry))
 }
 
-/// [`is_system`]'s rule for an item the tree does not hold: its Windows attributes and its name.
-pub fn is_system_file(attrs: u32, name: &str) -> bool {
+/// [`is_system`]'s rule for a place the tree does not hold (the item a move would replace): its `names` below the root
+/// of `places`' scan and its Windows `attributes`.
+pub fn is_system_at(names: &[&str], attributes: u32, places: &SystemPlaces) -> bool {
+    let name = names.last().copied().unwrap_or_default();
+    is_protected_at(names, places) || is_system_file(attributes, name)
+}
+
+/// The part of [`is_system`] a file tells by itself: its Windows attributes and its name.
+fn is_system_file(attrs: u32, name: &str) -> bool {
     let protected = u32::from(attr::SYSTEM | attr::HIDDEN);
     attrs & protected == protected || is_system_name(name.as_bytes())
 }
 
-/// What § 6.1 counts of `entries`: the bar's «2 items · 349 GB», «1 already included», «1 system item».
-pub fn summary(tree: &Tree, entries: &[u32]) -> SelectionSummary {
+/// What § 6.1 counts of `entries`, `places` those of their scan: the bar's «2 items · 349 GB», «1 already included»,
+/// «1 system item».
+pub fn summary(tree: &Tree, entries: &[u32], places: &SystemPlaces) -> SelectionSummary {
     let mut chosen = entries.to_vec();
     chosen.sort_unstable();
     chosen.dedup();
@@ -214,7 +224,7 @@ pub fn summary(tree: &Tree, entries: &[u32]) -> SelectionSummary {
         included: chosen.len() - items.len(),
         system: items
             .iter()
-            .filter(|&&entry| is_system(tree, entry))
+            .filter(|&&entry| is_system(tree, entry, places))
             .count(),
     }
 }
@@ -282,9 +292,44 @@ pub(crate) fn show(api: &ExploreApi<'_>, explore: &mut Explore) {
 #[cfg(test)]
 mod tests {
     use diskdome_core::attr;
+    use diskdome_core::protected::SystemPlaces;
 
-    use super::{SelectionSummary, summary, top_level};
+    use super::{SelectionSummary, is_system, is_system_at, summary, top_level};
     use crate::test_tree::{add, empty};
+
+    /// § 6.4 point 3, rule 3: the selection bar counts as system items what the delete asks twice about, Windows'
+    /// folders and what a drive's root holds for Windows included, not only the files told by their name or attributes;
+    /// a place the tree does not hold follows the same rule.
+    #[test]
+    fn the_bar_counts_every_item_the_delete_asks_twice_about() {
+        let mut tree = empty();
+        let root = add(&mut tree, "C:\\", 0, 0, true);
+        let windows = add(&mut tree, "Windows", root, 0, true);
+        let system32 = add(&mut tree, "System32", windows, 0, true);
+        let program_files = add(&mut tree, "Program Files", root, 0, true);
+        let recovery = add(&mut tree, "Recovery", root, 0, true);
+        let users = add(&mut tree, "Users", root, 0, true);
+        let notes = add(&mut tree, "notes.txt", users, 10, false);
+        tree.finish(root);
+        let places = SystemPlaces::new("C:\\", &["C:\\Windows".into(), "C:\\Program Files".into()]);
+
+        let picked = summary(&tree, &[system32, program_files, recovery, users], &places);
+        assert_eq!(picked.system, 3, "all but Users are Windows'");
+        let places_and_entries: [(&[&str], u32); 5] = [
+            (&["Windows", "System32"], system32),
+            (&["Program Files"], program_files),
+            (&["Recovery"], recovery),
+            (&["Users"], users),
+            (&["Users", "notes.txt"], notes),
+        ];
+        for (names, entry) in places_and_entries {
+            assert_eq!(
+                is_system_at(names, 0, &places),
+                is_system(&tree, entry, &places),
+                "{names:?}: one rule for a place and an entry"
+            );
+        }
+    }
 
     /// § 6.1 «nested items are counted once»: a folder and a file inside it are one item of the folder's size; the
     /// system files beside them (by name, by Windows' protected attributes) are system items.
@@ -304,7 +349,11 @@ mod tests {
             [users, pagefile]
         );
         assert_eq!(
-            summary(&tree, &[photo, users, pagefile, volume]),
+            summary(
+                &tree,
+                &[photo, users, pagefile, volume],
+                &SystemPlaces::default()
+            ),
             SelectionSummary {
                 count: 3,
                 bytes: 3_000,
