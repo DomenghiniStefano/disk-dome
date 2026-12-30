@@ -60,6 +60,7 @@ macro_rules! install {
             ChildWidths,
             ChipGroupItem,
             ChipGroupNav,
+            ElideNav,
             MenuEntry,
             MenuEntryKind,
             MenuNav,
@@ -93,6 +94,7 @@ macro_rules! install {
         );
         $crate::child_widths!(ChildWidths);
         $crate::chip_group_nav!(ChipGroupNav, ChipGroupItem);
+        $crate::elide_nav!(ElideNav);
         $crate::menu_nav!(MenuNav, MenuEntry, MenuEntryKind);
         $crate::option_card_nav!(OptionCardNav, OptionCardItem);
         $crate::popup_press!(PopupPress);
@@ -117,6 +119,7 @@ macro_rules! install {
             ChartPath<'a>: slint::Global<'a, T>,
             ChildWidths<'a>: slint::Global<'a, T>,
             ChipGroupNav<'a>: slint::Global<'a, T>,
+            ElideNav<'a>: slint::Global<'a, T>,
             MenuNav<'a>: slint::Global<'a, T>,
             OptionCardNav<'a>: slint::Global<'a, T>,
             PopupPress<'a>: slint::Global<'a, T>,
@@ -130,6 +133,7 @@ macro_rules! install {
             install_breadcrumb_fit(window);
             install_chart_path(window);
             install_chip_group_nav(window);
+            install_elide_nav(window);
             install_menu_nav(window);
             install_option_card_nav(window);
             install_popup_press(window);

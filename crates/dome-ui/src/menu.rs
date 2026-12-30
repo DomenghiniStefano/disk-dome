@@ -406,6 +406,12 @@ macro_rules! menu_nav {
                 .collect();
                 slint::ModelRc::new(slint::VecModel::from(entries))
             });
+            nav.on_joined(|first, second| {
+                let entries: Vec<$entry> = slint::Model::iter(&first)
+                    .chain(slint::Model::iter(&second))
+                    .collect();
+                slint::ModelRc::new(slint::VecModel::from(entries))
+            });
         }
 
         /// The app's entries as `dome_ui::menu` reads them: in place, each row made plain only when the walk reaches

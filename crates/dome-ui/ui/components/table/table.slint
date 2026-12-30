@@ -23,7 +23,7 @@
 // Keys the table leaves to the window: Esc with nothing selected (`has-selection` says what the app's model holds), and
 // the window's chords, Ctrl+Tab, Ctrl+Shift+Tab and every Alt one (Alt+← / →, Alt+Enter), from the rows, the header and
 // the actions alike. Esc during a grip's resize puts the column back. Ctrl+A selects every row of a flat list and, in a
-// tree, the rows sharing the cursor's folder (`TableGesture.level`, `TableSelection::select_level`). The selection keeps
+// tree, the rows sharing the cursor's folder (`TableGesture.level`, `dome_ui::table::Picks::level`). The selection keeps
 // its active colour while a menu opened over it is open: the table's own, or the screen's context menu (`menu-open`).
 //
 // Rename in place (§ 6.5): F2 on the cursor's row (or the app, setting `editing-row`, from its «Rename») puts a field
@@ -66,6 +66,7 @@ import {
     MenuEntry,
     MenuEntryKind,
     MenuKeys,
+    MenuNav,
     MenuStart,
 } from "../menu/menu-list.slint";
 import {
@@ -1250,7 +1251,7 @@ export component Table {
 
             // The Columns… menu: it stays open while columns are ticked, and Esc or a click outside closes it.
             columns-popup := Menu {
-                entries: TableNav.joined(root.columns-menu, root.column-actions);
+                entries: MenuNav.joined(root.columns-menu, root.column-actions);
                 keep-open-on-check: true;
                 activated(entry, index) => {
                     if (index == root.fit-index) {

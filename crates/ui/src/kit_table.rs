@@ -8,6 +8,7 @@ use std::rc::{Rc, Weak};
 
 use dome_ui::table::{TableGesture as Gesture, TableSelection};
 
+use crate::explore_selection::plain_gesture;
 use crate::kit_tree::KitTree;
 use crate::scan_time::LocalTime;
 // A flat row moved to the app's cells with Explore's table; the Kit's callers keep this path.
@@ -120,19 +121,6 @@ impl Model for FakeRows {
 
     fn model_tracker(&self) -> &dyn ModelTracker {
         &self.notify
-    }
-}
-
-/// The generated gesture as `dome_ui::table` names it.
-pub fn plain_gesture(gesture: TableGesture) -> Gesture {
-    match gesture {
-        TableGesture::Only => Gesture::Only,
-        TableGesture::Toggle => Gesture::Toggle,
-        TableGesture::Extend => Gesture::Extend,
-        TableGesture::ExtendAdd => Gesture::ExtendAdd,
-        TableGesture::All => Gesture::All,
-        TableGesture::Level => Gesture::Level,
-        TableGesture::Clear => Gesture::Clear,
     }
 }
 

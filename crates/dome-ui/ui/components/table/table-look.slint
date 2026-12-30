@@ -116,12 +116,6 @@ export global TableNav {
     pure callback actions-column(columns: [TableColumn], cells: [TableCell], from: int, step: int) -> int;
     // Where column `at` starts: the widths of the columns before it, from the Name's left edge.
     pure callback column-x(columns: [TableColumn], at: int) -> length;
-    // `first`, then `second`: Slint cannot join two lists (the Columns… menu: the app's column rows, then the table's
-    // own actions).
-    pure callback joined(first: [MenuEntry], second: [MenuEntry]) -> [MenuEntry];
-    // `text` shortened to at most `max-chars` characters, its start and its end kept around «…» (`dome_ui::elide`): a
-    // `path` cell; Slint elides only at the end.
-    pure callback middle-elided(text: string, max-chars: int) -> string;
     // A row's cells after the Name, as a screen reader hears them: text and unit, after the column's title unless a
     // size or a percent, «, » between (`dome_ui::table`).
     pure callback cells-said(columns: [TableColumn], cells: [TableCell]) -> string;

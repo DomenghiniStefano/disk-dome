@@ -7,7 +7,7 @@ import { Icons } from "../../icons/icons.slint";
 import { InkTone } from "../../tones.slint";
 import { KitState } from "../../kit-state.slint";
 import { BarTrack } from "../../primitives/bar-track.slint";
-import { Label } from "../label/label.slint";
+import { ElideNav, Label } from "../label/label.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { Badge, BadgeVariant } from "../badge/badge.slint";
@@ -17,7 +17,6 @@ import { TableBadge, TableCell, TableColumnKind } from "table-types.slint";
 import {
     TableColumnAlign,
     TableLook,
-    TableNav,
     TableTexts,
 } from "table-look.slint";
 
@@ -76,7 +75,7 @@ component TablePathCell {
         x: Size.cell-pad-x;
         width: root.text-room;
         height: parent.height;
-        text: root.path-cut ? TableNav.middle-elided(root.cell.text, root.second-guess) : root.cell.text;
+        text: root.path-cut ? ElideNav.middle(root.cell.text, root.second-guess) : root.cell.text;
         tone: root.cell.tone;
         step: TableLook.step(TableColumnKind.path);
         align: TableLook.text-align(TableLook.align(TableColumnKind.path));
@@ -93,7 +92,7 @@ component TablePathCell {
     first-try := Label {
         x: 0;
         visible: false;
-        text: root.path-cut ? TableNav.middle-elided(root.cell.text, root.first-guess) : "";
+        text: root.path-cut ? ElideNav.middle(root.cell.text, root.first-guess) : "";
         step: TableLook.step(TableColumnKind.path);
         accessible-role: none;
     }

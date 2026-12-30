@@ -5,11 +5,13 @@
 //! `on_shown` gave (`crate::context_menu`: the bar, the status bar and the menus).
 
 use std::cell::RefCell;
+use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use diskdome_core::category::is_system_name;
 use diskdome_core::protected::{SystemPlaces, is_protected, is_protected_at};
 use diskdome_core::{NONE, SharedTree, Tree, attr};
+use dome_ui::table::{Picks, Rows, TableGesture as Gesture, apply_gesture};
 use slint::{ModelRc, VecModel};
 
 use crate::explore::{Explore, ExploreWindow, explorer};
@@ -75,66 +77,90 @@ impl Selection {
         self.anchor = self.anchor.filter(|&entry| keep(entry));
     }
 
-    /// § 6.1 in the table, on the entry of `row` among `rows`: a click selects one row, Ctrl+click adds or removes it,
-    /// Shift+click selects from the anchor, Ctrl+Shift+click adds that range, Ctrl+A the rows of the cursor's folder,
-    /// Esc clears.
+    /// § 6.1 in the table, on the entry of `row` among `rows`: the table's one rule (`dome_ui::table::apply_gesture`),
+    /// kept by entry; Ctrl+A selects the entries of the cursor's level.
     pub fn apply(&mut self, gesture: TableGesture, row: i32, rows: &impl Entries) {
-        let row = usize::try_from(row).ok().filter(|&row| row < rows.count());
-        let entry = row.and_then(|row| rows.entry(row));
-        match (gesture, row, entry) {
-            (TableGesture::Clear, _, _) => {
-                self.selected.clear();
-                self.anchor = None;
-            }
-            (TableGesture::All | TableGesture::Level, Some(row), _) => {
-                self.set(rows.level_entries(row));
-            }
-            (TableGesture::Only, _, Some(entry)) => {
-                self.selected = vec![entry];
-                self.anchor = Some(entry);
-            }
-            (TableGesture::Toggle, _, Some(entry)) => {
-                match self.selected.binary_search(&entry) {
-                    Ok(at) => {
-                        self.selected.remove(at);
-                    }
-                    Err(at) => self.selected.insert(at, entry),
-                }
-                self.anchor = Some(entry);
-            }
-            (TableGesture::Extend | TableGesture::ExtendAdd, Some(row), Some(entry)) => {
-                let from = self
-                    .anchor
-                    .and_then(|anchor| rows.row_of(anchor))
-                    .unwrap_or(row);
-                let mut range = entries_between(rows, from, row);
-                if gesture == TableGesture::ExtendAdd {
-                    range.extend_from_slice(&self.selected);
-                }
-                self.set(range);
-                if self.anchor.is_none() {
-                    self.anchor = Some(entry);
-                }
-            }
-            (
-                TableGesture::All
-                | TableGesture::Level
-                | TableGesture::Only
-                | TableGesture::Toggle
-                | TableGesture::Extend
-                | TableGesture::ExtendAdd,
-                _,
-                _,
-            ) => {}
-        }
+        apply_gesture(
+            self,
+            plain_gesture(gesture),
+            usize::try_from(row).ok(),
+            &ByEntry(rows),
+        );
     }
 }
 
-/// The entries of the rows from `from` to `to`, both in.
-fn entries_between(rows: &impl Entries, from: usize, to: usize) -> Vec<u32> {
-    (from.min(to)..=from.max(to))
-        .filter_map(|row| rows.entry(row))
-        .collect()
+/// [`Entries`] as the table's rule reads rows: a row's key is its entry.
+struct ByEntry<'a, E: ?Sized>(&'a E);
+
+impl<E: Entries + ?Sized> Rows for ByEntry<'_, E> {
+    type Key = u32;
+
+    fn count(&self) -> usize {
+        self.0.count()
+    }
+
+    fn key(&self, row: usize) -> Option<u32> {
+        self.0.entry(row)
+    }
+
+    fn row_of(&self, key: u32) -> Option<usize> {
+        self.0.row_of(key)
+    }
+}
+
+impl<'a, E: Entries + ?Sized> Picks<ByEntry<'a, E>> for Selection {
+    fn anchor(&self) -> Option<u32> {
+        self.anchor
+    }
+
+    fn set_anchor(&mut self, anchor: Option<u32>) {
+        self.anchor = anchor;
+    }
+
+    fn clear(&mut self) {
+        self.selected.clear();
+    }
+
+    /// With no cursor, nothing: the level is the cursor's folder.
+    fn level(&mut self, rows: &ByEntry<'a, E>, row: Option<usize>) {
+        if let Some(row) = row {
+            self.set(rows.0.level_entries(row));
+        }
+    }
+
+    fn only(&mut self, key: u32) {
+        self.selected = vec![key];
+    }
+
+    fn toggle(&mut self, key: u32) {
+        match self.selected.binary_search(&key) {
+            Ok(at) => {
+                self.selected.remove(at);
+            }
+            Err(at) => self.selected.insert(at, key),
+        }
+    }
+
+    fn span(&mut self, rows: &ByEntry<'a, E>, span: RangeInclusive<usize>, add: bool) {
+        let mut entries: Vec<u32> = span.filter_map(|row| rows.0.entry(row)).collect();
+        if add {
+            entries.extend_from_slice(&self.selected);
+        }
+        self.set(entries);
+    }
+}
+
+/// The table's gesture as `dome_ui::table` names it.
+pub fn plain_gesture(gesture: TableGesture) -> Gesture {
+    match gesture {
+        TableGesture::Only => Gesture::Only,
+        TableGesture::Toggle => Gesture::Toggle,
+        TableGesture::Extend => Gesture::Extend,
+        TableGesture::ExtendAdd => Gesture::ExtendAdd,
+        TableGesture::All => Gesture::All,
+        TableGesture::Level => Gesture::Level,
+        TableGesture::Clear => Gesture::Clear,
+    }
 }
 
 /// A walk up the parents stops there, as `Tree::path`'s does: a tree whose parents loop is never walked for ever.

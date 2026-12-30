@@ -73,6 +73,9 @@ export global MenuNav {
     // A section from plain texts: its `title`, then one item per text with `icon` (the SearchField's recent
     // searches), each item's `id` its index among `texts`.
     pure callback section(title: string, texts: [string], icon: image) -> [MenuEntry];
+    // `first`, then `second`: Slint cannot join two lists (the table's Columns… menu: the app's column rows, then the
+    // table's own actions).
+    pure callback joined(first: [MenuEntry], second: [MenuEntry]) -> [MenuEntry];
 }
 
 // The keys of a menu, read wherever one is driven or opened from the keyboard.

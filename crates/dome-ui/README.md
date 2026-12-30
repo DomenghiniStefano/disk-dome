@@ -181,15 +181,16 @@ What a component asks Rust for (Slint has no loops, no recursion, no prefix test
 `ChartPath` (`chart.rs`, `chart_path!`: the charts' tallest and widest value, the stacked bar's spans, the sparkline's
 and a line chart's path, and where a value falls on a linear or log axis),
 `ChildWidths` (`child_widths.rs`, `child_widths!`: the widths the breadcrumb's segments and the toolbar's items hand
-over, `primitives/child-widths.slint`), `ChipGroupNav` (`chip_group.rs`, `chip_group_nav!`), `MenuNav` (`menu.rs`,
-`menu_nav!`), `PopupPress` (`popup.rs`, `popup_press!`: a click outside a combo box's list sent again to the window),
+over, `primitives/child-widths.slint`), `ChipGroupNav` (`chip_group.rs`, `chip_group_nav!`), `ElideNav` (`elide.rs`,
+`elide_nav!`: a path shortened in the middle, which Slint cannot), `MenuNav` (`menu.rs`, `menu_nav!`, which also joins
+two lists of entries), `PopupPress` (`popup.rs`, `popup_press!`: a click outside a combo box's list sent again to the window),
 `OptionCardNav` and `RadioNav` (`radio.rs`, `option_card_nav!`, `radio_nav!`), `SegmentedNav` (`segmented.rs`,
 `segmented_nav!`), `SelectNav` (`select.rs`, `select_nav!`), `TabNav` (`roving.rs`, `tab_nav!`, which also builds the
 tabs' «⋯» menu, `tab_menu_entries`, for any bar of tabs), `TableNav` (`table.rs`, `table_nav!`) and `ToolBarFit`
 (`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented control, the radios, the option cards, the
 chips of a chip group, the tabs and the toolbar share; `typeahead.rs` is the type-ahead the menus, the Select and the
-table share, over text folded by `fold.rs` (no case, no accents); `elide.rs` shortens a path in the middle, which Slint
-cannot; `to_int` and `to_count` (in `lib.rs`) are the one saturated `usize` → Slint `int` and back.
+table share, over text folded by `fold.rs` (no case, no accents); `to_int` and `to_count` (in `lib.rs`) are the one
+saturated `usize` → Slint `int` and back.
 
 DiskDome's own components, in `crates/ui/ui/components/` with their tests in `crates/ui/tests/`: `DriveTabs`,
 `DrivePicker`, `DriveCard` (`kit-drives-section.slint`; `drive_tabs_headless.rs`, `drive_picker_headless.rs`,

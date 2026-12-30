@@ -1,7 +1,8 @@
 //! Middle elision for a text that does not fit a cell (`docs/screens.md` § 4.1, § 4.9: a path keeps its start
 //! and its end). Slint elides only at the end, so the text arrives already shortened from Rust; the screen says how
 //! many characters the cell has, the font's measure is not known here (the table's `path` cell works it out from the
-//! widths it measures, `crates/dome-ui/ui/components/table/table-cell.slint`, through `TableNav.middle-elided`).
+//! widths it measures, `crates/dome-ui/ui/components/table/table-cell.slint`, through `ElideNav.middle`, wired by
+//! [`elide_nav!`]).
 
 /// The mark that stands for the cut part.
 const ELLIPSIS: char = '…';
@@ -26,6 +27,29 @@ pub fn middle(text: &str, max_chars: usize) -> String {
             shortened
         }
     }
+}
+
+/// Writes `pub fn install_elide_nav(window)`, wiring the window's `ElideNav` global
+/// (`crates/dome-ui/ui/components/label/label.slint`) to [`middle`].
+///
+/// ```ignore
+/// use crate::generated::ElideNav;
+/// dome_ui::elide_nav!(ElideNav);
+/// ```
+#[macro_export]
+macro_rules! elide_nav {
+    ($nav:ident) => {
+        /// Wires the window's `ElideNav` global to `dome_ui::elide`.
+        pub fn install_elide_nav<'a, T>(window: &'a T)
+        where
+            T: slint::ComponentHandle,
+            $nav<'a>: slint::Global<'a, T>,
+        {
+            window.global::<$nav>().on_middle(|text, max_chars| {
+                slint::SharedString::from($crate::elide::middle(&text, $crate::to_count(max_chars)))
+            });
+        }
+    };
 }
 
 #[cfg(test)]

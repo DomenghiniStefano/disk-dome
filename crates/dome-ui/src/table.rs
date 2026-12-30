@@ -1,14 +1,13 @@
-//! The table's selection (`crates/dome-ui/ui/components/table/table.slint`, § 6.1): which rows are selected and the
-//! anchor a Shift gesture extends from. It lives in Rust because a table may hold millions of rows: the rows are kept
-//! as sorted, disjoint ranges, so Shift+click over ten million rows is one range, not ten million entries. The rows
-//! are the table's current row indices; an app whose rows move (a sort, a folder opened) maps its selection
-//! through its own item ids and builds a new one.
+//! The table's selection (`crates/dome-ui/ui/components/table/table.slint`, § 6.1): Windows' rules for what a gesture
+//! selects, written once ([`apply_gesture`]) over any selection ([`Picks`]) and any rows ([`Rows`]), and the selection
+//! of row indices ([`TableSelection`]). It lives in Rust because a table may hold millions of rows: `TableSelection`
+//! keeps them as sorted, disjoint ranges, so Shift+click over ten million rows is one range, not ten million entries.
+//! An app whose rows move (a sort, a folder opened) keeps its own selection by item id under the same rules.
 //!
 //! Also what Slint cannot compute for the table, which has no loops (`TableNav`, wired by [`table_nav!`]): the next
-//! column of row actions for the keys, where a column starts, the Columns… menu joined from its two lists, a `path`
-//! cell's text shortened in the middle and the part of a name a rename selects.
+//! column of row actions for the keys, where a column starts, a row's cells said and the part of a name a rename selects.
 
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 /// What a click or a key asks of the selection, as the table reports it (§ 6.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,12 +22,107 @@ pub enum TableGesture {
     ExtendAdd,
     /// Ctrl+A in a flat list: every row; the anchor stays.
     All,
-    /// Ctrl+A in a tree: the rows of the cursor's level (§ 6.1). The selection alone cannot find them: the app, which
-    /// knows its tree, answers with [`TableSelection::select_level`]. A flat list is one level, so `apply` selects
-    /// every row, as `All`.
+    /// Ctrl+A in a tree: the rows of the cursor's level (§ 6.1), which only the rows know ([`Picks::level`]). A flat
+    /// list is one level: every row, as `All`.
     Level,
     /// Esc: nothing; the anchor goes too.
     Clear,
+}
+
+/// The rows a table shows, as the gestures read them: the key a selection keeps for a row (the row itself, or an app's
+/// item id that survives a sort) and the row that shows a key.
+pub trait Rows {
+    type Key: Copy;
+    /// How many rows there are.
+    fn count(&self) -> usize;
+    fn key(&self, row: usize) -> Option<Self::Key>;
+    fn row_of(&self, key: Self::Key) -> Option<usize>;
+}
+
+/// A selection over the keys of `R`, and the anchor of its Shift gestures: how it changes, [`apply_gesture`] decides
+/// when.
+pub trait Picks<R: Rows> {
+    fn anchor(&self) -> Option<R::Key>;
+    fn set_anchor(&mut self, anchor: Option<R::Key>);
+    /// Nothing selected; the anchor is the caller's.
+    fn clear(&mut self);
+    /// Ctrl+A on `row` (`None`: no cursor): the keys of its level instead of what was selected.
+    fn level(&mut self, rows: &R, row: Option<usize>);
+    /// `key` only.
+    fn only(&mut self, key: R::Key);
+    /// `key` in if it was out, out if it was in.
+    fn toggle(&mut self, key: R::Key);
+    /// The keys of the rows `span`: instead of what was selected, or added to it.
+    fn span(&mut self, rows: &R, span: RangeInclusive<usize>, add: bool);
+}
+
+/// § 6.1, the one rule of every table: a gesture made on `row` (`None`: no cursor) of `rows`. A plain click selects that
+/// row and moves the anchor there, Ctrl+click flips it and moves the anchor, Shift+click selects from the anchor's row
+/// (the row itself when the anchor has none) and Ctrl+Shift+click adds that span, the anchor set only where there was
+/// none; Ctrl+A selects the cursor's level, the anchor kept; Esc clears both. A row outside the rows changes nothing
+/// but Esc and Ctrl+A, which the rows may answer without a cursor ([`Picks::level`]).
+pub fn apply_gesture<R: Rows, P: Picks<R>>(
+    picks: &mut P,
+    gesture: TableGesture,
+    row: Option<usize>,
+    rows: &R,
+) {
+    let row = row.filter(|&row| row < rows.count());
+    let key = row.and_then(|row| rows.key(row));
+    match (gesture, row, key) {
+        (TableGesture::Clear, _, _) => {
+            picks.clear();
+            picks.set_anchor(None);
+        }
+        (TableGesture::All | TableGesture::Level, _, _) => picks.level(rows, row),
+        (TableGesture::Only, _, Some(key)) => {
+            picks.only(key);
+            picks.set_anchor(Some(key));
+        }
+        (TableGesture::Toggle, _, Some(key)) => {
+            picks.toggle(key);
+            picks.set_anchor(Some(key));
+        }
+        (TableGesture::Extend | TableGesture::ExtendAdd, Some(row), Some(key)) => {
+            let anchor = picks.anchor();
+            let from = anchor.and_then(|anchor| rows.row_of(anchor)).unwrap_or(row);
+            picks.span(
+                rows,
+                from.min(row)..=from.max(row),
+                gesture == TableGesture::ExtendAdd,
+            );
+            if anchor.is_none() {
+                picks.set_anchor(Some(key));
+            }
+        }
+        (
+            TableGesture::Only
+            | TableGesture::Toggle
+            | TableGesture::Extend
+            | TableGesture::ExtendAdd,
+            _,
+            _,
+        ) => {}
+    }
+}
+
+/// A table of this many rows whose selection keeps the row indices themselves ([`TableSelection`]).
+pub struct RowIndices(pub u32);
+
+impl Rows for RowIndices {
+    type Key = u32;
+
+    fn count(&self) -> usize {
+        usize::try_from(self.0).unwrap_or(usize::MAX)
+    }
+
+    fn key(&self, row: usize) -> Option<u32> {
+        u32::try_from(row).ok().filter(|&row| row < self.0)
+    }
+
+    fn row_of(&self, key: u32) -> Option<usize> {
+        usize::try_from(key).ok().filter(|_| key < self.0)
+    }
 }
 
 /// The selected rows of one table and the anchor of its Shift gestures.
@@ -39,70 +133,57 @@ pub struct TableSelection {
     anchor: Option<u32>,
 }
 
-impl TableSelection {
-    /// Applies a gesture made on `row` of a table of `count` rows. A row outside the table changes nothing.
-    pub fn apply(&mut self, gesture: TableGesture, row: u32, count: u32) {
-        match gesture {
-            TableGesture::Clear => {
-                self.ranges.clear();
-                self.anchor = None;
-            }
-            TableGesture::All | TableGesture::Level => {
-                self.ranges.clear();
-                if count > 0 {
-                    self.ranges.push(0..count);
-                }
-            }
-            TableGesture::Only
-            | TableGesture::Toggle
-            | TableGesture::Extend
-            | TableGesture::ExtendAdd
-                if row >= count => {}
-            TableGesture::Only => {
-                self.replace(row..row + 1);
-                self.anchor = Some(row);
-            }
-            TableGesture::Toggle => {
-                if self.contains(row) {
-                    self.remove(row..row + 1);
-                } else {
-                    self.add(row..row + 1);
-                }
-                self.anchor = Some(row);
-            }
-            TableGesture::Extend => {
-                let anchor = self.anchor_within(count).unwrap_or(row);
-                self.replace(span(anchor, row));
-                self.anchor = Some(anchor);
-            }
-            TableGesture::ExtendAdd => {
-                let anchor = self.anchor_within(count).unwrap_or(row);
-                self.add(span(anchor, row));
-                self.anchor = Some(anchor);
-            }
+impl Picks<RowIndices> for TableSelection {
+    fn anchor(&self) -> Option<u32> {
+        self.anchor
+    }
+
+    fn set_anchor(&mut self, anchor: Option<u32>) {
+        self.anchor = anchor;
+    }
+
+    fn clear(&mut self) {
+        self.ranges.clear();
+    }
+
+    /// A table of row indices is a flat list, one level: every row, with or without a cursor.
+    fn level(&mut self, rows: &RowIndices, _row: Option<usize>) {
+        self.ranges.clear();
+        if rows.0 > 0 {
+            self.ranges.push(0..rows.0);
         }
     }
 
-    /// Ctrl+A in a tree (`TableGesture::Level`, § 6.1): the rows that share `row`'s parent, instead of what was
-    /// selected; the anchor stays. `parent_of` gives a row's parent, `None` at the top. The tree is a flat list where a
-    /// folder's rows come right after it, so the level ends at the first row whose parent comes before the folder.
-    pub fn select_level(&mut self, row: u32, count: u32, parent_of: impl Fn(u32) -> Option<u32>) {
-        if row >= count {
+    fn only(&mut self, key: u32) {
+        self.replace(key..key + 1);
+    }
+
+    fn toggle(&mut self, key: u32) {
+        if self.contains(key) {
+            self.remove(key..key + 1);
+        } else {
+            self.add(key..key + 1);
+        }
+    }
+
+    fn span(&mut self, _rows: &RowIndices, span: RangeInclusive<usize>, add: bool) {
+        let (Ok(first), Ok(last)) = (u32::try_from(*span.start()), u32::try_from(*span.end()))
+        else {
             return;
-        }
-        let parent = parent_of(row);
-        let first = parent.map_or(0, |folder| folder + 1);
-        let past_level = |at: u32| match (parent, parent_of(at)) {
-            (Some(folder), Some(up)) => up < folder,
-            (Some(_), None) => true,
-            (None, Some(_) | None) => false,
         };
-        self.ranges.clear();
-        for at in (first..count).take_while(|&at| !past_level(at)) {
-            if parent_of(at) == parent {
-                self.add(at..at + 1);
-            }
+        if add {
+            self.add(first..last + 1);
+        } else {
+            self.replace(first..last + 1);
         }
+    }
+}
+
+impl TableSelection {
+    /// Applies a gesture made on `row` of a table of `count` rows ([`apply_gesture`]). A row outside the table changes
+    /// nothing but `All`, `Level` and `Clear`.
+    pub fn apply(&mut self, gesture: TableGesture, row: u32, count: u32) {
+        apply_gesture(self, gesture, usize::try_from(row).ok(), &RowIndices(count));
     }
 
     /// Whether `row` is selected.
@@ -133,11 +214,6 @@ impl TableSelection {
     /// The selected rows as sorted, disjoint ranges.
     pub fn ranges(&self) -> &[Range<u32>] {
         &self.ranges
-    }
-
-    /// The anchor if it is still a row of the table (the table may have shrunk since).
-    fn anchor_within(&self, count: u32) -> Option<u32> {
-        self.anchor.filter(|&anchor| anchor < count)
     }
 
     /// Adds `rows`, merging every range it overlaps or touches.
@@ -174,11 +250,6 @@ impl TableSelection {
     }
 }
 
-/// The rows from `a` to `b`, both included, in either order.
-fn span(a: u32, b: u32) -> Range<u32> {
-    a.min(b)..a.max(b) + 1
-}
-
 /// The next of `marked` from `from` going `step` (1 forward, anything else back), `from` itself left out; -1 for none.
 /// The table's next `actions` column with an action in the cursor's row
 /// (`crates/dome-ui/ui/components/table/table.slint`, `TableNav.actions-column`).
@@ -201,12 +272,6 @@ pub fn next_marked(marked: &[bool], from: i32, step: i32) -> i32 {
     found
         .and_then(|(at, _)| i32::try_from(at).ok())
         .unwrap_or(-1)
-}
-
-/// Where column `at` starts: the widths before it together (`TableNav.column-x`).
-pub fn start_of(widths: &[f32], at: i32) -> f32 {
-    let at = usize::try_from(at).unwrap_or(0).min(widths.len());
-    widths[..at].iter().sum()
 }
 
 /// What a screen reader hears of a row after its name and kind (`TableNav.cells-said`): each cell as its column's
@@ -238,10 +303,10 @@ pub fn stem_end(name: &str) -> usize {
 }
 
 /// Writes `pub fn install_table_nav(window)`, wiring the window's `TableNav` global (the table's columns and their kind,
-/// from the app's generated code) to [`next_marked`] and [`start_of`], joins two lists of menu entries and shortens a
-/// `path` cell's text in the middle ([`crate::elide::middle`]), says a row's cells ([`cells_said`]), finds a row by the
-/// letters typed ([`crate::menu::typeahead_over`], through [`crate::table_typeahead::IndexedRows`] when the rows come
-/// with their names' index) and where a file's name ends before its extension ([`stem_end`]).
+/// from the app's generated code) to this module: the next actions column ([`next_marked`]), where a column starts
+/// ([`crate::child_widths::total`]), a row's cells said ([`cells_said`]), the row the letters typed reach
+/// ([`crate::menu::typeahead_over`], through [`crate::table_typeahead::IndexedRows`] when the rows come with their names'
+/// index) and where a file's name ends before its extension ([`stem_end`]).
 ///
 /// ```ignore
 /// use crate::generated::{TableColumnKind, TableNav};
@@ -272,19 +337,8 @@ macro_rules! table_nav {
                 let widths: Vec<f32> = slint::Model::iter(&columns)
                     .map(|column| column.width)
                     .collect();
-                $crate::table::start_of(&widths, at)
-            });
-            nav.on_joined(|first, second| {
-                let entries: Vec<_> = slint::Model::iter(&first)
-                    .chain(slint::Model::iter(&second))
-                    .collect();
-                slint::ModelRc::new(slint::VecModel::from(entries))
-            });
-            nav.on_middle_elided(|text, max_chars| {
-                slint::SharedString::from($crate::elide::middle(
-                    &text,
-                    usize::try_from(max_chars).unwrap_or(0),
-                ))
+                // Where column `at` starts: the widths before it together.
+                $crate::child_widths::total(&widths, $crate::to_count(at).min(widths.len()))
             });
             nav.on_cells_said(|columns, cells| {
                 // A size and a percent read fine bare; any other value is said after its column's title.
@@ -337,7 +391,7 @@ macro_rules! table_nav {
 
 #[cfg(test)]
 mod tests {
-    use super::{TableGesture, TableSelection, cells_said, next_marked, start_of, stem_end};
+    use super::{TableGesture, TableSelection, cells_said, next_marked, stem_end};
 
     #[test]
     fn a_rows_cells_are_said_with_their_units_and_empty_ones_left_out() {
@@ -402,15 +456,6 @@ mod tests {
         );
         assert_eq!(next_marked(&marked, 9, -1), 3, "from past the last");
         assert_eq!(next_marked(&[], 0, 1), -1);
-    }
-
-    #[test]
-    fn a_column_starts_after_the_widths_before_it() {
-        let widths = [300.0, 100.0, 80.0];
-        assert_eq!(start_of(&widths, 0), 0.0);
-        assert_eq!(start_of(&widths, 2), 400.0);
-        assert_eq!(start_of(&widths, 9), 480.0, "past the end: every width");
-        assert_eq!(start_of(&widths, -1), 0.0);
     }
 
     const COUNT: u32 = 100;
@@ -516,32 +561,23 @@ mod tests {
         assert_eq!(selection.anchor(), None);
     }
 
-    /// A tree as a flat list: 0 a, 1 a/x, 2 a/x/deep, 3 a/y, 4 b, 5 b/z, 6 c; each row's parent.
-    const TREE: [Option<u32>; 7] = [None, Some(0), Some(1), Some(0), None, Some(4), None];
-
-    fn level_of(row: u32) -> Vec<(u32, u32)> {
-        let mut selection = after(&[(TableGesture::Only, 2)]);
-        let count = u32::try_from(TREE.len()).unwrap_or(0);
-        selection.select_level(row, count, |at| {
-            usize::try_from(at)
-                .ok()
-                .and_then(|at| TREE.get(at).copied().flatten())
-        });
-        pairs(&selection)
+    /// The Kit's table reports -1 (no cursor) as a row past the last: Ctrl+A still selects the flat list's one level.
+    #[test]
+    fn ctrl_a_without_a_cursor_selects_every_row() {
+        let selection = after(&[(TableGesture::Level, u32::MAX)]);
+        assert_eq!(pairs(&selection), [(0, COUNT)]);
+        assert_eq!(selection.anchor(), None, "the anchor stays as it was");
     }
 
-    /// § 6.1: Ctrl+A selects the items of the cursor's level, in a tree its siblings only, not the rows nested in
-    /// them nor those of another folder.
+    /// A Shift gesture whose anchor is no longer a row (the table shrank; in Explore, a closed folder) spans the
+    /// clicked row alone and keeps that anchor, so it counts again once its row is back.
     #[test]
-    fn a_level_is_the_rows_sharing_a_parent() {
-        assert_eq!(level_of(3), [(1, 2), (3, 4)], "a/x and a/y, not a/x/deep");
-        assert_eq!(level_of(0), [(0, 1), (4, 5), (6, 7)], "the top: a, b, c");
-        assert_eq!(level_of(5), [(5, 6)], "b's only child");
-        assert_eq!(
-            level_of(9),
-            [(2, 3)],
-            "a row outside the table changes nothing"
-        );
+    fn a_gone_anchor_is_kept() {
+        let mut selection = TableSelection::default();
+        selection.apply(TableGesture::Only, 50, COUNT);
+        selection.apply(TableGesture::Extend, 5, 10);
+        assert_eq!(pairs(&selection), [(5, 6)]);
+        assert_eq!(selection.anchor(), Some(50));
     }
 
     #[test]

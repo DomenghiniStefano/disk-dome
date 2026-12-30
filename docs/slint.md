@@ -715,7 +715,7 @@ What Slint 1.19 does and does not do for this design (checked 2026-11-24):
 | shadows, per-corner radii, gradients | `drop-shadow-*`, `border-*-radius`, `@linear-gradient` on `Rectangle` | elevation as specified |
 | backdrop blur (glass) | no | no glass («Elevation» above) |
 | OpenType features (tabular figures) | no (`Text` has family, size, weight, letter-spacing, overflow, wrap) | a font with tabular default figures (Segoe UI) |
-| middle elision | no (end only) | a `path` column elides in Rust (`TableNav.middle-elided` → `dome_ui::elide`), fed by a measured guess |
+| middle elision | no (end only) | a `path` column elides in Rust (`ElideNav.middle` → `dome_ui::elide`), fed by a measured guess |
 | keyboard shortcuts | `KeyBinding` + `@keys()` (1.16) | § 6.2 |
 | Shift+Tab in a key handler | `Key.Backtab` from some platforms, Tab with `modifiers.shift` from others (winit on Windows, the tests' `press_key_with`); the window takes both as «previous» (`i-slint-core` `window.rs` ~1486) | a component that hears Shift+Tab itself asks `FocusKeys.backwards(event)`, and Tab in either direction `FocusKeys.moves-focus(event)`, never `Key.Tab || backwards` (`primitives/focus-keys.slint`, rule `input-helper`) |
 | tooltips | `Tooltip` element | ours (decision 11, `crates/dome-ui/ui/components/tooltip/tooltip.slint`) |

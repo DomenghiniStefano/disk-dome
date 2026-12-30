@@ -11,6 +11,13 @@ import { Tones, InkTone } from "../../tones.slint";
 // if it still does not fit.
 export enum Elide { none, end }
 
+// What Slint cannot do to a text: it has no substring (`dome_ui::elide`, wired on every window by `elide_nav!`).
+export global ElideNav {
+    // `text` shortened to at most `max-chars` characters, its start and its end kept around «…» (a table's `path`
+    // cell); Slint elides only at the end.
+    pure callback middle(text: string, max-chars: int) -> string;
+}
+
 // How a long text goes to a new line (`docs/slint.md` › Typography): never (names and paths in tables and bars),
 // between words (dialogs, info bars, toasts, empty states), or anywhere, mid-word too (a long path in a dialog).
 export enum LabelWrap { none, word, anywhere }

@@ -13,12 +13,12 @@ mod support;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use diskdome_ui::explore_selection::plain_gesture;
 use diskdome_ui::generated::{
     InkTone, KitColumns, KitTableHarness, MenuEntry, MenuItemVariant, TableCell, TableColumn,
     TableColumnKind, TableRow, Theme,
 };
 use diskdome_ui::kit_table::flat_row;
-use diskdome_ui::kit_table::plain_gesture;
 use diskdome_ui::table_cells::cell;
 use dome_ui::table::TableSelection;
 use dome_ui_headless::Headless;

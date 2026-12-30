@@ -1038,7 +1038,7 @@ fn a_pending_row_reached_by_letters_is_not_selected() {
 }
 
 /// § 6.1: Ctrl+A selects the items of the cursor's level; in a tree the table asks for that level, which the app
-/// answers with the cursor row's siblings (`dome_ui::table::TableSelection::select_level`), not every row.
+/// answers with the cursor row's siblings (`dome_ui::table::Picks::level`), not every row.
 #[test]
 fn ctrl_a_in_a_tree_asks_for_the_cursors_level() {
     let mut window = on_projects();

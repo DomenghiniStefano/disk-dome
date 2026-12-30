@@ -17,7 +17,7 @@ export enum TableSortDirection { none, ascending, descending }
 // What a click or a key asks of a table's selection (§ 6.1), applied in Rust by `dome_ui::table`: `only` this row
 // (a plain click), `toggle` it (Ctrl+click, Ctrl+Space), `extend` from the anchor (Shift), `extend-add` the range to
 // the selection (Ctrl+Shift+click), `all` rows (Ctrl+A in a flat list), `level` the rows of the cursor's level
-// (Ctrl+A in a tree: its siblings, which the app finds, `TableSelection::select_level`), `clear` (Esc).
+// (Ctrl+A in a tree: its siblings, which the app's rows find, `dome_ui::table::Picks::level`), `clear` (Esc).
 export enum TableGesture { only, toggle, extend, extend-add, all, level, clear }
 
 // What a row is: a folder, or anything else (a file); its icon follows. A `swatch` row has a coloured square
