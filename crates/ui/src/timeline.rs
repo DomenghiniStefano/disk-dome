@@ -251,7 +251,12 @@ fn show_days(api: &TimelineApi, words: &TimelineWords, counted: &Counted) {
 }
 
 /// When the space arrived: «earlier», then a bar per month.
-fn show_months(api: &TimelineApi, words: &TimelineWords, look: &WindowLook, counted: &Counted) {
+fn show_months(
+    api: &TimelineApi,
+    words: &TimelineWords,
+    look: &WindowLook<MainWindow>,
+    counted: &Counted,
+) {
     let (buckets, today) = (&counted.buckets, counted.today);
     let starts = month_starts(today);
     // Each month in the age of its newest day, the earlier bar in that of the day before the first month.
