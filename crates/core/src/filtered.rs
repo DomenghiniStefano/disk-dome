@@ -7,8 +7,9 @@ use crate::parallel::in_chunks;
 use crate::stats::stats_where;
 use crate::{Filter, Inherited, Stats, Tree};
 
-/// What passes below one entry. One record of 16 bytes rather than three arrays: summing a folder's files, the
-/// recompute's one read out of order, then touches one cache line per file instead of three.
+/// What passes below one entry; also what an entry adds to every folder above it in the tree's edits (`edit.rs`) and
+/// [`Tree::finish`]'s sums. One record of 16 bytes rather than three arrays: summing a folder's files, the recompute's
+/// one read out of order, then touches one cache line per file instead of three.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Passed {
     /// Logical size, bytes.
@@ -20,10 +21,21 @@ pub struct Passed {
 
 impl Passed {
     /// Adds `other`. The clusters saturate, which gives the same total in any order: the threads may group them.
-    fn add(&mut self, other: Passed) {
+    #[inline]
+    pub(crate) fn add(&mut self, other: Passed) {
         self.size += other.size;
         self.alloc = self.alloc.saturating_add(other.alloc);
         self.files += other.files;
+    }
+
+    /// Takes `other` away, each counter stopping at zero.
+    #[inline]
+    pub(crate) fn saturating_sub(self, other: Passed) -> Passed {
+        Passed {
+            size: self.size.saturating_sub(other.size),
+            alloc: self.alloc.saturating_sub(other.alloc),
+            files: self.files.saturating_sub(other.files),
+        }
     }
 }
 

@@ -1,8 +1,8 @@
 //! `$MFT` images built in memory: a record writer for tests, and a generator of a drive-sized tree
 //! for benchmarks of the parsing and model side without administrator rights.
 
-use crate::pipeline::{ChunkReader, ScanError, Source};
-use crate::record::NS_WIN32;
+use crate::pipeline::{ChunkReader, DEFAULT_CLUSTER, ScanError, Source};
+use crate::record::{NS_WIN32, unix_to_filetime};
 
 /// What [`write_record`] puts in a record.
 #[derive(Debug, Clone, Copy)]
@@ -89,14 +89,13 @@ pub fn write_record(buf: &mut [u8], number: u64, spec: &RecordSpec<'_>) {
     put64(buf, 0x20, spec.base);
     put32(buf, 0x2C, number as u32);
 
-    let filetime = |unix: u32| (u64::from(unix) + 11_644_473_600) * 10_000_000;
     let mut pos = attrs;
     if spec.base == 0 {
         // `$STANDARD_INFORMATION` opens with four times: creation, then data, record and access changes.
         let (v, next) = resident(buf, pos, 0x10, 0x48);
-        put64(buf, v, filetime(spec.ctime_unix));
+        put64(buf, v, unix_to_filetime(spec.ctime_unix));
         for k in 1..4 {
-            put64(buf, v + k * 8, filetime(spec.mtime_unix));
+            put64(buf, v + k * 8, unix_to_filetime(spec.mtime_unix));
         }
         pos = next;
     }
@@ -120,7 +119,7 @@ pub fn write_record(buf: &mut [u8], number: u64, spec: &RecordSpec<'_>) {
             put32(buf, pos, 0x80);
             put32(buf, pos + 4, len as u32);
             buf[pos + 8] = 1;
-            let clusters = alloc.div_ceil(4096);
+            let clusters = alloc.div_ceil(u64::from(DEFAULT_CLUSTER));
             put64(buf, pos + 0x18, clusters.saturating_sub(1));
             put16(buf, pos + 0x20, 0x48);
             put64(buf, pos + 0x28, alloc);
@@ -269,7 +268,7 @@ impl SyntheticSource {
         let alloc = if size <= 600 {
             0
         } else {
-            size.div_ceil(4096) * 4096
+            size.next_multiple_of(u64::from(DEFAULT_CLUSTER))
         };
         (free, size, alloc)
     }

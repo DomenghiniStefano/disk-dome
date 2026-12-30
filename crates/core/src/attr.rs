@@ -18,26 +18,44 @@ pub const UNPINNED: u16 = 1 << 12;
 /// Cloud files: the content is online only and downloaded when read.
 pub const RECALL_ON_DATA_ACCESS: u16 = 1 << 14;
 
+/// Windows' `FILE_ATTRIBUTE_*` bits, as NTFS stores them and the API reports them.
+const WIN_READONLY: u32 = 0x0000_0001;
+const WIN_HIDDEN: u32 = 0x0000_0002;
+const WIN_SYSTEM: u32 = 0x0000_0004;
+const WIN_ARCHIVE: u32 = 0x0000_0020;
+const WIN_TEMPORARY: u32 = 0x0000_0100;
+const WIN_SPARSE: u32 = 0x0000_0200;
+const WIN_REPARSE_POINT: u32 = 0x0000_0400;
+const WIN_COMPRESSED: u32 = 0x0000_0800;
+const WIN_OFFLINE: u32 = 0x0000_1000;
+const WIN_NOT_INDEXED: u32 = 0x0000_2000;
+const WIN_ENCRYPTED: u32 = 0x0000_4000;
+/// The API's «recall on open»; on disk NTFS uses the same bit for «has extended attributes» (see [`from_windows`]).
+const WIN_RECALL_ON_OPEN: u32 = 0x0004_0000;
+const WIN_PINNED: u32 = 0x0008_0000;
+const WIN_UNPINNED: u32 = 0x0010_0000;
+const WIN_RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
+
 /// Maps Windows' `FILE_ATTRIBUTE_*` bits (as stored in NTFS) to ours. Plain bit arithmetic: no OS
 /// dependency.
 pub fn from_windows(a: u32) -> u16 {
-    // 0x0004_0000 is not mapped: on disk NTFS uses it for «has extended attributes» (the signed
-    // files of WinSxS), which the API reports as nothing; `RECALL_ON_OPEN` shares the value.
+    // `WIN_RECALL_ON_OPEN` is not mapped: on disk NTFS uses its bit for «has extended attributes» (the signed
+    // files of WinSxS), which the API reports as nothing.
     const MAP: [(u32, u16); 14] = [
-        (0x0000_0001, READONLY),
-        (0x0000_0002, HIDDEN),
-        (0x0000_0004, SYSTEM),
-        (0x0000_0020, ARCHIVE),
-        (0x0000_0100, TEMPORARY),
-        (0x0000_0200, SPARSE),
-        (0x0000_0400, REPARSE_POINT),
-        (0x0000_0800, COMPRESSED),
-        (0x0000_1000, OFFLINE),
-        (0x0000_2000, NOT_INDEXED),
-        (0x0000_4000, ENCRYPTED),
-        (0x0008_0000, PINNED),
-        (0x0010_0000, UNPINNED),
-        (0x0040_0000, RECALL_ON_DATA_ACCESS),
+        (WIN_READONLY, READONLY),
+        (WIN_HIDDEN, HIDDEN),
+        (WIN_SYSTEM, SYSTEM),
+        (WIN_ARCHIVE, ARCHIVE),
+        (WIN_TEMPORARY, TEMPORARY),
+        (WIN_SPARSE, SPARSE),
+        (WIN_REPARSE_POINT, REPARSE_POINT),
+        (WIN_COMPRESSED, COMPRESSED),
+        (WIN_OFFLINE, OFFLINE),
+        (WIN_NOT_INDEXED, NOT_INDEXED),
+        (WIN_ENCRYPTED, ENCRYPTED),
+        (WIN_PINNED, PINNED),
+        (WIN_UNPINNED, UNPINNED),
+        (WIN_RECALL_ON_DATA_ACCESS, RECALL_ON_DATA_ACCESS),
     ];
     MAP.iter()
         .filter(|(w, _)| a & w != 0)
@@ -46,12 +64,9 @@ pub fn from_windows(a: u32) -> u16 {
 
 /// Whether Windows' attributes, as the API reports them, say the content is not on this drive: offline, or
 /// downloaded from the cloud when opened or read. Such a file takes no space here (`docs/screens.md` § 4.9).
-/// For the API, not for NTFS on disk, where `0x0004_0000` means something else (see [`from_windows`]).
+/// For the API, not for NTFS on disk, where `WIN_RECALL_ON_OPEN`'s bit means something else (see [`from_windows`]).
 pub fn online_only(a: u32) -> bool {
-    const OFFLINE: u32 = 0x0000_1000;
-    const RECALL_ON_OPEN: u32 = 0x0004_0000;
-    const RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
-    a & (OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS) != 0
+    a & (WIN_OFFLINE | WIN_RECALL_ON_OPEN | WIN_RECALL_ON_DATA_ACCESS) != 0
 }
 
 #[cfg(test)]

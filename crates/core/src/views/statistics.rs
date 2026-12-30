@@ -10,7 +10,6 @@ use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::derived::ExtensionIds;
-use crate::filter::own_name;
 use crate::stats::Fnv;
 use crate::views::Scope;
 use crate::{Attribute, Extension, Filter, FilteredTotals, Inherited, Totals, Tree, attr, flag};
@@ -485,7 +484,7 @@ fn names_and_paths(scope: &Scope) -> NamesAndPaths {
         .in_parts(|part| {
             let mut out = NamesAndPaths::default();
             part.entries(|i| {
-                let name = own_name(tree, i);
+                let name = tree.name_bytes(i as u32);
                 let length =
                     u32::from(folder_lengths.of(tree.parent[i] as usize)) + 1 + utf16_len(name);
                 keep_first_largest(&mut out.longest_path, Some((i as u32, length)));
@@ -540,7 +539,9 @@ impl FolderLengths {
             while rest != 0 {
                 let f = word * 64 + rest.trailing_zeros() as usize;
                 rest &= rest - 1;
-                lengths.push(u16::try_from(1 + utf16_len(own_name(tree, f))).unwrap_or(u16::MAX));
+                lengths.push(
+                    u16::try_from(1 + utf16_len(tree.name_bytes(f as u32))).unwrap_or(u16::MAX),
+                );
             }
         }
         let mut out = Self {
@@ -552,7 +553,7 @@ impl FolderLengths {
         let Some(slot) = out.slot(root) else {
             return out;
         };
-        let name = own_name(tree, root);
+        let name = tree.name_bytes(tree.root);
         // A folder scanned by the walk is named by its path (`C:\`, `D:\Games`), its closing separator dropped.
         let end = name
             .iter()
@@ -613,17 +614,15 @@ fn deepest_folder(scope: &Scope) -> Option<(u32, u32)> {
     let tree = scope.tree;
     let folder = tree.folder_order().iter().rev().copied().find(|&f| {
         f != scope.root
-            && tree.flags[f as usize] & flag::LINKED != 0
+            && flag::is_linked(tree.flags[f as usize])
             && scope.passes(f as usize)
             && scope.holds(f)
     })?;
-    let mut depth = 0;
-    let mut node = folder;
-    while node != tree.root && depth < tree.len() as u32 {
-        depth += 1;
-        node = tree.parent[node as usize];
-    }
-    Some((folder, depth))
+    let depth = tree
+        .ancestors(folder)
+        .take_while(|&n| n != tree.root)
+        .count();
+    Some((folder, depth as u32))
 }
 
 /// The most common file name, from the buckets the first pass counted: the names of the [`NAME_CANDIDATES`] fullest
@@ -655,7 +654,7 @@ fn most_common_name(scope: &Scope, counts: &[AtomicU32]) -> Option<(u32, u64)> {
         .in_parts(|part| {
             let mut exact: NameCounts = HashMap::default();
             part.files(|i| {
-                let hash = name_hash(own_name(tree, i));
+                let hash = name_hash(tree.name_bytes(i as u32));
                 if counts[name_bucket(hash)].load(Ordering::Relaxed) != 0 {
                     exact.entry(hash).or_insert((i as u32, 0)).1 += 1;
                 }

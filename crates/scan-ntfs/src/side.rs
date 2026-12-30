@@ -8,14 +8,26 @@ use std::collections::BTreeMap;
 
 use diskdome_core::{Keyed, LinkKind, OwnerId, Packed, SECURITY_OTHER, Side, sid_len};
 
-use crate::record::{Record, filetime_to_unix, push_utf16, value};
+use crate::record::{Record, filetime_to_unix, push_utf16, u16_at, u32_at, u64_at, value};
 
 /// Reparse tags (`IO_REPARSE_TAG_*`).
 const TAG_MOUNT_POINT: u32 = 0xA000_0003;
 const TAG_SYMLINK: u32 = 0xA000_000C;
 const TAG_APP_EXEC_LINK: u32 = 0x8000_001B;
 /// A reparse value: tag, data length, reserved, then the tag's data.
+const REPARSE_TAG_AT: usize = 0;
+const REPARSE_LEN_AT: usize = 4;
 const REPARSE_HEADER: usize = 8;
+/// A junction's or symbolic link's data: the substitute name's offset and length, the print name's, then (after a
+/// symbolic link's flags) the names, offsets counted from there.
+const SUBSTITUTE_OFFSET_AT: usize = 0;
+const SUBSTITUTE_LEN_AT: usize = 2;
+const PRINT_OFFSET_AT: usize = 4;
+const PRINT_LEN_AT: usize = 6;
+const JUNCTION_NAMES_AT: usize = 8;
+const SYMLINK_NAMES_AT: usize = 12;
+/// An app alias's data: its version, then its strings.
+const APP_ALIAS_STRINGS_AT: usize = 4;
 /// The app alias's strings after its version: the package, the app's id, then the program it starts.
 const APP_ALIAS_TARGET: usize = 2;
 /// The NT prefix of a junction's substitute name (`\??\C:\Users`), which File Explorer does not show.
@@ -69,16 +81,16 @@ pub(crate) fn collect(p: &Record, rec: &[u8], entry: u32, out: &mut ChunkSide) {
 /// The kind of link a reparse value is, its target appended to `text` as UTF-8; `None` for any other
 /// reparse point (OneDrive placeholders, deduplication, compression) or a value that does not hold together.
 fn link(reparse: &[u8], text: &mut Vec<u8>) -> Option<LinkKind> {
-    let tag = u32::from_le_bytes(reparse.get(..4)?.try_into().ok()?);
-    let data_len = usize::from(u16::from_le_bytes(reparse.get(4..6)?.try_into().ok()?));
+    let tag = u32_at(reparse, REPARSE_TAG_AT)?;
+    let data_len = usize::from(u16_at(reparse, REPARSE_LEN_AT)?);
     let data = reparse.get(REPARSE_HEADER..REPARSE_HEADER + data_len)?;
     let (kind, names_at) = match tag {
-        TAG_MOUNT_POINT => (LinkKind::Junction, 8),
+        TAG_MOUNT_POINT => (LinkKind::Junction, JUNCTION_NAMES_AT),
         // A symbolic link carries its flags (relative or not) before the names.
-        TAG_SYMLINK => (LinkKind::SymbolicLink, 12),
+        TAG_SYMLINK => (LinkKind::SymbolicLink, SYMLINK_NAMES_AT),
         TAG_APP_EXEC_LINK => {
             // The version, then NUL-terminated UTF-16 strings.
-            let strings = data.get(4..)?.as_chunks::<2>().0;
+            let strings = data.get(APP_ALIAS_STRINGS_AT..)?.as_chunks::<2>().0;
             let target = strings
                 .split(|unit| *unit == [0, 0])
                 .nth(APP_ALIAS_TARGET)
@@ -88,21 +100,20 @@ fn link(reparse: &[u8], text: &mut Vec<u8>) -> Option<LinkKind> {
         }
         _ => return None,
     };
-    let field = |at: usize| -> Option<usize> {
-        Some(usize::from(u16::from_le_bytes(
-            data.get(at..at + 2)?.try_into().ok()?,
-        )))
-    };
+    let field = |at: usize| u16_at(data, at).map(usize::from);
     let path = data.get(names_at..)?;
     let name = |offset: usize, len: usize| path.get(offset..offset.checked_add(len)?);
     // The print name is what File Explorer shows; the substitute name, without its NT prefix, when it is empty.
-    let print = name(field(4)?, field(6)?)?;
+    let print = name(field(PRINT_OFFSET_AT)?, field(PRINT_LEN_AT)?)?;
     if !print.is_empty() {
         push_utf16(print, text);
         return Some(kind);
     }
     let start = text.len();
-    push_utf16(name(field(0)?, field(2)?)?, text);
+    push_utf16(
+        name(field(SUBSTITUTE_OFFSET_AT)?, field(SUBSTITUTE_LEN_AT)?)?,
+        text,
+    );
     if text[start..].starts_with(NT_PREFIX) {
         text.drain(start..start + NT_PREFIX.len());
     }
@@ -279,7 +290,9 @@ fn owner_sid(sd: &[u8]) -> Option<&[u8]> {
     rest.get(..sid_len(rest)?)
 }
 
-/// A version 2 or 3 USN record's time stamp, at these offsets.
+/// A USN record's length and major version, then a version 2 or 3 record's time stamp, at these offsets.
+const USN_LEN_AT: usize = 0;
+const USN_VERSION_AT: usize = 4;
 const USN_V2_TIME_AT: usize = 32;
 const USN_V3_TIME_AT: usize = 48;
 
@@ -287,26 +300,21 @@ const USN_V3_TIME_AT: usize = 48;
 /// seconds; `None` when it holds no record it can read.
 pub(crate) fn first_usn_time(buf: &[u8]) -> Option<u32> {
     let record = buf.get(size_of::<u64>()..)?;
-    let len = u32_at(record, 0)? as usize;
+    let len = u32_at(record, USN_LEN_AT)? as usize;
     let record = record.get(..len)?;
-    let at = match u16::from_le_bytes(record.get(4..6)?.try_into().ok()?) {
+    let at = match u16_at(record, USN_VERSION_AT)? {
         2 => USN_V2_TIME_AT,
         3 => USN_V3_TIME_AT,
         _ => return None,
     };
-    let stamp = u64::from_le_bytes(record.get(at..at + 8)?.try_into().ok()?);
-    Some(filetime_to_unix(stamp))
-}
-
-fn u32_at(buf: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(
-        buf.get(at..at.checked_add(4)?)?.try_into().ok()?,
-    ))
+    Some(filetime_to_unix(u64_at(record, at)?))
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use diskdome_core::LinkKind;
+
+    use crate::record::unix_to_filetime;
 
     use super::{
         ChunkSide, SDS_BLOCK, download_source, first_usn_time, link, merge, owners_from_sds,
@@ -536,8 +544,7 @@ pub(crate) mod tests {
         let mut record = vec![0u8; 64];
         record[..4].copy_from_slice(&64u32.to_le_bytes());
         record[4..6].copy_from_slice(&2u16.to_le_bytes());
-        let stamp = (1_700_000_000u64 + 11_644_473_600) * 10_000_000;
-        record[32..40].copy_from_slice(&stamp.to_le_bytes());
+        record[32..40].copy_from_slice(&unix_to_filetime(1_700_000_000).to_le_bytes());
         buf.extend(&record);
         assert_eq!(first_usn_time(&buf), Some(1_700_000_000));
         assert_eq!(first_usn_time(&buf[..8]), None, "no record");

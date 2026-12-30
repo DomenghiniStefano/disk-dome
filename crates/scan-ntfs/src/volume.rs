@@ -339,13 +339,11 @@ impl Source for Volume {
     fn cluster_size(&self) -> u32 {
         self.info.bytes_per_cluster
     }
-    fn security_descriptors(&self, read: &mut dyn FnMut(&[u8])) {
+    fn security_descriptors(&self, read: &mut dyn FnMut(&[u8])) -> Result<(), ScanError> {
         // Parsed straight from the aligned buffer the clusters were read into: no second copy.
-        if let Some((mut buf, len)) = self.read_sds()
-            && let Some(sds) = buf.as_mut_slice().get(..len)
-        {
-            read(sds);
-        }
+        let (mut buf, len) = self.read_sds()?;
+        read(buf.as_mut_slice().get(..len).ok_or(BAD_SDS)?);
+        Ok(())
     }
     fn journal(&self) -> Option<(u64, Vec<u8>)> {
         self.read_journal()
@@ -358,46 +356,59 @@ const SECURE_RECORD: usize = 9;
 const FIRST_RECORDS: usize = 16;
 /// A larger `$SDS` is not read: the owners are left out rather than the memory spent (a drive's is a few MB).
 const SDS_MAX: u64 = 64 << 20;
+/// `$SDS`'s runs or size do not hold together.
+const BAD_SDS: ScanError = ScanError::BadMft("$Secure:$SDS runs");
 /// The journal's first records are read into this many bytes: one record is enough.
 const JOURNAL_READ_BYTES: usize = 4096;
 
 impl Volume {
-    /// `$Secure:$SDS`, read from its clusters; `None` when its record holds none of its runs or a read fails. Runs
-    /// continued in an attribute list's other records read as zeros: those descriptors' owners are left out. Every
-    /// run is checked against the stream's size before it is read.
-    fn read_sds(&self) -> Option<(AlignedBuf, usize)> {
+    /// `$Secure:$SDS`, read from its clusters; the error when its record holds none of its runs, it is larger than
+    /// `SDS_MAX` or a read fails. Runs continued in an attribute list's other records read as zeros: those
+    /// descriptors' owners are left out. Every run is checked against the stream's size before it is read.
+    fn read_sds(&self) -> Result<(AlignedBuf, usize), ScanError> {
         let rs = self.info.record_size as usize;
         let bpc = u64::from(self.info.bytes_per_cluster).max(1);
-        let head = (FIRST_RECORDS * rs).next_multiple_of(usize::try_from(bpc).ok()?.max(1));
-        let mut buf = AlignedBuf::new(head)?;
+        let cluster = usize::try_from(bpc).map_err(|_| BAD_SDS)?;
+        let head = (FIRST_RECORDS * rs).next_multiple_of(cluster.max(1));
+        let mut buf = AlignedBuf::new(head).ok_or(ScanError::OutOfMemory)?;
         let buf = buf.as_mut_slice();
-        self.open_reader().ok()?.read_at(0, &mut buf[..head]).ok()?;
-        let rec = buf.get_mut(SECURE_RECORD * rs..(SECURE_RECORD + 1) * rs)?;
+        self.open_reader()?.read_at(0, &mut buf[..head])?;
+        let rec = buf
+            .get_mut(SECURE_RECORD * rs..(SECURE_RECORD + 1) * rs)
+            .ok_or(ScanError::BadMft("$Secure's record"))?;
         if !apply_fixup(rec) {
-            return None;
+            return Err(ScanError::BadMft("$Secure is not a FILE record"));
         }
-        let (runs, size, _) = sds_runs(rec)?;
-        if size > SDS_MAX || runs.is_empty() {
-            return None;
+        let (runs, size, _) =
+            sds_runs(rec).ok_or(ScanError::BadMft("no $SDS in $Secure's base record"))?;
+        if size > SDS_MAX {
+            return Err(ScanError::BadMft("$SDS too large"));
         }
-        let total = size.div_ceil(bpc).checked_mul(bpc)?;
-        let mut sds = AlignedBuf::new(usize::try_from(total).ok()?)?;
+        if runs.is_empty() {
+            return Err(BAD_SDS);
+        }
+        let total = size.div_ceil(bpc).checked_mul(bpc).ok_or(BAD_SDS)?;
+        let mut sds = AlignedBuf::new(usize::try_from(total).map_err(|_| BAD_SDS)?)
+            .ok_or(ScanError::OutOfMemory)?;
         let out = sds.as_mut_slice();
-        let handle = open(&self.device, GENERIC_READ, FILE_FLAG_NO_BUFFERING).ok()?;
+        let handle = open(&self.device, GENERIC_READ, FILE_FLAG_NO_BUFFERING)?;
         for (vcn, lcn, clusters) in runs {
-            let start = vcn.checked_mul(bpc)?;
+            let start = vcn.checked_mul(bpc).ok_or(BAD_SDS)?;
             if start >= total {
                 break;
             }
-            let len = clusters.checked_mul(bpc)?.min(total - start);
-            let (start, len) = (usize::try_from(start).ok()?, usize::try_from(len).ok()?);
-            let dst = out.get_mut(start..start + len)?;
+            let len = clusters.checked_mul(bpc).ok_or(BAD_SDS)?.min(total - start);
+            let (start, len) = (
+                usize::try_from(start).map_err(|_| BAD_SDS)?,
+                usize::try_from(len).map_err(|_| BAD_SDS)?,
+            );
+            let dst = out.get_mut(start..start + len).ok_or(BAD_SDS)?;
             // A sparse run reads as zeros, which the buffer already holds.
             if let Some(lcn) = lcn {
-                read_exact_at(&handle, lcn.checked_mul(bpc)?, dst).ok()?;
+                read_exact_at(&handle, lcn.checked_mul(bpc).ok_or(BAD_SDS)?, dst)?;
             }
         }
-        Some((sds, usize::try_from(size).ok()?))
+        Ok((sds, usize::try_from(size).map_err(|_| BAD_SDS)?))
     }
 
     /// The journal's bytes of records (`NextUsn` − `FirstUsn`) and a read from its first record; `None` without a

@@ -15,7 +15,7 @@ use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::path::{MAIN_SEPARATOR, PathBuf};
 
-use diskdome_core::protected::find;
+use diskdome_core::paths::find;
 use diskdome_core::views::DOMINANT_PERCENT;
 use diskdome_core::{
     Change, DAY as DAY_SECONDS, LocalDays, MatchedBy, MovedFolder, SharedTree, Stats, Summary,

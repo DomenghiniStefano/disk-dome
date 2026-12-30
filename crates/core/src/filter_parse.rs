@@ -7,7 +7,7 @@
 
 use std::ops::{Range, RangeInclusive};
 
-use crate::calendar::days_from_civil;
+use crate::calendar::{DAY, MONTH_DAYS, YEAR_DAYS, days_from_civil, next_month};
 use crate::{AttrState, Attribute, Extension, FileCategory, Filter, OffsetAt, day_start};
 
 /// A written filter's key.
@@ -111,14 +111,12 @@ pub(crate) const UNITS: [(&str, u64); 5] = [
     ("tb", 1 << 40),
 ];
 
-/// Seconds in a day: the age buckets and the written filters count whole days.
-pub const DAY: u32 = 86_400;
-/// `age:` units: a month counts 30 days, a year 365.
+/// `age:` units: a month counts [`MONTH_DAYS`], a year [`YEAR_DAYS`].
 const AGES: [(char, u32); 4] = [
     ('d', DAY),
     ('w', 7 * DAY),
-    ('m', 30 * DAY),
-    ('y', 365 * DAY),
+    ('m', MONTH_DAYS * DAY),
+    ('y', YEAR_DAYS * DAY),
 ];
 
 /// The most letters a typo may differ by and still get a suggestion (`sise:` → `size:`).
@@ -481,15 +479,6 @@ fn number(text: &str, digits: RangeInclusive<usize>) -> Option<i64> {
         return None;
     }
     text.parse().ok()
-}
-
-/// The first day (since 1970-01-01) of the month after `month` of `year`.
-pub(crate) fn next_month(year: i64, month: i64) -> i64 {
-    if month == 12 {
-        days_from_civil(year + 1, 1, 1)
-    } else {
-        days_from_civil(year, month + 1, 1)
-    }
 }
 
 /// Unix seconds as `Tree::mtime` holds them.

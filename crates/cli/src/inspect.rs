@@ -2,34 +2,14 @@
 //! largest children and the raw attributes of their records. For finding why a total differs from
 //! WizTree's.
 
+use diskdome_core::paths::same_name;
 use diskdome_core::{Tree, flag};
 use diskdome_scan_ntfs::dump::DumpSource;
-use diskdome_scan_ntfs::record::describe;
+use diskdome_scan_ntfs::record::{attribute_name, describe};
 
 use crate::export::SEP;
 
-fn kind_name(kind: u32) -> &'static str {
-    match kind {
-        0x10 => "STANDARD_INFORMATION",
-        0x20 => "ATTRIBUTE_LIST",
-        0x30 => "FILE_NAME",
-        0x40 => "OBJECT_ID",
-        0x50 => "SECURITY_DESCRIPTOR",
-        0x60 => "VOLUME_NAME",
-        0x70 => "VOLUME_INFORMATION",
-        0x80 => "DATA",
-        0x90 => "INDEX_ROOT",
-        0xA0 => "INDEX_ALLOCATION",
-        0xB0 => "BITMAP",
-        0xC0 => "REPARSE_POINT",
-        0xD0 => "EA_INFORMATION",
-        0xE0 => "EA",
-        0x100 => "LOGGED_UTILITY_STREAM",
-        _ => "?",
-    }
-}
-
-/// The entry at `path` (case-insensitive, `\`-separated, drive letter optional).
+/// The entry at `path` (`\`-separated, drive letter optional), file or folder, its names compared as Windows does.
 fn find(tree: &Tree, path: &str) -> Option<u32> {
     let mut node = tree.root;
     let rest = path.split_once(':').map_or(path, |(_, r)| r);
@@ -38,7 +18,7 @@ fn find(tree: &Tree, path: &str) -> Option<u32> {
             .children(node)
             .iter()
             .copied()
-            .find(|&c| tree.name(c).eq_ignore_ascii_case(part))?;
+            .find(|&c| same_name(tree.name(c), part))?;
     }
     Some(node)
 }
@@ -82,7 +62,7 @@ pub fn run(
                 println!(
                     "      {:#05x} {:<22} {:<18} {} flags {:#06x} vcn {} size {} alloc {} compressed {}",
                     a.kind,
-                    kind_name(a.kind),
+                    attribute_name(a.kind),
                     if a.name.is_empty() {
                         "\"\"".to_string()
                     } else {

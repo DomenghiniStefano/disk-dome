@@ -29,6 +29,7 @@ mod local_day;
 mod name_query;
 mod names;
 mod parallel;
+pub mod paths;
 mod progress;
 pub mod protected;
 mod side;
@@ -41,13 +42,13 @@ mod tree;
 pub mod views;
 
 pub use age::{AGE_EDGES_DAYS, AGES, age_bucket};
-pub use calendar::civil_from_days;
+pub use calendar::{DAY, civil_from_days};
 pub use category::{FileCategory, category_of};
 pub use derived::Derived;
 pub use filter::{AttrState, Attribute, Filter, Inherited};
 pub use filter_parse::{
-    DAY, FilterError, FilterErrorKind, FilterKey, ParsedSearch, key_named as filter_key,
-    parse_search, words as search_words,
+    FilterError, FilterErrorKind, FilterKey, ParsedSearch, key_named as filter_key, parse_search,
+    words as search_words,
 };
 pub use filter_suggest::{Suggestion, SuggestionKind, suggest};
 pub use filter_written::amount as written_amount;
@@ -63,7 +64,9 @@ pub use summary::{Summary, SummaryFolder};
 pub use summary_compare::{Change, Comparison, MatchedBy, MovedFolder, compare};
 pub use summary_file::SummaryError;
 pub use summary_prune::{KEPT_LAST, to_prune};
-pub use tree::{Entry, NONE, SECURITY_OTHER, SharedTree, Tree};
+pub use tree::{
+    DEFAULT_CLUSTER_SIZE, Entry, EntrySlots, NONE, SECURITY_OTHER, SharedTree, Tree, clusters,
+};
 
 /// Builds small trees for the tests of every module.
 #[cfg(test)]

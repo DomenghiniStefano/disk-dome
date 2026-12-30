@@ -1,6 +1,6 @@
 //! Linking the children of every folder and summing the folder totals, `Tree::finish` (`docs/architecture.md`, data model).
 
-use crate::{Derived, NONE, Tree, flag};
+use crate::{Derived, NONE, Passed, Tree, flag};
 
 /// What [`Tree::finish`] found.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -85,15 +85,14 @@ impl Tree {
     pub(crate) fn sum_up(&mut self, order: &[u32]) {
         for &node in order {
             if self.is_dir(node) {
-                let i = node as usize;
-                (self.size[i], self.alloc[i], self.files[i]) = (0, 0, 0);
+                self.set_totals_at(node as usize, Passed::default());
             }
         }
         for &node in order.iter().skip(1).rev() {
-            let (i, p) = (node as usize, self.parent[node as usize] as usize);
-            self.size[p] += self.size[i];
-            self.alloc[p] = self.alloc[p].saturating_add(self.alloc[i]);
-            self.files[p] += if self.is_dir(node) { self.files[i] } else { 1 };
+            let p = self.parent[node as usize] as usize;
+            let mut totals = self.totals_at(p);
+            totals.add(self.amount(node));
+            self.set_totals_at(p, totals);
         }
     }
 

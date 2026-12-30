@@ -6,6 +6,8 @@
 //!
 //! No allocation per name: the extension is lower-cased into a small buffer on the stack and matched as bytes.
 
+use crate::stats::classify;
+
 /// The twelve categories, in the order of the spec's table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum FileCategory {
@@ -82,16 +84,10 @@ const SYSTEM_NAMES: [&str; 17] = [
     "$objid",
 ];
 
-/// The category of a file called `name` (the name only, not the path).
+/// The category of a file called `name` (the name only, not the path): [`crate::stats`]'s rule for a file's key, where
+/// a system name wins over its extension.
 pub fn category_of(name: &str) -> FileCategory {
-    let name = name.as_bytes();
-    if is_system_name(name) {
-        return FileCategory::System;
-    }
-    match name.iter().rposition(|&b| b == b'.') {
-        Some(dot) => category_of_extension(&name[dot + 1..]),
-        None => FileCategory::Other,
-    }
+    classify(name.as_bytes()).1
 }
 
 /// One of the names that win over their extension, in any case. Cheap for every other name: the metafiles start

@@ -5,12 +5,15 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 
-use crate::pipeline::{ChunkReader, ScanError, Source};
+use crate::pipeline::{ChunkReader, DEFAULT_CLUSTER, ScanError, Source};
+use crate::record::u32_at;
 
 /// The file starts with a 16-byte header: magic, record size, cluster size (0 in early dumps: 4096),
 /// then the records.
 pub const MAGIC: &[u8; 8] = b"DDMFT001";
 pub const HEADER: u64 = 16;
+const RECORD_SIZE_AT: usize = MAGIC.len();
+const CLUSTER_SIZE_AT: usize = RECORD_SIZE_AT + size_of::<u32>();
 
 pub struct DumpSource {
     path: PathBuf,
@@ -28,15 +31,15 @@ impl DumpSource {
         let mut file = File::open(&path).map_err(io)?;
         let mut header = [0u8; HEADER as usize];
         file.read_exact(&mut header).map_err(io)?;
-        if &header[..8] != MAGIC {
+        if &header[..RECORD_SIZE_AT] != MAGIC {
             return Err(ScanError::BadMft("not a DiskDome $MFT dump"));
         }
-        let record_size = u32::from_le_bytes([header[8], header[9], header[10], header[11]]);
-        let cluster_size =
-            match u32::from_le_bytes([header[12], header[13], header[14], header[15]]) {
-                0 => 4096,
-                c => c,
-            };
+        // The header is read whole above: both fields are there.
+        let record_size = u32_at(&header, RECORD_SIZE_AT).unwrap_or(0);
+        let cluster_size = match u32_at(&header, CLUSTER_SIZE_AT).unwrap_or(0) {
+            0 => DEFAULT_CLUSTER,
+            c => c,
+        };
         let len = file.metadata().map_err(io)?.len().saturating_sub(HEADER);
         Ok(Self {
             path,
@@ -112,9 +115,10 @@ pub fn write_dump(source: &impl Source, out: &mut impl std::io::Write) -> Result
         code: e.raw_os_error().unwrap_or(-1),
     };
     let mut header = [0u8; HEADER as usize];
-    header[..8].copy_from_slice(MAGIC);
-    header[8..12].copy_from_slice(&(source.record_size() as u32).to_le_bytes());
-    header[12..16].copy_from_slice(&source.cluster_size().to_le_bytes());
+    header[..RECORD_SIZE_AT].copy_from_slice(MAGIC);
+    header[RECORD_SIZE_AT..CLUSTER_SIZE_AT]
+        .copy_from_slice(&(source.record_size() as u32).to_le_bytes());
+    header[CLUSTER_SIZE_AT..].copy_from_slice(&source.cluster_size().to_le_bytes());
     out.write_all(&header).map_err(io)?;
     let align = source.alignment().max(source.record_size()) as u64;
     let chunk = (16u64 << 20) / align * align;

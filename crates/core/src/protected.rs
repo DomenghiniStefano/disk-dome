@@ -1,8 +1,8 @@
 //! System items (`docs/screens.md` § 6.4 point 3, § 4.9 the «system» badge): Windows' own folders and the files a drive's
-//! root holds for Windows, which every deletion leaves out until the user includes them. Also the path helpers Clean-up
-//! shares (`crate::cleanup`): names compared as Windows compares them, a place's path seen from the scanned root.
+//! root holds for Windows, which every deletion leaves out until the user includes them.
 
-use crate::{NONE, Tree};
+use crate::Tree;
+use crate::paths::{below, chain, names_of, same_name, starts_with};
 
 /// The files a drive's root holds that Windows keeps open while it runs (the page, hibernation and swap files): a
 /// delete fails on them, they are shrunk in Windows' settings (§ 6.4 point 3).
@@ -70,88 +70,9 @@ pub fn is_locked(tree: &Tree, i: u32, places: &SystemPlaces) -> bool {
             .any(|n| same_name(tree.name(i), n))
 }
 
-/// Whether two names are the same file name for Windows, which ignores case.
-pub fn same_name(a: &str, b: &str) -> bool {
-    a.chars()
-        .flat_map(char::to_lowercase)
-        .eq(b.chars().flat_map(char::to_lowercase))
-}
-
-/// The prefix of a verbatim path (`\\?\C:\x`), as `std::fs::canonicalize` gives them on Windows.
-const VERBATIM: &str = r"\\?\";
-/// The prefix of a share's verbatim path (`\\?\UNC\server\share`, which is `\\server\share`).
-const VERBATIM_SHARE: &str = r"\\?\UNC\";
-
-/// `path` without its verbatim share prefix, compared whatever its case as Windows does; `None` when it has none.
-fn strip_verbatim_share(path: &str) -> Option<&str> {
-    path.get(..VERBATIM_SHARE.len())
-        .is_some_and(|p| p.eq_ignore_ascii_case(VERBATIM_SHARE))
-        .then(|| &path[VERBATIM_SHARE.len()..])
-}
-
-/// Whether `path` is on a network share (`\\server\share…`, `\\?\UNC\server\share…`), whose root is two names deep.
-pub(crate) fn is_share(path: &str) -> bool {
-    strip_verbatim_share(path).is_some() || path.starts_with(r"\\") && !path.starts_with(VERBATIM)
-}
-
-/// The names of a whole path (`C:\Users\x`, `\\?\C:\Users\x`, `\\server\share\x`, `\\?\UNC\server\share\x`,
-/// `/home/x`), without empty ones and `.`: a share's names begin with its server's.
-pub(crate) fn names_of(path: &str) -> Vec<&str> {
-    let path = strip_verbatim_share(path)
-        .or_else(|| path.strip_prefix(VERBATIM))
-        .unwrap_or(path);
-    path.split(['\\', '/'])
-        .filter(|n| !n.is_empty() && *n != ".")
-        .collect()
-}
-
-/// Whether `names` begins with every name of `prefix`.
-pub(crate) fn starts_with(names: &[impl AsRef<str>], prefix: &[impl AsRef<str>]) -> bool {
-    prefix.len() <= names.len()
-        && names
-            .iter()
-            .zip(prefix)
-            .all(|(n, p)| same_name(n.as_ref(), p.as_ref()))
-}
-
-/// `path`'s names below the scanned root `scanned`: empty when `path` is the root or holds it, `None` when it is
-/// elsewhere (or is no path at all).
-pub(crate) fn below(scanned: &str, path: &str) -> Option<Vec<String>> {
-    let (root, place) = (names_of(scanned), names_of(path));
-    if place.is_empty() {
-        return None;
-    }
-    if starts_with(&root, &place) {
-        return Some(Vec::new());
-    }
-    starts_with(&place, &root).then(|| place[root.len()..].iter().map(|n| n.to_string()).collect())
-}
-
-/// The entries from the root's child down to `i` (empty for the root), walking up the parents.
-pub(crate) fn chain(tree: &Tree, i: u32) -> Vec<u32> {
-    let mut chain = Vec::new();
-    let mut node = i;
-    while node != tree.root && node != NONE && chain.len() < tree.len() {
-        chain.push(node);
-        node = tree.parent[node as usize];
-    }
-    chain.reverse();
-    chain
-}
-
-/// The folder at `names` below the root (the root for none), compared as Windows does.
-pub fn find(tree: &Tree, names: &[String]) -> Option<u32> {
-    names.iter().try_fold(tree.root, |folder, name| {
-        tree.children(folder)
-            .iter()
-            .copied()
-            .find(|&c| tree.is_dir(c) && same_name(tree.name(c), name))
-    })
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{SystemPlaces, is_locked, is_protected, is_share, names_of};
+    use super::{SystemPlaces, is_locked, is_protected};
     use crate::Tree;
     use crate::testing::add;
 
@@ -272,21 +193,6 @@ mod tests {
         let (t, named) = drive();
         let found = protected(&t, &windows_places(r"D:\Backup"), &named);
         assert!(found.is_empty(), "nothing of C: in D:\\Backup: {found:?}");
-    }
-
-    #[test]
-    fn a_verbatim_share_path_names_the_share() {
-        for path in [
-            r"\\server\share\x",
-            r"\\?\UNC\server\share\x",
-            r"\\?\unc\server\share\x",
-        ] {
-            assert_eq!(names_of(path), ["server", "share", "x"], "{path}");
-            assert!(is_share(path), "{path}");
-        }
-        assert_eq!(names_of(r"\\?\C:\Users"), ["C:", "Users"]);
-        assert!(!is_share(r"\\?\C:\Users"));
-        assert!(!is_share(r"C:\Users"));
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 use std::collections::BinaryHeap;
 
-use crate::filter_parse::DAY;
+use crate::DAY;
 use crate::views::{Scope, Walk};
 use crate::{FilteredTotals, Tree, attr};
 

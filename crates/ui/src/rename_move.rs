@@ -16,7 +16,8 @@ use std::collections::VecDeque;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use diskdome_core::protected::{find, is_protected_at, same_name};
+use diskdome_core::paths::{find, same_name};
+use diskdome_core::protected::is_protected_at;
 use diskdome_core::{NONE, SharedTree, Tree};
 use diskdome_platform::file_ops::{Conflict, Existing, NameProblem, check_name};
 use diskdome_platform::places::system_places;

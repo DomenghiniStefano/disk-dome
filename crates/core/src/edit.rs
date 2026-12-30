@@ -2,7 +2,7 @@
 //! the USN journal reports or a folder scanned again changes its entries and the totals of every folder above them at
 //! once, with no new `finish`.
 
-use crate::{Entry, NONE, Totals, Tree, flag};
+use crate::{Entry, NONE, Passed, Totals, Tree, flag};
 
 /// A full array grows by this share of its length (and at least [`GROWTH_MIN`] slots): `Vec`'s doubling would add 4 to
 /// 8 bytes per entry of 14 million on the first insert.
@@ -14,15 +14,6 @@ pub(crate) fn grow<T>(v: &mut Vec<T>, extra: usize) {
     if v.capacity() - v.len() < extra {
         v.reserve_exact(extra.max(v.len() / GROWTH_SHARE).max(GROWTH_MIN));
     }
-}
-
-/// What an entry adds to every folder above it.
-#[derive(Debug, Clone, Copy, Default)]
-struct Amount {
-    size: u64,
-    /// Clusters.
-    alloc: u32,
-    files: u32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -156,7 +147,7 @@ impl Tree {
         let source = from
             .flags
             .get(from_root as usize)
-            .is_some_and(|f| f & (flag::LINKED | flag::DIR) == flag::LINKED | flag::DIR);
+            .is_some_and(|&f| flag::is_linked_folder(f));
         if !self.is_linked(i) || !self.is_dir(i) || !source {
             return;
         }
@@ -168,15 +159,7 @@ impl Tree {
 
         let mut order = Vec::new();
         from.visit_order(from_root, &mut order, |_| true);
-        // Every new name in one page.
-        let mut page = Vec::new();
-        let mut offsets = Vec::with_capacity(order.len());
-        for &node in &order[1..] {
-            let k = node as usize;
-            offsets.push(page.len() as u32);
-            page.extend_from_slice(from.names.get(from.name_off[k], from.name_len[k]));
-        }
-        let base = self.names.push_page(page);
+        let (base, offsets) = self.copy_names_page(from, &order[1..]);
         let mut slot_of = vec![NONE; from.len()];
         slot_of[from_root as usize] = i;
         let mut copied = Vec::with_capacity(order.len());
@@ -230,49 +213,51 @@ impl Tree {
     fn is_linked(&self, i: u32) -> bool {
         self.flags
             .get(i as usize)
-            .is_some_and(|f| f & flag::LINKED != 0)
+            .is_some_and(|&f| flag::is_linked(f))
     }
 
     /// Whether `node` is `top` or below it.
     fn is_below(&self, node: u32, top: u32) -> bool {
-        let mut node = node;
-        loop {
-            if node == top {
-                return true;
-            }
-            if node == self.root || node == NONE {
-                return false;
-            }
-            node = self.parent[node as usize];
-        }
+        self.ancestors(node).any(|n| n == top)
     }
 
-    fn amount(&self, i: u32) -> Amount {
+    /// What entry `i` adds to every folder above it: a folder its totals, a file its own size, clusters and 1.
+    #[inline]
+    pub(crate) fn amount(&self, i: u32) -> Passed {
         let k = i as usize;
-        Amount {
+        Passed {
             size: self.size[k],
             alloc: self.alloc[k],
             files: if self.is_dir(i) { self.files[k] } else { 1 },
         }
     }
 
+    /// Entry `k`'s size, clusters and files as the arrays hold them.
+    #[inline]
+    pub(crate) fn totals_at(&self, k: usize) -> Passed {
+        Passed {
+            size: self.size[k],
+            alloc: self.alloc[k],
+            files: self.files[k],
+        }
+    }
+
+    #[inline]
+    pub(crate) fn set_totals_at(&mut self, k: usize, totals: Passed) {
+        (self.size[k], self.alloc[k], self.files[k]) = (totals.size, totals.alloc, totals.files);
+    }
+
     /// Adds `amount` to, or takes it from, `folder` and every folder above it up to the root.
-    fn change_up(&mut self, folder: u32, amount: Amount, way: Way) {
+    fn change_up(&mut self, folder: u32, amount: Passed, way: Way) {
         let mut node = folder;
         loop {
             let k = node as usize;
+            let mut totals = self.totals_at(k);
             match way {
-                Way::Add => {
-                    self.size[k] += amount.size;
-                    self.alloc[k] = self.alloc[k].saturating_add(amount.alloc);
-                    self.files[k] += amount.files;
-                }
-                Way::Take => {
-                    self.size[k] = self.size[k].saturating_sub(amount.size);
-                    self.alloc[k] = self.alloc[k].saturating_sub(amount.alloc);
-                    self.files[k] = self.files[k].saturating_sub(amount.files);
-                }
+                Way::Add => totals.add(amount),
+                Way::Take => totals = totals.saturating_sub(amount),
             }
+            self.set_totals_at(k, totals);
             if node == self.root {
                 return;
             }
@@ -285,9 +270,9 @@ impl Tree {
         let k = i as usize;
         self.flags[k] &= !flag::EXTRA_LINK;
         self.alloc[k] = clusters;
-        let raise = Amount {
+        let raise = Passed {
             alloc: clusters,
-            ..Amount::default()
+            ..Passed::default()
         };
         self.change_up(self.parent[k], raise, Way::Add);
     }
@@ -352,16 +337,7 @@ impl Tree {
     /// Appends `entry` in a new slot with an empty list of children, every array grown by a share of its length.
     fn push_slot(&mut self, entry: Entry) -> u32 {
         self.own_lists();
-        grow(&mut self.name_off, 1);
-        grow(&mut self.name_len, 1);
-        grow(&mut self.parent, 1);
-        grow(&mut self.size, 1);
-        grow(&mut self.alloc, 1);
-        grow(&mut self.mtime, 1);
-        grow(&mut self.ctime, 1);
-        grow(&mut self.flags, 1);
-        grow(&mut self.attrs, 1);
-        grow(&mut self.security, 1);
+        self.grow_entries(1);
         grow(&mut self.files, 1);
         grow(&mut self.child_start, 1);
         grow(&mut self.child_end, 1);
@@ -381,11 +357,19 @@ impl Tree {
         if from.cluster_size == self.cluster_size || self.cluster_size == 0 {
             return clusters;
         }
-        u32::try_from(
-            from.alloc_bytes(node)
-                .div_ceil(u64::from(self.cluster_size)),
-        )
-        .unwrap_or(u32::MAX)
+        crate::clusters(from.alloc_bytes(node), self.cluster_size)
+    }
+
+    /// Copies the names of `from`'s entries `nodes` into one new page of this tree's names: the page's offset, and
+    /// each name's offset in the page.
+    fn copy_names_page(&mut self, from: &Tree, nodes: &[u32]) -> (u32, Vec<u32>) {
+        let mut page = Vec::new();
+        let mut offsets = Vec::with_capacity(nodes.len());
+        for &node in nodes {
+            offsets.push(page.len() as u32);
+            page.extend_from_slice(from.name_bytes(node));
+        }
+        (self.names.push_page(page), offsets)
     }
 }
 
