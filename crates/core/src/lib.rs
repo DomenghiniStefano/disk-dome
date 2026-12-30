@@ -55,7 +55,7 @@ pub use filter_written::amount as written_amount;
 pub use filtered::{FilteredTotals, Passed};
 pub use finish::FinishStats;
 pub use local_day::{LocalDays, OffsetAt, day_start, local_day};
-pub use name_query::{MatchMode, NameQuery, NameQueryError, NameQueryErrorKind};
+pub use name_query::{Case, MatchMode, NameQuery, NameQueryError, NameQueryErrorKind};
 pub use names::Names;
 pub use progress::ScanProgress;
 pub use side::{Keyed, LinkKind, LinkTarget, OwnerId, Packed, Side, VolumeFacts, is_sid, sid_len};
@@ -69,7 +69,7 @@ pub use tree::{Entry, NONE, SECURITY_OTHER, SharedTree, Tree, clusters};
 /// Builds small trees for the tests of every module.
 #[cfg(test)]
 pub(crate) mod testing {
-    use super::{DAY, Entry, Tree, flag};
+    use super::{Case, DAY, Entry, Filter, MatchMode, NameQuery, Tree, flag};
 
     /// Days since 1970-01-01: 2026-03-29 and 2026-10-25, when Rome moves to summer time and back at 01:00 UTC, and
     /// 2026-11-24.
@@ -120,5 +120,45 @@ pub(crate) mod testing {
             .collect();
         tree.finish(root);
         (tree, files)
+    }
+
+    /// The search field's words, case ignored.
+    pub fn words(text: &str) -> NameQuery {
+        NameQuery::new(text, MatchMode::Words, Case::Ignore).expect("words always compile")
+    }
+
+    /// A filter that only searches the names for [`words`].
+    pub fn named(text: &str) -> Filter {
+        Filter {
+            name: Some(words(text)),
+            ..Filter::default()
+        }
+    }
+
+    /// A small seeded generator (xorshift64*): the same sequence on every run, no dependency.
+    pub struct Rng(pub u64);
+
+    impl Rng {
+        pub fn next(&mut self) -> u64 {
+            self.0 ^= self.0 >> 12;
+            self.0 ^= self.0 << 25;
+            self.0 ^= self.0 >> 27;
+            self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        }
+
+        pub fn below(&mut self, n: usize) -> usize {
+            (self.next() % n as u64) as usize
+        }
+
+        pub fn chance(&mut self) -> bool {
+            self.next() & 1 == 0
+        }
+
+        /// Up to three items of `from`, repeats allowed.
+        pub fn some<T: Clone>(&mut self, from: &[T]) -> Vec<T> {
+            (0..self.below(4))
+                .map(|_| from[self.below(from.len())].clone())
+                .collect()
+        }
     }
 }

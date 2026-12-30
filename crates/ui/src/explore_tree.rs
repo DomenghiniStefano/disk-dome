@@ -1314,8 +1314,12 @@ mod tests {
     fn a_folder_on_the_way_to_a_match_is_no_match() {
         let rows = TreeRows::new(sample());
         let search = diskdome_core::Filter {
-            name: diskdome_core::NameQuery::new("b2.txt", diskdome_core::MatchMode::Words, false)
-                .ok(),
+            name: diskdome_core::NameQuery::new(
+                "b2.txt",
+                diskdome_core::MatchMode::Words,
+                diskdome_core::Case::Ignore,
+            )
+            .ok(),
             ..diskdome_core::Filter::default()
         };
         let mut filtered = rows.filtered(kept(&rows, &search));
@@ -1383,8 +1387,12 @@ mod tests {
         let private = || diskdome_platform::memory().map_or(0, |memory| memory.private);
         let rows = TreeRows::new(Arc::new(RwLock::new(wide_drive(2_000, 10, 700))));
         let search = diskdome_core::Filter {
-            name: diskdome_core::NameQuery::new("file7", diskdome_core::MatchMode::Words, false)
-                .ok(),
+            name: diskdome_core::NameQuery::new(
+                "file7",
+                diskdome_core::MatchMode::Words,
+                diskdome_core::Case::Ignore,
+            )
+            .ok(),
             ..diskdome_core::Filter::default()
         };
         let before = private();

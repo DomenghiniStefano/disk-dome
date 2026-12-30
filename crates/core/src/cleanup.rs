@@ -10,9 +10,9 @@ use crate::views::Scope;
 use crate::{FilteredTotals, Totals, Tree, attr, flag};
 
 /// Temporary files modified more recently than this are left out (§ 6.8: «modified in the last 24 hours»).
-pub const TEMP_MIN_AGE: u32 = DAY;
+const TEMP_MIN_AGE: u32 = DAY;
 /// Downloads are listed only when nothing in them changed for longer than this (§ 6.8: «over a year»).
-pub const DOWNLOAD_MIN_AGE: u32 = YEAR_DAYS * DAY;
+const DOWNLOAD_MIN_AGE: u32 = YEAR_DAYS * DAY;
 
 /// Folders whose content belongs to Windows or to installed programs: nothing inside them is rebuildable, and no user
 /// place lies in one.
@@ -116,10 +116,10 @@ pub struct CleanupGroups {
     /// The topmost rebuildable folders ([`is_rebuildable`]), outside the other two groups' items.
     pub rebuildable: Vec<u32>,
     /// What `%TEMP%` holds outside the rebuildable folders, each item with nothing in it modified or created in the
-    /// last [`TEMP_MIN_AGE`].
+    /// last `TEMP_MIN_AGE`.
     pub temp: Vec<u32>,
     /// What Downloads holds outside the rebuildable folders, each item with nothing in it modified or created for
-    /// over [`DOWNLOAD_MIN_AGE`].
+    /// over `DOWNLOAD_MIN_AGE`.
     pub old_downloads: Vec<u32>,
     pub totals: GroupTotals,
 }
