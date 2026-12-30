@@ -342,6 +342,14 @@ list, never a pass over the tree:
   a worker reading the tree is never waited for; the folder's tree waits for the next poll instead.
 - The directory walk marks a folder it could not list (`flag::UNREADABLE`); `unreadable_below(i)` counts them, so a
   folder scanned again takes its old count out of the drive's «folders not read» and puts the new one in.
+- The file actions' own edits (`crates/core/src/edit/actions.rs`) are built on these: `recycle(i)` is `remove` telling
+  whether a file's clusters went to another of its names (`Clusters::Handed`); `restore(i, parent, clusters)` puts an
+  entry taken out back with its content, as a copy in new slots (`replace_subtree` of the removed folder read as a tree
+  of its own), a file whose clusters were handed coming back as an extra name without them; `move_in` edits the tree
+  for an item moved into a folder (the item «Replace» recycled taken out first, a «Keep both» name, a merge handing the
+  children over as the disk named them, an entry the tree still shows at such a name leaving it); `move_back` for an
+  Undo of a move (the item «Replace» recycled back only when Undo restored it, `Replaced`); `child_named` and
+  `folder_now` find the folder an item goes back into when its own was taken out and put back since.
 
 A folder's list that grows moves to the end of `children` once, and the next additions to it only append; its old
 place stays unused until the next `finish`. Every array grows by 1/64 of its length when full, not by doubling, so a
