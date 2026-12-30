@@ -371,7 +371,8 @@ mod tests {
     /// (Undo brings it back without them); a file that frees its own clusters is not.
     #[test]
     fn recycling_tells_whether_the_clusters_went_to_another_name() {
-        let mut tree = Tree::default();
+        // `with_slots` for a real cluster size: `Tree::default()` has 0, which frees no bytes at all.
+        let mut tree = Tree::with_slots(0);
         let root = add(&mut tree, "C:\\", 0, 0, true);
         let a = add(&mut tree, "A", root, 0, true);
         let b = add(&mut tree, "B", root, 0, true);
