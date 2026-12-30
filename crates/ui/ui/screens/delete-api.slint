@@ -29,6 +29,8 @@ export enum ActionProblem {
     gone,
     not-found,
     changed,
+    // A copy to another drive whose size could not be read back: removed, the original kept.
+    unchecked,
     stopped,
     not-recycled,
     no-space,
@@ -146,24 +148,25 @@ export global DeleteApi {
 export global ActionWords {
     public pure function reason(failure: ActionFailure) -> string {
         return failure.problem == ActionProblem.in-use
-            ? (failure.by != "" ? @tr("In use by {0}: close it and try again.", failure.by) : @tr("In use by another program: close it and try again."))
-            : failure.problem == ActionProblem.access-denied ? @tr("You don't have permission. DiskDome doesn't ask for administrator rights for file actions.")
-            : failure.problem == ActionProblem.too-large ? @tr("Too large for the Recycle Bin: nothing was touched.")
-            : failure.problem == ActionProblem.path-too-long ? @tr("The path is too long for the Recycle Bin.")
-            : failure.problem == ActionProblem.gone ? @tr("The drive is no longer connected.")
-            : failure.problem == ActionProblem.not-found ? @tr("It is no longer there.")
-            : failure.problem == ActionProblem.changed ? @tr("The files changed in the meantime: scan again and retry.")
-            : failure.problem == ActionProblem.stopped ? @tr("Stopped before it was done: it stays where it is.")
-            : failure.problem == ActionProblem.not-recycled ? @tr("Windows deleted it for good instead of moving it to the Recycle Bin.")
-            : failure.problem == ActionProblem.no-space ? @tr("Not enough space in the destination: free some space or choose another folder.")
-            : failure.problem == ActionProblem.name-taken ? @tr("An item with this name is already there: nothing was overwritten.")
-            : failure.problem == ActionProblem.name-invalid ? @tr("Windows doesn't accept this name: choose another.")
-            : failure.problem == ActionProblem.after-replace ? @tr("Not moved, and the item it was replacing stays in the Recycle Bin: restore it from there.")
-            : failure.problem == ActionProblem.not-replaced ? @tr("The item already there could not go to the Recycle Bin, so this one was not moved: keep both instead.")
-            : failure.problem == ActionProblem.replaced-deleted ? @tr("Windows deleted the item already there for good instead of moving it to the Recycle Bin; this one was not moved.")
-            : failure.problem == ActionProblem.left-in-bin ? @tr("It stays in the Recycle Bin: restore it from there.")
-            : failure.problem == ActionProblem.into-itself ? @tr("The item already there is this one, or holds it: keep both, or choose another folder.")
-            : failure.problem == ActionProblem.cannot-tell ? @tr("This drive cannot tell the item already there from this one, so neither was touched: keep both instead.")
-            : @tr("Windows refused the action. The details are in the log.");
+            ? (failure.by != "" ? @tr("Item in use by {0}. Try closing it and repeating the operation.", failure.by) : @tr("Item in use by another program. Try closing it and repeating the operation."))
+            : failure.problem == ActionProblem.access-denied ? @tr("Access denied. DiskDome doesn't ask for administrator rights for file actions.")
+            : failure.problem == ActionProblem.too-large ? @tr("Item too large for the Recycle Bin. No item changed.")
+            : failure.problem == ActionProblem.path-too-long ? @tr("Path too long for the Recycle Bin.")
+            : failure.problem == ActionProblem.gone ? @tr("Drive no longer connected.")
+            : failure.problem == ActionProblem.not-found ? @tr("Item not found.")
+            : failure.problem == ActionProblem.changed ? @tr("Files changed in the meantime. Try scanning again and repeating the operation.")
+            : failure.problem == ActionProblem.unchecked ? @tr("Copy not verified: its size cannot be read. The item stays where it is.")
+            : failure.problem == ActionProblem.stopped ? @tr("Operation stopped before completion. The item stays where it is.")
+            : failure.problem == ActionProblem.not-recycled ? @tr("Item permanently deleted by Windows instead of moved to the Recycle Bin.")
+            : failure.problem == ActionProblem.no-space ? @tr("Not enough space in the destination. Try freeing some space or choosing another folder.")
+            : failure.problem == ActionProblem.name-taken ? @tr("Item with the same name already there. No item overwritten.")
+            : failure.problem == ActionProblem.name-invalid ? @tr("Name not accepted by Windows. Try choosing another.")
+            : failure.problem == ActionProblem.after-replace ? @tr("Move not completed. The item being replaced stays in the Recycle Bin. Try restoring it from there.")
+            : failure.problem == ActionProblem.not-replaced ? @tr("The item already there could not go to the Recycle Bin, so this one was not moved. Try keeping both.")
+            : failure.problem == ActionProblem.replaced-deleted ? @tr("Item already there permanently deleted by Windows instead of moved to the Recycle Bin. This item stays where it is.")
+            : failure.problem == ActionProblem.left-in-bin ? @tr("Item still in the Recycle Bin. Try restoring it from there.")
+            : failure.problem == ActionProblem.into-itself ? @tr("The item already there is this one, or holds it. Try keeping both or choosing another folder.")
+            : failure.problem == ActionProblem.cannot-tell ? @tr("This drive cannot tell the item already there from this one, so neither was touched. Try keeping both.")
+            : @tr("Action refused by Windows. Details in the log.");
     }
 }

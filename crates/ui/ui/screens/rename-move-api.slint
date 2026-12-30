@@ -146,12 +146,12 @@ export global SystemApi {
 // What is wrong with a new name, in the bubble under the field (§ 6.5, § 6.14 NameInvalid / NameTaken).
 export global RenameWords {
         public pure function problem(problem: RenameProblem, character: string) -> string {
-            return problem == RenameProblem.empty ? @tr("Type a name.")
-                : problem == RenameProblem.character ? @tr("A name can't contain {0}", character)
-                : problem == RenameProblem.reserved ? @tr("Windows keeps this name for a device: choose another.")
-                : problem == RenameProblem.trailing-dot-or-space ? @tr("A name can't end with a dot or a space.")
-                : problem == RenameProblem.too-long ? @tr("This name is too long.")
-                : problem == RenameProblem.taken ? @tr("A file with this name already exists.")
+            return problem == RenameProblem.empty ? @tr("Name missing.")
+                : problem == RenameProblem.character ? @tr("Character not allowed in a name: {0}", character)
+                : problem == RenameProblem.reserved ? @tr("Name reserved by Windows for a device. Try choosing another.")
+                : problem == RenameProblem.trailing-dot-or-space ? @tr("Dot or space not allowed at the end of a name.")
+                : problem == RenameProblem.too-long ? @tr("Name too long.")
+                : problem == RenameProblem.taken ? @tr("Name already used by another item.")
                 : "";
         }
     }
@@ -159,14 +159,14 @@ export global RenameWords {
 // Why «Move» waits, in its tooltip (§ 6.13: a disabled button says why).
 export global MoveWords {
         public pure function reason(block: MoveBlock) -> string {
-            return block == MoveBlock.no-folder ? @tr("Choose a folder")
+            return block == MoveBlock.no-folder ? @tr("No folder chosen")
                 : block == MoveBlock.checking ? @tr("Reading the folder…")
-                : block == MoveBlock.not-whole ? @tr("Write the whole path, like D:\\Archive")
-                : block == MoveBlock.not-folder ? @tr("This folder doesn't exist")
-                : block == MoveBlock.into-itself ? @tr("A folder can't go inside itself")
+                : block == MoveBlock.not-whole ? @tr("Incomplete path. Try writing the whole path, like D:\\Archive")
+                : block == MoveBlock.not-folder ? @tr("Folder not found")
+                : block == MoveBlock.into-itself ? @tr("Destination inside the folder being moved")
                 : block == MoveBlock.already-there ? @tr("The items are already in this folder")
-                : block == MoveBlock.no-space ? @tr("Not enough space: choose another folder")
-                : block == MoveBlock.only-system ? @tr("Only system items: include them to go on")
+                : block == MoveBlock.no-space ? @tr("Not enough space. Try choosing another folder.")
+                : block == MoveBlock.only-system ? @tr("Only system items: try including them")
                 : "";
         }
     }

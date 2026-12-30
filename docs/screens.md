@@ -47,7 +47,7 @@ transparency, the hex is the result over its usual background, and the alpha for
 | |             |           |      |   map (treemap), full width                           |
 | +-------------+-----------+------+                                                       |
 +------------------------------------------------------------------------------------------+
-| 3.789.066 file . analizzato oggi alle 21:14 | 1 selezionato . 48,5 GB  | o in tempo reale | GB  | status bar
+| 3.789.066 file . analizzata oggi alle 21:14 | 1 selezionato . 48,5 GB  | o in tempo reale | GB  | status bar
 +------------------------------------------------------------------------------------------+
 ```
 
@@ -60,7 +60,7 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 | Filter bar | 28 / 24, only when a filter is active | `bg` | filter chips, «Clear filters» |
 | Info bar | 32 / 28, only when there is a message | state soft fill; `control` when neutral | one message with its action (scan mode, errors) |
 | Section bar | 28 / 24, once the drive is scanned | `bg` | the six sections (§ 6.11) left; the drive's summary right, a link to Statistics |
-| Explore bar | 28 / 24, Explore only, full width | `bg` | «Tree · File list», the layout «Table · Both · Map», the File types panel toggle; on the right the **selection**: swatch, name, size and «Show», «Move to the Recycle Bin», «⋯» (the right-click menu), or with nothing selected «Select a file or folder to see what you can do with it» in `ink-faint` |
+| Explore bar | 28 / 24, Explore only, full width | `bg` | «Tree · File list», the layout «Table · Both · Map», the File types panel toggle; on the right the **selection**: swatch, name, size and «Show», «Move to the Recycle Bin», «⋯» (the right-click menu), or with nothing selected «No item selected» in `ink-faint` |
 | Content | rest | `surface` | the current section; in Explore the table and the side panel |
 | Splitter | 1 (6 to the pointer) | `line` | resizes table vs treemap |
 | Map header | 28 / 24 | `bg` | home / up, breadcrumb of the zoom root; on the right the hovered item (or the zoom root's summary), the «Free space» checkbox and the options menu (style, names, shape and colours, § 4.5) |
@@ -140,14 +140,14 @@ to 400 px. Nothing else changes with the size: the same regions, more rows and a
 | State | What the window shows |
 | --- | --- |
 | **Drive not scanned yet** (its tab is open) | **one call to action**, centred, 560 px wide: drive icon 32, «Find out what takes up space on E:» (`display`), label · file system · used of total (from Windows, no scan) and a 6 px usage bar; the **hero** button «Scan E:» (`primary`, 40 px, `crates/dome-ui/ui/components/button/button.slint`), the only primary on screen, with «It only reads: nothing is changed.» beside it; one line on the scan mode with «Change» (§ 6.7); then «Other drives» (one row each, «Scan» or «Open» secondary) and «Scan a folder…» with the drop target. No section bar; the toolbar shows only Settings and «⋯». The scan shows its progress in place, with «Stop» |
-| **Empty** (no scan yet) | the **Start** tab (§ 6.16): «What do you want to analyze?», every drive of this PC as a card with Windows' numbers, the recommended one with the only primary button, «Choose a folder…», «Network path…», the drop target, the scan mode line and «How it works» in three steps (artboard «Inizio») |
+| **Empty** (no scan yet) | the **Start** tab (§ 6.16): «What do you want to analyze?», every drive of this PC as a card with Windows' numbers, the recommended one with the only primary button, «Choose a folder…», «Open network path…», the drop target, the scan mode line and «How it works» in three steps (artboard «Inizio») |
 | **First launch** | the empty state above, no dialog (§ 6.7, proposal) |
 | **Scanning** | a drive never scanned: the content becomes the **progress view** (artboard «Analisi»): «Analysis of Windows (C:)» and the percentage, an 8 px bar, what it is doing now («Reading the drive's index: 8.2 of 13.7 GB») with the time left on the right, three counters growing (files found, folders, space counted), the phases each with its state and its own bar, «You can keep using the PC. At the end C:'s Overview opens.», «Stop». A drive already scanned: its last scan stays on screen, a 2 px progress line under the toolbar (determinate when the MFT size is known, else an indeterminate segment sliding) and the same words in the status bar. With a folder walk Explore fills while it reads; until it does, a folder walk shows the same progress view, «Reading folders: 8.2 of 13.7 GB» without the time left or the phases (one phase, and no estimate it could keep), its percentage held at 99 % until the walk ends (`crates/ui/ui/screens/scan-progress.slint`). An index read says «Waiting for your permission to read the drive's index» until the scanner answers, then «Reading the drive's index: 8.2 of 13.7 GB» with the time left beside the percentage, both from the share of the index's records read (no phases yet) |
 | **Ready** | everything shown; the status bar says when the drive was scanned and, the same day, how long it took («scanned today at 21:14 in 31 s», «… in 1 min 35 s») |
 | **Live** | the status bar's dot is `success` with «Live»; an outside change updates rows in place, no animation |
 | **Live updates off or paused** | dot `ink-faint` with what applies: «Live updates paused» (by the user, or the journal overflowed), «Live updates off» (Settings), «No live updates» (not NTFS, network path, folder walk, a folder scanned apart); a click opens a popup with the reason and its one action (§ 6.17) |
 | **Scanning another drive** | the current tab stays usable; the scanning tab shows a progress ring instead of its icon and the status bar lists «Analysis of E:» among the running operations, with «Stop» (`crates/ui/ui/components/action-progress.slint`, § 6.17) |
-| **Scan stopped** | folder walk: what was read stays, with a `warning` info bar «Analysis of E: stopped at 42%: you see what was read, totals are lower than real.» and «Resume»; drive's index: the previous scan stays (§ 6.17) |
+| **Scan stopped** | folder walk: what was read stays, with a `warning` info bar «Scan of E: stopped at 42%: partial results, totals lower than real.» and «Resume»; drive's index: the previous scan stays (§ 6.17) |
 | **Error** | an info bar (danger) under the toolbar with what happened and what to do; the previous scan stays visible if there is one |
 
 ## 4. Showing the data
@@ -791,7 +791,7 @@ its tooltip.
    selected but hidden by the filters: it is left out, unless you include it.», and a checkbox «Include the hidden
    one too» («Include the 2 hidden ones too»). Ticked, they join the list with a «hidden» badge and the title and
    total count them; if one is a system item, point 3 applies. With only hidden items and the box unticked, the
-   title says «Nothing visible to move to the Recycle Bin» and the primary button is disabled.
+   title says «No visible item to move to the Recycle Bin» and the primary button is disabled.
 5. **Special entries in the selection** (owner, 2026-11-25): a neutral InfoBar (`info`, on `control`) between the
    list and the body, one line, the first that applies:
    - a link or junction: «"Progetti DaVinci" is a link: the action touches only it, not "D:\Video\Progetti DaVinci",
@@ -827,7 +827,7 @@ rights.
   on what will happen: on the same drive the move is immediate; on another drive or a network folder DiskDome
   copies each item whole, checks the copy's bytes against the original, and only then deletes the original; if
   interrupted what is not yet copied stays where it is. A path that does not name its drive or share («Archive»)
-  is refused with «Write the whole path, like D:\Archive». System items are left out until their box is ticked, and
+  is refused with «Incomplete path. Try writing the whole path, like D:\Archive». System items are left out until their box is ticked, and
   «Move» then asks a second time (§ 6.13).
   When the destination has not enough space, a `danger` InfoBar says how much is free and how much is needed, and
   «Move» is disabled. Progress in `ActionProgress` (`crates/ui/ui/components/action-progress.slint`) with «Stop».
@@ -841,7 +841,10 @@ rights.
   folders «Merge» replaces «Replace»: the files inside whose names meet are kept both (« (2)») without asking, and
   the folder merged has no Undo (it is mixed with the one it went into). A system item there is said in the dialog,
   and «Replace» or «Merge» asks a second time (§ 6.13), the place recognised where it really is (a short name, a link or
-  a `subst` drive into Windows' folders counts). Merge refuses a folder that is the item itself or inside it.
+  a `subst` drive into Windows' folders counts). Merge refuses a folder that is the item itself or inside it. A
+  destination that cannot be read for one item is never taken as empty: nothing moves, and every item of the move is
+  said as not moved with that cause, «Try again» taking them all. On another drive a copy whose size cannot be read
+  back is removed and its original kept («Copy not verified»).
 - **Copy, Cut, Paste**: Ctrl+C puts the files on the clipboard as File Explorer does (paste them in Explorer, on the
   desktop or in another DiskDome tab); Ctrl+X cuts: the rows stay at 55 % opacity until pasted, Esc cancels;
   Ctrl+V pastes into the selected folder, or the selected file's folder, from DiskDome or from Explorer. A copy in
@@ -854,9 +857,10 @@ rights.
   levels).
 - **Open above 10 items** (decision 24): dialog `small` «Open 12 items?», «Each one opens with its program: there
   may be 12 windows.», «Open 12 items» (`primary`), «Cancel». Up to 10, no question.
-- **Partly done**: a `warning` toast «8 of 10 moved to Z:\Archive · 2 not», with «Show details»: a dialog listing
-  each item with its reason in plain words and what to do («In use: OBS Studio is writing it. Close OBS and try
-  again.»), «Retry» or «Show in File Explorer» per row, «Retry all». What failed stays selected and in place.
+- **Partly done**: a `warning` toast «8 of 10 moved to Z:\Archive · errors: 2», with «Show details»: a dialog listing
+  each item with its reason in plain words and what to do («Item in use by OBS Studio. Try closing it and repeating
+  the operation.»), «Try again» or «Show in File Explorer» per row, «Try again» for all. What failed stays selected
+  and in place.
 - **Undo**: every file action's notice that has something to take back has «Undo» for at least 8 seconds
   (`crates/dome-ui/ui/components/notice/toast.slint`) that undoes that action only; Ctrl+Z undoes the last action of the
   drive shown, even once its notice has gone, then the previous, up to 10 in the session. Recycle Bin: restores to the
@@ -912,7 +916,7 @@ on C:» / «Clear search».
 - **Selection**: selected items that a filter hides stay selected, shown apart in the Explore bar («+1 hidden by the
   filters»), and actions leave them out unless included when deleting (§ 6.1, § 6.4).
 - **Per tab**: each tab keeps its filters; Back restores them.
-- **Nothing passes**: an `EmptyState` «Nothing with these filters» · «No file on this drive passes every filter.»
+- **Nothing passes**: an `EmptyState` «No results with these filters» · «No file on this drive passes every filter.»
   with «Change the filters» and «Clear filters».
 
 **Written filters** in the search field, with the name: `ext:mp4 size:>1GB vacanze`. A space means «and», a comma
@@ -942,7 +946,7 @@ commas whole (`-path:"Program Files"`).
   the field and searches at once, Delete on the highlighted one or its `x` removes it. The field keeps none: the
   screen gives them and drops the one removed.
 - **Errors** block nothing: the field's edge turns `danger` and a bubble under it says what is wrong and what to
-  write («"sise:" is not a filter. Did you mean "size:"?», «size: a number with its unit, e.g. size:>1GB»); the
+  write («Unknown filter "sise:". Did you mean "size:"?», «size: a number with its unit, e.g. size:>1GB»); the
   rest of the search works.
 
 **Saved filters**: «Save these filters…» in the panel or «Save…» in the bar, with a name proposed from the chips.
@@ -969,7 +973,7 @@ ask for permission» · «Change»); «Change» opens three `OptionCard`s below 
 1. **Drive's index, asks each time** · Recommended — «Reads the drive's index (MFT). Windows asks for permission
    (UAC) at every scan.»
 2. **Drive's index, never asks** — «Installs a small service once that reads the index. Asks for permission only now.»
-3. **Folder by folder** — «No permissions. It takes longer and some system folders can't be read.»
+3. **Folder by folder** — «No administrator permission. Slower scan; some system folders cannot be read.»
 
 «You can change it in Settings.» under them. The UAC prompt appears only when the user presses «Scan». Artboards
 «Start» and «PrimaVolta»; the old dialog stays on the canvas as «Avvio», no longer used.
@@ -1052,10 +1056,10 @@ from Explore with the usual confirmation. Nothing here has a checkbox. Without s
 
 ### 6.9 Messages and tone
 
-Interface text (both languages): address the user directly («tu» in Italian), short sentences, verb first on
-buttons, no exclamation marks. Errors say what happened and what to do: «Can't read the MFT of D:: the drive is not
-NTFS. Scan it folder by folder.» with the action «Scan folder by folder». No codes in sentences (the engine sends
-codes; the interface words them; details go to the log).
+Interface text (both languages) follows the skill `dome-wording`: «tu» in Italian, short sentences, verb first on
+buttons, no exclamation marks. Errors are a noun title, a short cause and a suggested remedy: «Error reading the index
+of D:. Try again, or try scanning it folder by folder.» with the action «Scan folder by folder». No codes in sentences
+(the engine sends codes; the interface words them; details go to the log).
 
 **Global terms where Italian users use them** (owner, 2026-11-24): «Start», «Home», «Timeline» stay in English in
 the Italian interface; Italian everywhere else.
@@ -1181,7 +1185,7 @@ design work). «→» means it leads to another section. A new control is added 
 ### 6.13 States of every control
 
 When each control of § 6.12 is enabled, disabled, hidden or asks first, in ten situations (artboard «Stati»). A disabled
-control **stays in place**, so nothing moves, and its tooltip says why («Select an item», «Needs the USN journal», «E:
+control **stays in place**, so nothing moves, and its tooltip says why («No item selected», «Needs the USN journal», «E:
 is not connected»); a hidden one has no meaning in that situation. **File actions are never disabled because another one
 is running** (owner, 2026-11-24: «disabling them looks slow; only a loading modal would justify it, and we have none»):
 they run in parallel, each listed in the status bar (`crates/ui/ui/components/action-progress.slint`); only closing the
@@ -1220,34 +1224,36 @@ Eighteen cases (artboard «Errori»), each shown by one component: an **info bar
 scan (it stays until solved or closed), a **toast** for an action that failed in part (with «Show details»), an
 **inline error** in the field or dialog that caused it, an **empty state** for a tab that cannot show anything. The
 engine sends the code; the interface words it (what happened, what to do), never a path or an OS message in the
-sentence; the details go to the log (§ 6.9).
+sentence; the details go to the log (§ 6.9), and a verb Windows does not run shows Windows' own message under its
+«Show details» only.
 
 | Case | Shown in | Message | Actions | Engine code |
 | --- | --- | --- | --- | --- |
-| Permission refused (UAC) | info bar, warning | You did not give permission: the drive’s index can’t be read. | Try again · Scan folder by folder | `ElevationDenied` |
+| Permission refused (UAC) | info bar, warning | Permission denied: the drive’s index cannot be read. | Try again · Scan folder by folder | `ElevationDenied` |
 | Drive not NTFS | info bar, neutral | E: is exFAT: scanning it folder by folder, it takes longer. | — | `NotNtfs { fs }` |
-| The index reader is missing | info bar, danger | DiskDome’s index reader is missing: reinstall DiskDome to read the index. You can scan C: folder by folder now. | Scan folder by folder | `ScannerMissing` |
-| Not an administrator account | info bar, danger | Reading the drive’s index needs an administrator account: answer Windows’ prompt with yours, or scan C: folder by folder. | Scan folder by folder | `CallerRejected` (another account typed in the prompt) |
-| The index read failed | info bar, danger | DiskDome could not read C:’s index. Try again, or scan it folder by folder. | Try again · Scan folder by folder | `LaunchFailed`, `ScannerFailed`, `BadHandOver` |
-| Drive locked (BitLocker) | info bar, danger | D: is locked by BitLocker. Unlock it in File Explorer and try again. | Try again | `VolumeLocked` |
+| The index reader is missing | info bar, danger | DiskDome’s index reader missing. Try reinstalling DiskDome to read the index. You can scan C: folder by folder now. | Scan folder by folder | `ScannerMissing` |
+| Not an administrator account | info bar, danger | Administrator account needed to read the drive’s index. Try answering Windows’ prompt with yours, or scanning C: folder by folder. | Scan folder by folder | `CallerRejected` (another account typed in the prompt) |
+| The index read failed | info bar, danger | Error reading the index of C:. Try again, or try scanning it folder by folder. | Try again · Scan folder by folder | `LaunchFailed`, `ScannerFailed`, `BadHandOver` |
+| Drive locked (BitLocker) | info bar, danger | Drive locked by BitLocker. Try unlocking it in File Explorer. | Try again | `VolumeLocked` |
 | The service does not answer | info bar, danger | DiskDome’s service does not answer. | Restart the service · Ask for permission this time | `ServiceUnavailable` |
-| Folders not readable | info bar, warning | 214 folders protected by Windows weren’t read, so their space is missing from the totals. To count them all, scan with the drive’s index: Windows will ask for your permission. Where the drive’s index cannot be read (DiskDome not run from Program Files, or not a local NTFS drive) the second sentence is «Some system folders can be read only as administrator.» | Show the list · Scan with the index (`primary`, `shield-alert`, only where the index can be read: turns the drive’s-index mode on, § 6.7, and scans the drive again behind Windows’ prompt) | `Unreadable { count }` |
+| Folders not readable | info bar, warning | 214 folders protected by Windows not read: their space is missing from the totals. Try scanning with the drive’s index to count them all: Windows will ask for your permission. Where the drive’s index cannot be read (DiskDome not run from Program Files, or not a local NTFS drive) the second sentence is «Some system folders can be read only as administrator.» | Show the list · Scan with the index (`primary`, `shield-alert`, only where the index can be read: turns the drive’s-index mode on, § 6.7, and scans the drive again behind Windows’ prompt) | `Unreadable { count }` |
 | Drive removed while scanning | info bar, warning | E: was removed: the scan stopped. | Scan again (when it’s back) | `VolumeGone` |
 | Drive removed afterwards | info bar, neutral | E: is not connected: showing the 14:02 scan. File actions are off. | — | `VolumeGone` |
 
 In the app (`ScanLook` in `crates/ui/ui/screens/scan-api.slint`): a drive not NTFS is walked with no info bar (FAT,
 exFAT and network drives are never offered the index read); a stopped index read says nothing and leaves the drive as
 it was.
-| Network path unreachable | empty state | \\nas\foto does not answer. Check the connection and try again. | Try again | `NetworkUnreachable` |
-| File in use | toast, danger | 2 items were not moved to the Recycle Bin. | Show details → «In use by Steam» · Try again | `InUse { by }` |
-| No permission for the action | toast, danger | You don’t have permission to move 3 items. DiskDome doesn’t ask for administrator rights for file actions. | Show in File Explorer | `AccessDenied` |
+| Network path unreachable | empty state | \\nas\foto is not responding. Try checking the connection and the path. | Try again | `NetworkUnreachable` |
+| File in use | toast, danger | Error moving 2 items to the Recycle Bin | Show details → «Item in use by Steam. Try closing it and repeating the operation.» · Try again | `InUse { by }` |
+| No permission for the action | toast, danger | Access denied. DiskDome doesn’t ask for administrator rights for file actions. | Show in File Explorer | `AccessDenied` |
 | Not enough space to move | the dialog | D: has 12 GB free, 48.5 are needed. | «Move» disabled · Choose another folder | `NoSpace { free, need }` |
-| Too large for the Recycle Bin | the dialog | 2 items are too large for the Recycle Bin: Windows would delete them for good. They are left out. | «Move the other 3 to the Recycle Bin» · «Delete these permanently…» (its own confirmation) | `TooLargeForBin` |
-| Invalid or taken name | the field | A file with this name already exists. | the field stays open | `NameTaken / NameInvalid` |
+| Too large for the Recycle Bin | the dialog | 2 items are too large for the Recycle Bin: Windows would delete them permanently. They are left out. | «Move the other 3 to the Recycle Bin» · «Delete these permanently…» (its own confirmation) | `TooLargeForBin` |
+| Invalid or taken name | the field | Name already used by another item. | the field stays open | `NameTaken / NameInvalid` |
 | Path too long | toast, warning | File Explorer can’t open paths this long (318 characters). | Open terminal here · Copy path | `PathTooLong` |
+| A verb Windows does not run (Open, Show in File Explorer, Open terminal here, Properties, the copies, Statistics' «Copy the numbers», About's «Copy», Saved summaries' «Open folder») | toast, danger | The verb's title (Error opening the file · Error showing the item, for an item gone · File Explorer is not responding · Error opening the terminal · Error opening the properties · Error copying · Error copying the path), then the cause and what to do (Item not found. Try scanning the drive again. · No program is associated with this file type. Try choosing one in File Explorer. · Access denied. · Clipboard in use by another program. Try again. · Windows is not responding. Try again.) | Show details, when Windows gave a message → Windows’ own message, the one place it is shown. A UAC prompt declined or Windows' own dialog cancelled is the user's choice: no notice, the log only. «Show in File Explorer» from a file action's failure that File Explorer cannot show goes to the log, so the action's notice keeps its «Try again» | `ShellError { cause }` |
 | Journal overrun | status bar, warning | Live updates paused: too many changes at once. | Scan again | `JournalWrapped` |
 | Memory at the limit | the tab | Scanned 10 minutes ago: re-read when needed to save memory. | Scan again (2 s) | `ModelReleased` |
-| Internal scan error | info bar, danger | The scan stopped because of an error. The details are in the log. | Try again · Open the log | `Internal { id }` |
+| Internal scan error | info bar, danger | Error during the scan. Details in the log. | Try again · Open the log | `Internal { id }` |
 | Saved summary unreadable | no message | Home says «last scan: not available»; the rest goes to the log. | — | `SummaryCorrupt` |
 
 ### 6.15 The new-user walk-through
@@ -1309,7 +1315,7 @@ dropped on the icon or the window; the next launches (the tab and section of bef
 | The drive's tab | title bar | Windows | never scanned: its call to action; else its last scan |
 | «Choose a folder…» | Start, «+» | User, Windows' folder picker | a new closable tab, scanned folder by folder, no permission |
 | Drop a folder | anywhere in the window | User | as «Choose a folder…» |
-| «Network path…» | Start, «+» | User | type `\\server\share` or pick it under Network; mapped network drives are listed with the drives |
+| «Open network path…» | Start, «+» | User | type `\\server\share` or pick it under Network; mapped network drives are listed with the drives |
 | Recent | Start, «+» | Saved | reopens the tab with its last scan and updates it |
 | Right-click a folder in Explore › «Open in a new tab» | DiskDome | Scan | a new closable tab of that folder, walked as «Choose a folder…» (the scan's own entries are not reused yet) |
 | «Analyze with DiskDome» | File Explorer | User | § 6.20: the drive's tab, the folder inside its scanned drive, its own tab, or a new folder tab |
@@ -1330,14 +1336,14 @@ came from.
 
 Owner, 2026-11-25 (card «Analisi»; artboard «AnalisiPiu», and working in «Main»).
 
-- **Network path…** (Start and the tabs' «+»): a dialog `normal` «Analyze a network path», a monospace field
+- **Open network path…** (Start and the tabs' «+»): a dialog `normal` «Analyze a network path», a monospace field
   `\\server\folder` (focused), «RECENT» with the last paths (path, «scanned on 12/11/2026 · 1.40 TB» or «never
   scanned»; a click fills the field), «Browse the network…» (Windows' folder picker on Network) and one caption: it is
   read folder by folder with the user's rights, slower on a slow network, no live updates, and mapped drives (Z:) are
   already among the drives. «Analyze» (`primary`, disabled while empty) and «Cancel». Errors stay in the dialog, under
-  the field in `danger`: a drive letter («Z: is a drive: open it from the tabs or the "+" menu»), a path without
-  `\\`, a server that does not answer («\\nas\foto does not answer. Check the connection and that the path is
-  right, then try again»). Credentials are asked by Windows in its own dialog; meanwhile a neutral InfoBar says
+  the field in `danger`: a drive letter («Z: is a drive. Try opening it from the tabs or the "+" menu.»), a path
+  without `\\` («Invalid network path. The format is \\server\folder.»), a server that does not answer («\\nas\foto is
+  not responding. Try checking the connection and the path.»). Credentials are asked by Windows in its own dialog; meanwhile a neutral InfoBar says
   «Windows is asking for a user name and password for this server. DiskDome does not see them or save them.» and
   «Analyze» waits. The path opens as a closable tab with the `network` icon, scanned at once; no rescan at launch.
 - **Rescan this folder** (F5, or the menu; on a file, its folder; Ctrl+F5 the drive): only that folder is read
@@ -1352,8 +1358,8 @@ Owner, 2026-11-25 (card «Analisi»; artboard «AnalisiPiu», and working in «M
   you can keep looking at C:» and «Stop» in its popup. At the end a notice «Analysis of E: complete · 4,552 files, 32.2
   GB · you'll find it in its tab» and, when DiskDome is not in front, a Windows notification (Settings › General). Two
   drive's-index scans of the same drive never run together.
-- **Stopped**: a folder walk keeps what it read: a `warning` info bar under the toolbar «Analysis of E: stopped at
-  42%: you see what was read, totals are lower than real.» with «Resume» (reads again from the start, keeping the
+- **Stopped**: a folder walk keeps what it read: a `warning` info bar under the toolbar «Scan of E: stopped at
+  42%: partial results, totals lower than real.» with «Resume» (reads again from the start, keeping the
   partial view until the new one is ready); the tab's tooltip adds «scan stopped». A drive's-index scan is all or
   nothing: the previous scan stays («stopped: the scan of today at 21:14 stays»), or the call to action comes back.
 - **Live updates** (§ 2.2): the status bar's dot and label say the state; a click opens a 320 px popup with the
@@ -1477,7 +1483,7 @@ less 80 px. A field «Type a command, a folder or a filter…» (a `SearchField`
 - **Keys**: ↑ ↓ move the highlight (the pointer too), Enter runs the highlighted row and closes, Esc closes. A folder
   or a file opens Explore with it selected; a saved filter applies; a drive opens its tab; a setting opens Settings on
   its section.
-- **Nothing found**: «Nothing for "xyz". Try another word, or search the files with Ctrl+F».
+- **Nothing found**: «No results for "xyz". Try another word, or search the files with Ctrl+F».
 - The commands, their names, shortcuts and reasons are the list of § 6.12 (artboard «Comandi»): one source for the
   menus, the palette and the shortcuts dialog.
 
@@ -1541,13 +1547,13 @@ window use `diskdome-cli`, whose JSON is the export's (§ 6.18).
 **Errors** are `danger` notices that stay until closed (`crates/dome-ui/ui/components/notice/toast.slint`), with what
 to do; with DiskDome closed it opens anyway, on Start or the last tab, so the notice is seen:
 
-- a drive that is not there: «F: is not connected. Reconnect it and try again.» with «Retry»;
-- a path that does not exist: «Can't find "C:\Progetti": it may have been moved or renamed.» with «Choose a folder…»;
-- a path that is not valid (command line): «"…" is not a valid path: it needs a drive letter or \\server\share.» with
+- a drive that is not there: «Drive F: not connected. Try plugging it in again.» with «Try again»;
+- a path that does not exist: «"C:\Progetti" not found. It may have been moved or renamed.» with «Choose a folder…»;
+- a path that is not valid (command line): «Invalid path "…". It needs a drive letter or \\server\share.» with
   «Choose a folder…»;
-- a network path that does not answer: the error inside its dialog, with «Retry» (§ 6.17);
-- a folder the user's rights cannot read: the tab opens and says why (`folder-lock`, «You can't read "System Volume
-  Information" with your rights»), with «Analyze all of C: (asks permission)» — the drive's index reads it, then the
+- a network path that does not answer: the error inside its dialog, which «Analyze» checks again (§ 6.17);
+- a folder the user's rights cannot read: the tab opens and says why (`folder-lock`, «"System Volume Information" not
+  readable with your rights.»), with «Analyze all of C: (asks permission)» — the drive's index reads it, then the
   folder is shown there — and «Close the tab».
 
 The full path and Windows' message go to the log, never into the sentence (§ 6.14).

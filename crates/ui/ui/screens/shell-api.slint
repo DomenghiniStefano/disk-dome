@@ -1,0 +1,46 @@
+// A verb of the selected items that Windows did not run (§ 6.3, § 6.14): which verb, why, and Windows' own message,
+// set by Rust (`src/context_menu.rs`); the notice says the title and the cause with what to do, its «Show details»
+// opens `ShellDetailsDialog` with Windows' message.
+
+// The verbs that reach Windows' shell or clipboard, as their failure is titled.
+export enum ShellVerb { open, show-in-explorer, open-terminal, properties, copy, copy-path }
+
+// Why Windows did not run it (`diskdome_platform::shell::ShellCause`; a cancel is the user's choice, never said).
+export enum ShellProblem { not-found, no-program, access-denied, clipboard-busy, other }
+
+export global ShellWords {
+    // The notice's title and the details': by the verb, except an item gone, which File Explorer did not fail to show.
+    public pure function title(verb: ShellVerb, problem: ShellProblem) -> string {
+        return verb == ShellVerb.open ? @tr("Error opening the file")
+            : verb == ShellVerb.show-in-explorer && problem == ShellProblem.not-found ? @tr("Error showing the item")
+            : verb == ShellVerb.show-in-explorer ? @tr("File Explorer is not responding")
+            : verb == ShellVerb.open-terminal ? @tr("Error opening the terminal")
+            : verb == ShellVerb.properties ? @tr("Error opening the properties")
+            : verb == ShellVerb.copy ? @tr("Error copying")
+            : @tr("Error copying the path");
+    }
+
+    // The cause and what to do, in the notice and the details.
+    public pure function detail(problem: ShellProblem) -> string {
+        return problem == ShellProblem.not-found ? @tr("Item not found. Try scanning the drive again.")
+            : problem == ShellProblem.no-program ? @tr("No program is associated with this file type. Try choosing one in File Explorer.")
+            : problem == ShellProblem.access-denied ? @tr("Access denied.")
+            : problem == ShellProblem.clipboard-busy ? @tr("Clipboard in use by another program. Try again.")
+            : @tr("Windows is not responding. Try again.");
+    }
+
+    // The notice's text: the title, then the cause and what to do.
+    public pure function notice(verb: ShellVerb, problem: ShellProblem) -> string {
+        return @tr("{0}. {1}", ShellWords.title(verb, problem), ShellWords.detail(problem));
+    }
+}
+
+// The last verb that failed, for its details.
+export global ShellApi {
+    // Opened by the notice's «Show details», closed by the dialog (both write).
+    in-out property <bool> details-shown;
+    in property <ShellVerb> verb;
+    in property <ShellProblem> problem;
+    // Windows' own message, as Windows words it; empty when Windows gave none (the notice then offers no details).
+    in property <string> message;
+}

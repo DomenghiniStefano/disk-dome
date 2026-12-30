@@ -190,7 +190,7 @@ export component FileTypesPanel inherits VerticalLayout {
     table := Table {
         vertical-stretch: 1;
         label: @tr("File types");
-        empty-title: @tr("Scan a drive to see its file types");
+        empty-title: @tr("No drive scanned");
         columns: FileTypesApi.columns;
         columns-width: FileTypesApi.columns-width;
         rows: FileTypesApi.rows;

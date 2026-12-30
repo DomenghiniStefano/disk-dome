@@ -148,8 +148,7 @@ fn filters() {
     // An unknown key is the field's error as soon as its `:` is typed.
     headless.type_keys(" sise:");
     assert!(
-        kit.get_filters_error()
-            .contains("\"sise:\" is not a filter"),
+        kit.get_filters_error().contains("Unknown filter \"sise:\""),
         "the error says why: {}",
         kit.get_filters_error()
     );

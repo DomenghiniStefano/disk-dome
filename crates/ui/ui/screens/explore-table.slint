@@ -178,7 +178,7 @@ export component ExploreTable {
         y: root.failed-y;
         width: root.width;
         kind: NoticeKind.danger;
-        title: @tr("\"{0}\" was not renamed.", RenameApi.failed.name);
+        title: @tr("Error renaming \"{0}\"", RenameApi.failed.name);
         text: ActionWords.reason(RenameApi.failed);
         dismissible: true;
         closed => {

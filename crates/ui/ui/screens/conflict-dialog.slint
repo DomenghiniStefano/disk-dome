@@ -80,7 +80,7 @@ export component ConflictDialog inherits Rectangle {
                 text: root.folders ? @tr("Merge") : @tr("Replace"),
                 variant: ButtonVariant.secondary,
                 disabled: !root.folders && !ConflictApi.replace-fits,
-                reason: ConflictApi.has-bin ? @tr("Too large for the Recycle Bin: keep both or skip") : @tr("This drive has no Recycle Bin: keep both or skip"),
+                reason: ConflictApi.has-bin ? @tr("Too large for the Recycle Bin: try keeping both or skipping") : @tr("No Recycle Bin on this drive: try keeping both or skipping"),
                 keep-open: true,
             },
             { text: @tr("Skip"), variant: ButtonVariant.secondary, keep-open: true },

@@ -4,7 +4,77 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::file_ops::FileError;
+/// Why a shell command or the clipboard did not do what it was asked (§ 6.14): a code the interface words, never a
+/// sentence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShellCause {
+    /// The item is gone: moved or deleted since the scan.
+    NotFound,
+    /// No program opens this type of file.
+    NoProgram,
+    AccessDenied,
+    /// Another program holds the clipboard.
+    ClipboardBusy,
+    /// The user said no: a UAC prompt declined, or Windows' own dialog cancelled. A choice, not a failure.
+    Cancelled,
+    Other,
+}
+
+/// A shell command's or the clipboard's failure: its cause, and Windows' own error for the details and the log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShellError {
+    pub cause: ShellCause,
+    /// Windows' error code (a Win32 error or an `HRESULT`); 0 when Windows gave none.
+    pub os_code: u32,
+}
+
+impl ShellError {
+    /// Windows' own message for the error, for the details and the log only, never inside a sentence of the interface;
+    /// empty without a code.
+    pub fn message(&self) -> String {
+        if self.os_code == 0 {
+            return String::new();
+        }
+        // An `HRESULT` keeps its bits: Windows' message table knows both kinds.
+        let code = self.os_code as i32;
+        let text = std::io::Error::from_raw_os_error(code).to_string();
+        // std adds « (os error N)» after Windows' words: the details show Windows' words alone.
+        match text.strip_suffix(&format!(" (os error {code})")) {
+            Some(words) => words.to_owned(),
+            None => text,
+        }
+    }
+}
+
+/// What a shell command returns where there is no shell: nothing to tell but that it did not run.
+#[cfg(not(windows))]
+pub(crate) const UNSUPPORTED: ShellError = ShellError {
+    cause: ShellCause::Other,
+    os_code: 0,
+};
+
+/// Windows' error `code` as a shell command's failure.
+#[cfg(windows)]
+pub(crate) fn shell_error(code: u32) -> ShellError {
+    use windows_sys::Win32::Foundation::{
+        ERROR_ACCESS_DENIED, ERROR_CANCELLED, ERROR_DIRECTORY, ERROR_FILE_NOT_FOUND,
+        ERROR_NO_ASSOCIATION, ERROR_PATH_NOT_FOUND,
+    };
+
+    let cause = match code {
+        // A terminal's folder that is gone answers «not a directory».
+        ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND | ERROR_DIRECTORY => ShellCause::NotFound,
+        ERROR_NO_ASSOCIATION => ShellCause::NoProgram,
+        ERROR_ACCESS_DENIED => ShellCause::AccessDenied,
+        // An installer's UAC prompt declined, or Windows' own «Open with» closed.
+        ERROR_CANCELLED => ShellCause::Cancelled,
+        _ => ShellCause::Other,
+    };
+    ShellError {
+        cause,
+        os_code: code,
+    }
+}
 
 /// Windows' version, for «Report a problem» and About (§ 6.19): numbers only, the interface words them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -97,66 +167,79 @@ fn find_on_path(program: &str, path_list: &std::ffi::OsStr) -> Option<PathBuf> {
 }
 
 /// Opens `path` with its program, as a double click in File Explorer does (a folder opens in File Explorer). Paths over
-/// 260 characters are refused with [`FileError::PathTooLong`]: the shell cannot open them (§ 6.14).
+/// 260 characters are refused as Windows refuses a name too long: the shell cannot open them (§ 6.14).
 #[cfg(windows)]
-pub fn open(path: &Path) -> Result<(), FileError> {
-    use crate::file_ops::win::{error, plain_units};
+pub fn open(path: &Path) -> Result<(), ShellError> {
+    use windows_sys::Win32::Foundation::ERROR_FILENAME_EXCED_RANGE;
+
+    use crate::file_ops::win::plain_units;
 
     let plain = plain_units(path);
     if plain.len() >= win::MAX_PATH_UNITS {
-        return Err(FileError::PathTooLong);
+        return Err(shell_error(ERROR_FILENAME_EXCED_RANGE));
     }
-    win::execute(&plain, "", None).map_err(|code| error(code, path))
+    win::execute(&plain, "", None).map_err(shell_error)
 }
 
 /// Opens an item: there is no shell on this platform yet.
 #[cfg(not(windows))]
-pub fn open(_path: &Path) -> Result<(), FileError> {
-    Err(FileError::Other(0))
+pub fn open(_path: &Path) -> Result<(), ShellError> {
+    Err(UNSUPPORTED)
 }
 
-/// Shows the items in File Explorer, selected: one window per folder. `false` when one of them could not be shown.
+/// Shows the items in File Explorer, selected: one window per folder. Every folder is tried; the first failure is
+/// returned.
 #[cfg(windows)]
-pub fn show_in_explorer(paths: &[PathBuf]) -> bool {
+pub fn show_in_explorer(paths: &[PathBuf]) -> Result<(), ShellError> {
     let _com = crate::com::Com::join();
-    let mut all = !paths.is_empty();
-    for (folder, items) in by_parent(paths) {
-        all &= win::select_in_folder(&folder, &items);
-    }
-    all
+    by_parent(paths)
+        .iter()
+        .map(|(folder, items)| win::select_in_folder(folder, items))
+        .fold(Ok(()), Result::and)
 }
 
 /// Shows items in File Explorer: there is none on this platform.
 #[cfg(not(windows))]
-pub fn show_in_explorer(_paths: &[PathBuf]) -> bool {
-    false
+pub fn show_in_explorer(_paths: &[PathBuf]) -> Result<(), ShellError> {
+    Err(UNSUPPORTED)
 }
 
 /// Opens Windows' Properties of `path` (Alt+Enter). The window is the shell's: it stays open on its own.
 #[cfg(windows)]
-pub fn properties(path: &Path) -> bool {
+pub fn properties(path: &Path) -> Result<(), ShellError> {
     use std::ptr::{null, null_mut};
 
+    use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
     use windows_sys::Win32::UI::Shell::{SHOP_FILEPATH, SHObjectProperties};
 
-    use crate::file_ops::win::plain_units;
+    use crate::file_ops::win::{last_error, plain_units};
     use crate::wide::nul_terminated;
 
     let _com = crate::com::Com::join();
     let wide = nul_terminated(&plain_units(path));
     // SAFETY: `wide` is NUL-terminated and outlives the call; no owner window and no page name are passed.
-    unsafe { SHObjectProperties(null_mut(), SHOP_FILEPATH as u32, wide.as_ptr(), null()) != 0 }
+    if unsafe { SHObjectProperties(null_mut(), SHOP_FILEPATH as u32, wide.as_ptr(), null()) } != 0 {
+        return Ok(());
+    }
+    // Read before anything else can overwrite it.
+    let code = last_error();
+    // The shell does not always say why: an item that is gone is told by looking.
+    Err(if path.symlink_metadata().is_err() {
+        shell_error(ERROR_FILE_NOT_FOUND)
+    } else {
+        shell_error(code)
+    })
 }
 
 /// Opens Windows' Properties: there are none on this platform.
 #[cfg(not(windows))]
-pub fn properties(_path: &Path) -> bool {
-    false
+pub fn properties(_path: &Path) -> Result<(), ShellError> {
+    Err(UNSUPPORTED)
 }
 
 /// Opens a terminal in `folder`: Windows Terminal when it is installed, else PowerShell.
 #[cfg(windows)]
-pub fn open_terminal(folder: &Path) -> bool {
+pub fn open_terminal(folder: &Path) -> Result<(), ShellError> {
     use std::os::windows::ffi::OsStrExt;
 
     let path_list = std::env::var_os("PATH").unwrap_or_default();
@@ -164,13 +247,13 @@ pub fn open_terminal(folder: &Path) -> bool {
         Some(terminal) => (terminal.as_os_str().encode_wide().collect(), TERMINAL_HERE),
         None => (POWERSHELL.encode_utf16().collect(), ""),
     };
-    win::execute(&program, parameters, Some(folder)).is_ok()
+    win::execute(&program, parameters, Some(folder)).map_err(shell_error)
 }
 
 /// Opens a terminal: not on this platform yet.
 #[cfg(not(windows))]
-pub fn open_terminal(_folder: &Path) -> bool {
-    false
+pub fn open_terminal(_folder: &Path) -> Result<(), ShellError> {
+    Err(UNSUPPORTED)
 }
 
 /// Opens a web page in the user's browser. Only `https://` and `http://` addresses, percent-encoded: anything else is
@@ -214,7 +297,7 @@ mod win {
     use std::path::{Path, PathBuf};
     use std::ptr::null_mut;
 
-    use windows_sys::Win32::Foundation::{ERROR_SUCCESS, MAX_PATH};
+    use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, MAX_PATH};
     use windows_sys::Win32::System::Registry::{
         HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
     };
@@ -229,7 +312,7 @@ mod win {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-    use super::Arch;
+    use super::{Arch, ShellCause, ShellError, shell_error};
     use crate::file_ops::win::{last_error, plain_units};
     use crate::wide::{from_wide_nul, nul_terminated, wide};
 
@@ -288,18 +371,28 @@ mod win {
         }
     }
 
-    /// Opens `folder` in File Explorer with `items` selected; an item that is gone is left out (`false`).
-    pub(super) fn select_in_folder(folder: &Path, items: &[PathBuf]) -> bool {
-        let Some(folder) = Pidl::of(folder) else {
-            return false;
-        };
+    /// Opens `folder` in File Explorer with `items` selected; an item that is gone is left out and said as not found.
+    pub(super) fn select_in_folder(folder: &Path, items: &[PathBuf]) -> Result<(), ShellError> {
+        let not_found = || shell_error(ERROR_FILE_NOT_FOUND);
+        let folder = Pidl::of(folder).ok_or_else(not_found)?;
         let found: Vec<Pidl> = items.iter().filter_map(|item| Pidl::of(item)).collect();
         let raw: Vec<*const ITEMIDLIST> = found.iter().map(|pidl| pidl.0.cast_const()).collect();
         let count = u32::try_from(raw.len()).unwrap_or(u32::MAX);
         // SAFETY: full identifiers of the folder and of items inside it, alive until the end of this function; `count`
         // is the array's length. COM is joined by the caller.
-        let shown = unsafe { SHOpenFolderAndSelectItems(folder.0, count, raw.as_ptr(), 0) } >= 0;
-        shown && found.len() == items.len()
+        let result = unsafe { SHOpenFolderAndSelectItems(folder.0, count, raw.as_ptr(), 0) };
+        if result < 0 {
+            // The `HRESULT`'s bits, as Windows' message table reads them.
+            return Err(ShellError {
+                cause: ShellCause::Other,
+                os_code: result as u32,
+            });
+        }
+        if found.len() == items.len() {
+            Ok(())
+        } else {
+            Err(not_found())
+        }
     }
 
     /// A number Windows records for its version.
@@ -372,7 +465,71 @@ pub(crate) use win::execute;
 mod tests {
     use std::path::{MAIN_SEPARATOR_STR, PathBuf};
 
-    use super::{WindowsVersion, by_parent, find_on_path, is_web_url};
+    use super::{ShellCause, ShellError, WindowsVersion, by_parent, find_on_path, is_web_url};
+
+    /// § 6.14: Windows' codes become the causes the interface words; any other is «other», its code kept for the details.
+    #[cfg(windows)]
+    #[test]
+    fn windows_errors_become_causes() {
+        use windows_sys::Win32::Foundation::{
+            ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_NO_ASSOCIATION,
+        };
+
+        use super::shell_error;
+
+        assert_eq!(
+            shell_error(ERROR_FILE_NOT_FOUND).cause,
+            ShellCause::NotFound
+        );
+        assert_eq!(
+            shell_error(ERROR_NO_ASSOCIATION).cause,
+            ShellCause::NoProgram
+        );
+        assert_eq!(
+            shell_error(ERROR_ACCESS_DENIED).cause,
+            ShellCause::AccessDenied
+        );
+        assert_eq!(
+            shell_error(1_234),
+            ShellError {
+                cause: ShellCause::Other,
+                os_code: 1_234
+            }
+        );
+    }
+
+    /// A UAC prompt declined or Windows' own dialog cancelled is the user's choice: its own cause, never «other».
+    #[cfg(windows)]
+    #[test]
+    fn a_cancel_is_its_own_cause() {
+        use windows_sys::Win32::Foundation::ERROR_CANCELLED;
+
+        assert_eq!(
+            super::shell_error(ERROR_CANCELLED).cause,
+            ShellCause::Cancelled
+        );
+    }
+
+    /// Windows' message comes without std's « (os error N)»: the details show Windows' words alone.
+    #[test]
+    fn the_message_has_no_os_error_suffix() {
+        let error = ShellError {
+            cause: ShellCause::Other,
+            os_code: 5,
+        };
+        assert!(!error.message().contains("os error"), "{}", error.message());
+        assert!(!error.message().is_empty());
+    }
+
+    /// Without a code there is no message: the details never say «The operation completed successfully».
+    #[test]
+    fn no_code_has_no_message() {
+        let error = ShellError {
+            cause: ShellCause::ClipboardBusy,
+            os_code: 0,
+        };
+        assert_eq!(error.message(), "");
+    }
 
     /// § 6.3 Show in Explorer: one window per folder, every item of that folder selected in it, folders in the order
     /// of the selection.

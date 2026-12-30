@@ -640,10 +640,10 @@ const HALF_OF_C: u64 = 238 * GIB;
 /// The folders a stopped fake walk could not list.
 const UNREADABLE: u64 = 3;
 /// § 6.14 «Folders not readable» for them: where the drive's index can be read, and where it cannot.
-const UNREADABLE_WITH_INDEX: &str = "3 folders protected by Windows weren't read, so their space is missing from the \
-    totals. To count them all, scan with the drive's index: Windows will ask for your permission.";
-const UNREADABLE_WITHOUT_INDEX: &str = "3 folders protected by Windows weren't read, so their space is missing from \
-    the totals. Some system folders can be read only as administrator.";
+const UNREADABLE_WITH_INDEX: &str = "3 folders protected by Windows not read: their space is missing from the totals. \
+    Try scanning with the drive's index to count them all: Windows will ask for your permission.";
+const UNREADABLE_WITHOUT_INDEX: &str = "3 folders protected by Windows not read: their space is missing from the \
+    totals. Some system folders can be read only as administrator.";
 /// That bar's action where the index can be read.
 const SCAN_WITH_INDEX: &str = "Scan with the index";
 /// How often the fake walk looks for the test's word or a stop, in real time.
@@ -990,7 +990,7 @@ fn stop_keeps_what_was_read_with_a_warning() {
     );
     assert!(shows(
         &window,
-        "Analysis of C: stopped at 50.0%: you see what was read, totals are lower than real.",
+        "Scan of C: stopped at 50.0%: partial results, totals lower than real.",
         AccessibleRole::Groupbox
     ));
     assert!(
@@ -1090,7 +1090,7 @@ fn a_scan_that_cannot_start_says_why() {
     assert!(shows(&window, CALL_ON_C.title, AccessibleRole::Groupbox));
     assert!(shows(
         &window,
-        "C: cannot be found. Check that it is connected, then try again.",
+        "C: not found. Try checking that it is connected.",
         AccessibleRole::Groupbox
     ));
     assert!(shows(&window, "Try again", AccessibleRole::Button));
@@ -1162,7 +1162,7 @@ fn a_stopped_scan_without_a_used_space_says_so_without_a_figure() {
     });
     assert!(shows(
         &window,
-        "Analysis of C: stopped: you see what was read, totals are lower than real.",
+        "Scan of C: stopped: partial results, totals lower than real.",
         AccessibleRole::Groupbox
     ));
 }
@@ -1350,7 +1350,7 @@ fn a_declined_prompt_offers_to_scan_folder_by_folder() {
     });
     assert!(shows(
         &window,
-        "You did not give permission: the drive's index can't be read.",
+        "Permission denied: the drive's index cannot be read.",
         AccessibleRole::Groupbox
     ));
     assert!(shows(&window, "Try again", AccessibleRole::Button));

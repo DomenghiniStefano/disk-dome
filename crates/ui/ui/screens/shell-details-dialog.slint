@@ -1,0 +1,34 @@
+// ShellDetailsDialog (§ 6.14): why the last verb of the selected items did not run, opened by its notice's «Show
+// details»: the cause and what to do (`ShellWords`), then Windows' own message, and «Close». Rust fills `ShellApi`
+// (`src/context_menu.rs`). It covers the window.
+
+import {
+    ButtonVariant,
+    Dialog,
+    DialogSize,
+    InkTone,
+    Label,
+    LabelWrap,
+} from "@dome-ui";
+import { ShellApi, ShellWords } from "shell-api.slint";
+
+export component ShellDetailsDialog inherits Rectangle {
+    Dialog {
+        width: 100%;
+        height: 100%;
+        // Rust opens it, the dialog closes itself.
+        open <=> ShellApi.details-shown;
+        size: DialogSize.small;
+        title: ShellWords.title(ShellApi.verb, ShellApi.problem);
+        description: ShellWords.detail(ShellApi.problem);
+        actions: [{ text: @tr("Close"), variant: ButtonVariant.secondary }];
+        default-index: 0;
+        cancel-index: 0;
+
+        if ShellApi.message != "": Label {
+            text: @tr("Windows message: {0}", ShellApi.message);
+            tone: InkTone.muted;
+            wrap: LabelWrap.word;
+        }
+    }
+}

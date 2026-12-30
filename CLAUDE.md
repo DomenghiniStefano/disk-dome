@@ -41,8 +41,8 @@ no target can go below it.
   a context, `@tr("Menu" => "Open")` (otherwise the context is the enclosing component).
 - The engine sends **structured data, never sentences**: errors are codes with values, turned into text by the
   interface. A path or an OS message goes to the log, never into a user-facing sentence built in Rust.
-- Interface tone (both languages): address the user directly ("tu" in Italian), short sentences, verb first on
-  buttons, no exclamation marks. Errors say what happened and what to do.
+- Every user-visible text follows the skill `dome-wording` (both languages): "tu", short sentences, verb first on
+  buttons, no exclamation marks; errors as a noun title, a short cause and a suggested remedy.
 
 ## Current state
 
@@ -141,7 +141,7 @@ space, blocks a drive without the room, asks each conflict («Keep both», «Rep
 «Cancel all», the same for the others); on another drive each item is copied whole, checked by its bytes, and only then
 its original deleted (`file_queue`'s rule 3); the tree is edited item by item and Undo puts the old name or the old
 folder back.
-«Choose a folder…» (Ctrl+O), a recent path, «Open in a new tab» and «Network path…»
+«Choose a folder…» (Ctrl+O), a recent path, «Open in a new tab» and «Open network path…»
 (`crates/ui/ui/screens/network-path-dialog.slint`, `src/folder_scan.rs`) open a folder or a network path in a closable
 tab of its own, always walked and leaving no summary (`drives::open_folder`); the network dialog checks the path and lets
 Windows ask for a password in its own dialog; a scan that ends while the window is not in front is told by a Windows

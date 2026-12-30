@@ -151,10 +151,7 @@ fn views() {
         0.0,
         "the item leaves with the last one"
     );
-    assert_eq!(
-        kit.get_views_notice(),
-        "Could not move 2 items: access denied."
-    );
+    assert_eq!(kit.get_views_notice(), "Error moving 2 items");
     headless.save_shot(SHOTS, "failed-1280");
 
     // «Finish one» with nothing running raises nothing; «Stop all» marks every one stopping.

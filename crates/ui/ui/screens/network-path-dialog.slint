@@ -67,11 +67,11 @@ export global NetworkApi {
 export global NetworkLook {
     // The error under the field (§ 6.17); `path` is the path typed.
     public pure function problem(problem: NetworkProblem, path: string, drive: string) -> string {
-        return problem == NetworkProblem.drive-letter ? @tr("{0} is a drive: open it from the tabs or the \"+\" menu.", drive)
-            : problem == NetworkProblem.not-network ? @tr("A network path starts with two backslashes: \\\\server\\folder.")
-            : problem == NetworkProblem.unreachable ? @tr("{0} does not answer. Check the connection and that the path is right, then try again.", path)
-            : problem == NetworkProblem.denied ? @tr("{0} does not let this account in. Ask whoever manages it for access.", path)
-            : problem == NetworkProblem.other-account ? @tr("Windows is already connected to this server with another account. Disconnect it in File Explorer, then try again.")
+        return problem == NetworkProblem.drive-letter ? @tr("{0} is a drive. Try opening it from the tabs or the \"+\" menu.", drive)
+            : problem == NetworkProblem.not-network ? @tr("Invalid network path. The format is \\\\server\\folder.")
+            : problem == NetworkProblem.unreachable ? @tr("{0} is not responding. Try checking the connection and the path.", path)
+            : problem == NetworkProblem.denied ? @tr("Access to {0} denied for this account. Try asking whoever manages it for access.", path)
+            : problem == NetworkProblem.other-account ? @tr("Connection to this server already open with another account. Try disconnecting it in File Explorer and repeating the operation.")
             : "";
     }
 }

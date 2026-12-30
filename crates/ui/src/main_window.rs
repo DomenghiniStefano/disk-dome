@@ -41,7 +41,6 @@ pub fn run() -> Result<(), slint::PlatformError> {
     // Only here, the app's own run: every other path keeps the silent browser (`commands::use_browser`).
     crate::commands::use_browser(crate::commands::Browser::system());
     crate::context_menu::use_shell(crate::context_menu::Shell::system());
-    crate::overview::use_tools(diskdome_platform::windows_tools::open);
     crate::file_actions::use_file_ops(std::sync::Arc::new(crate::file_queue::SystemFileOps));
     crate::folder_scan::use_shell(crate::folder_scan::Shell::system());
     crate::notices::use_notifier(crate::notices::system_notifier());

@@ -536,12 +536,17 @@ fn across(
         }
         return Err(failed.error);
     }
-    // The copy read first, the original last: the closest to its delete.
-    let copied = ops.bytes_of(target).ok();
-    let wanted = ops.bytes_of(from).ok();
-    if wanted.is_none() || copied != wanted {
+    // The copy read first, the original last: the closest to its delete. A size that cannot be read leaves the copy
+    // unchecked, a different one says the files changed; either way the copy goes and the original stays.
+    let (copied, wanted) = (ops.bytes_of(target), ops.bytes_of(from));
+    let checked = match (copied, wanted) {
+        (Ok(copied), Ok(wanted)) if copied == wanted => Ok(()),
+        (Ok(_), Ok(_)) => Err(FileError::Changed),
+        (Err(_), _) | (_, Err(_)) => Err(FileError::Unchecked),
+    };
+    if let Err(error) = checked {
         remove_copy(ops, target, &aside);
-        return Err(FileError::Changed);
+        return Err(error);
     }
     // Accepted: a file written into the original between this check and its delete goes with it, as in File Explorer.
     ops.delete_permanently(from, &aside)?;
@@ -608,6 +613,8 @@ mod tests {
         /// Meets an item someone made at the target meanwhile, after the look for conflicts: refused there, nothing
         /// made.
         TakenMeanwhile,
+        /// Copies whole, but no size can be read back (a destination that refuses reading what is written there).
+        Unreadable,
     }
 
     /// The bytes of the item someone makes at the target meanwhile.
@@ -807,7 +814,7 @@ mod tests {
                 return Err(failed(FileError::NameTaken, false));
             }
             match self.copying {
-                Copying::Whole => self.put(target, bytes, folder),
+                Copying::Whole | Copying::Unreadable => self.put(target, bytes, folder),
                 Copying::Short => self.put(target, bytes / 2, folder),
                 Copying::Grown => self.put(target, bytes + 1, folder),
                 Copying::FailsHalfWay => {
@@ -844,7 +851,10 @@ mod tests {
             let gained = match self.copying {
                 Copying::Short => bytes / 2,
                 Copying::Grown => bytes + 1,
-                Copying::Whole | Copying::FailsHalfWay | Copying::TakenMeanwhile => bytes,
+                Copying::Whole
+                | Copying::FailsHalfWay
+                | Copying::TakenMeanwhile
+                | Copying::Unreadable => bytes,
             };
             let there = items.get_mut(&existing).ok_or(FileError::NotFound)?;
             there.0 += gained;
@@ -868,6 +878,9 @@ mod tests {
         }
 
         fn bytes_of(&self, path: &Path) -> Result<u64, FileError> {
+            if matches!(self.copying, Copying::Unreadable) {
+                return Err(FileError::AccessDenied);
+            }
             self.items
                 .lock()
                 .expect("the items")
@@ -956,6 +969,23 @@ mod tests {
             &FileProgress::default(),
         );
         assert_eq!(outcome, Outcome::Failed(FileError::Changed));
+        assert_eq!(disk.bytes(FROM), Some(10));
+        assert_eq!(disk.bytes(MOVED), None);
+        assert!(!disk.heard().contains(&format!("delete {FROM}")));
+    }
+
+    /// A copy whose size cannot be read back cannot be checked: it is removed and the original kept, the failure said
+    /// as unchecked, not as files that changed.
+    #[test]
+    fn a_copy_that_cannot_be_checked_is_removed_and_the_original_kept() {
+        let disk = FakeDisk::with(&[(FROM, 10)], Copying::Unreadable);
+        let outcome = run(
+            &disk,
+            Act::Move,
+            &move_task(FROM, INTO, Conflict::KeepBoth),
+            &FileProgress::default(),
+        );
+        assert_eq!(outcome, Outcome::Failed(FileError::Unchecked));
         assert_eq!(disk.bytes(FROM), Some(10));
         assert_eq!(disk.bytes(MOVED), None);
         assert!(!disk.heard().contains(&format!("delete {FROM}")));

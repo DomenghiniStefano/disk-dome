@@ -19,6 +19,8 @@ use std::time::Duration;
 use diskdome_core::{SharedTree, Tree, category_of};
 use diskdome_platform::clipboard::ClipEffect;
 use diskdome_platform::places::system_places;
+use diskdome_platform::shell::{ShellCause, ShellError};
+use diskdome_platform::windows_tools::WindowsTool;
 use slint::{ComponentHandle, Weak};
 
 use crate::commands::{self, Command};
@@ -27,7 +29,7 @@ use crate::explore_tree::read;
 use crate::file_types::ui_category;
 use crate::generated::{
     CommandReason, ExploreApi, MainWindow, MenuEntry, MenuEntryKind, NoticeData, NoticeWhat,
-    SelectionApi, SelectionTexts,
+    SelectionApi, SelectionTexts, ShellApi, ShellProblem, ShellVerb,
 };
 use crate::scan_time::local_at;
 use crate::table_cells::{count_text, size_text, whole_count_text};
@@ -85,10 +87,12 @@ pub(crate) const LINE: &str = "\r\n";
 /// Between two cells of a copied list, which spreadsheets split on.
 pub(crate) const CELL: &str = "\t";
 
-/// A verb on one path or several; `true` when Windows took it.
-type OnPath = Box<dyn Fn(&Path) -> bool>;
-type OnPaths = Box<dyn Fn(&[PathBuf]) -> bool>;
-type OnFiles = Box<dyn Fn(&[PathBuf], ClipEffect) -> bool>;
+/// What Windows answered a verb: its cause when it did not run it.
+pub type Done = Result<(), ShellError>;
+/// A verb on one path or several.
+type OnPath = Box<dyn Fn(&Path) -> Done>;
+type OnPaths = Box<dyn Fn(&[PathBuf]) -> Done>;
+type OnFiles = Box<dyn Fn(&[PathBuf], ClipEffect) -> Done>;
 /// A command and the verb that runs it.
 type Handler = (Command, fn(&MainWindow));
 
@@ -100,35 +104,81 @@ pub struct Shell {
     pub show_in_explorer: OnPaths,
     pub properties: OnPath,
     pub open_terminal: OnPath,
-    pub set_text: Box<dyn Fn(&str) -> bool>,
+    pub set_text: Box<dyn Fn(&str) -> Done>,
     pub set_files: OnFiles,
+    /// A tool of Windows, from the Overview's Windows' space (§ 4.5); `false` when it did not open.
+    pub open_tool: Box<dyn Fn(WindowsTool) -> bool>,
 }
 
 impl Shell {
-    /// Windows' shell and clipboard.
+    /// Windows' shell, clipboard and tools.
     pub fn system() -> Self {
-        use diskdome_platform::{clipboard, shell};
+        use diskdome_platform::{clipboard, shell, windows_tools};
         Self {
-            open: Box::new(|path: &Path| shell::open(path).is_ok()),
+            open: Box::new(shell::open),
             show_in_explorer: Box::new(shell::show_in_explorer),
             properties: Box::new(shell::properties),
             open_terminal: Box::new(shell::open_terminal),
             set_text: Box::new(clipboard::set_text),
             set_files: Box::new(clipboard::set_files),
+            open_tool: Box::new(windows_tools::open),
         }
     }
 
     /// A shell that does nothing.
     pub fn silent() -> Self {
         Self {
-            open: Box::new(|_: &Path| true),
-            show_in_explorer: Box::new(|_: &[PathBuf]| true),
-            properties: Box::new(|_: &Path| true),
-            open_terminal: Box::new(|_: &Path| true),
-            set_text: Box::new(|_: &str| true),
-            set_files: Box::new(|_: &[PathBuf], _: ClipEffect| true),
+            open: Box::new(|_: &Path| Ok(())),
+            show_in_explorer: Box::new(|_: &[PathBuf]| Ok(())),
+            properties: Box::new(|_: &Path| Ok(())),
+            open_terminal: Box::new(|_: &Path| Ok(())),
+            set_text: Box::new(|_: &str| Ok(())),
+            set_files: Box::new(|_: &[PathBuf], _: ClipEffect| Ok(())),
+            open_tool: Box::new(|_: WindowsTool| true),
         }
     }
+}
+
+/// The platform's cause as the interface words it; none for a cancel, the user's own choice, which is never said.
+fn problem_of(cause: ShellCause) -> Option<ShellProblem> {
+    match cause {
+        ShellCause::NotFound => Some(ShellProblem::NotFound),
+        ShellCause::NoProgram => Some(ShellProblem::NoProgram),
+        ShellCause::AccessDenied => Some(ShellProblem::AccessDenied),
+        ShellCause::ClipboardBusy => Some(ShellProblem::ClipboardBusy),
+        ShellCause::Cancelled => None,
+        ShellCause::Other => Some(ShellProblem::Other),
+    }
+}
+
+/// Says in the window's notice that Windows did not run `verb` (§ 6.14), when `done` failed: the notice says the title,
+/// the cause and what to do, its details Windows' own message, which goes to the log too and never into a sentence. A
+/// cancel (a UAC prompt declined, Windows' own dialog closed) is the user's choice: the log only.
+pub(crate) fn report(window: &MainWindow, verb: ShellVerb, done: Done) {
+    let Err(error) = done else {
+        return;
+    };
+    let message = error.message();
+    eprintln!(
+        "context menu: Windows did not run {verb:?}: {:?} {message}",
+        error.cause
+    );
+    let Some(problem) = problem_of(error.cause) else {
+        return;
+    };
+    let api = window.global::<ShellApi>();
+    api.set_verb(verb);
+    api.set_problem(problem);
+    api.set_message(message.into());
+    notices::show(
+        window,
+        NoticeData {
+            what: NoticeWhat::ShellFailed,
+            verb,
+            problem,
+            ..Default::default()
+        },
+    );
 }
 
 thread_local! {
@@ -297,21 +347,19 @@ impl Target {
     }
 }
 
-/// Puts `lines` on the clipboard, one per line.
-fn copy_lines(lines: &[String]) {
-    if !(shell().set_text)(&lines.join(LINE)) {
-        eprintln!("context menu: the clipboard did not take the text");
-    }
+/// Puts `lines` on the clipboard, one per line; a failure is said as `verb`'s.
+fn copy_lines(window: &MainWindow, verb: ShellVerb, lines: &[String]) {
+    report(window, verb, (shell().set_text)(&lines.join(LINE)));
 }
 
-/// Opens each of `paths` with its program; one that does not open is logged.
-fn open_all(paths: &[PathBuf]) {
+/// Opens each of `paths` with its program, every one tried; the first that does not open is said.
+fn open_all(window: &MainWindow, paths: &[PathBuf]) {
     let shell = shell();
-    for path in paths {
-        if !(shell.open)(path) {
-            eprintln!("context menu: could not open {}", path.display());
-        }
-    }
+    let done = paths
+        .iter()
+        .map(|path| (shell.open)(path))
+        .fold(Ok(()), Result::and);
+    report(window, ShellVerb::Open, done);
 }
 
 /// Open (§ 6.5): up to 10 items at once, more after the question.
@@ -321,7 +369,7 @@ fn open(window: &MainWindow) {
     };
     let paths = target.paths();
     if paths.len() <= OPEN_WITHOUT_ASKING {
-        open_all(&paths);
+        open_all(window, &paths);
         return;
     }
     let api = window.global::<SelectionApi>();
@@ -333,16 +381,18 @@ fn open(window: &MainWindow) {
 /// Show in File Explorer: one window per folder, its items selected (§ 6.1).
 fn show_in_explorer(window: &MainWindow) {
     if let Some(target) = Target::now(window) {
-        show_paths(&target.paths());
+        report(
+            window,
+            ShellVerb::ShowInExplorer,
+            show_paths(&target.paths()),
+        );
     }
 }
 
 /// Shows `paths` in File Explorer, one window per folder, each item selected (also what a delete could not do,
-/// `crate::file_actions`).
-pub(crate) fn show_paths(paths: &[PathBuf]) {
-    if !(shell().show_in_explorer)(paths) {
-        eprintln!("context menu: File Explorer did not show every item");
-    }
+/// `crate::file_actions`, which keeps its own failure's notice in place of this one's).
+pub(crate) fn show_paths(paths: &[PathBuf]) -> Done {
+    (shell().show_in_explorer)(paths)
 }
 
 /// Open terminal here: in the folder, or in the file's folder.
@@ -350,10 +400,11 @@ fn open_terminal(window: &MainWindow) {
     let Some(target) = Target::now(window) else {
         return;
     };
-    let folder = target.folder();
-    if !(shell().open_terminal)(&folder) {
-        eprintln!("context menu: no terminal opened in {}", folder.display());
-    }
+    report(
+        window,
+        ShellVerb::OpenTerminal,
+        (shell().open_terminal)(&target.folder()),
+    );
 }
 
 /// Open in a new tab (§ 6.16): the folder, or the file's folder, walked in a closable tab of its own.
@@ -365,19 +416,19 @@ fn open_in_new_tab(window: &MainWindow) {
 
 /// Windows' Properties of the item.
 fn properties(window: &MainWindow) {
-    if let Some(path) = Target::now(window).and_then(|target| target.paths().into_iter().next())
-        && !(shell().properties)(&path)
-    {
-        eprintln!("context menu: no Properties for {}", path.display());
+    if let Some(path) = Target::now(window).and_then(|target| target.paths().into_iter().next()) {
+        report(window, ShellVerb::Properties, (shell().properties)(&path));
     }
 }
 
 /// Copy (Ctrl+C): the files, as File Explorer copies them (§ 6.5).
 fn copy(window: &MainWindow) {
-    if let Some(target) = Target::now(window)
-        && !(shell().set_files)(&target.paths(), ClipEffect::Copy)
-    {
-        eprintln!("context menu: the clipboard did not take the files");
+    if let Some(target) = Target::now(window) {
+        report(
+            window,
+            ShellVerb::Copy,
+            (shell().set_files)(&target.paths(), ClipEffect::Copy),
+        );
     }
 }
 
@@ -389,14 +440,18 @@ fn copy_path(window: &MainWindow) {
             .iter()
             .map(|path| path.display().to_string())
             .collect();
-        copy_lines(&lines);
+        copy_lines(window, ShellVerb::CopyPath, &lines);
     }
 }
 
 /// Copy name: one per line.
 fn copy_name(window: &MainWindow) {
     if let Some(target) = Target::now(window) {
-        copy_lines(&target.each(|tree, entry| tree.name(entry).to_owned()));
+        copy_lines(
+            window,
+            ShellVerb::Copy,
+            &target.each(|tree, entry| tree.name(entry).to_owned()),
+        );
     }
 }
 
@@ -416,7 +471,7 @@ fn copy_parent(window: &MainWindow) {
             .map(|folder| full_path(&target.root, &tree, folder).display().to_string())
             .collect()
     };
-    copy_lines(&lines);
+    copy_lines(window, ShellVerb::Copy, &lines);
 }
 
 /// Copy the selection as a list (§ 6.3), and the notice «12 rows copied».
@@ -426,8 +481,8 @@ fn copy_list_verb(window: &MainWindow) {
     };
     let texts = ListTexts::of(&window.global::<SelectionTexts>());
     let list = copy_list(&read(&target.tree), &target.root, &target.items, &texts);
-    if !(shell().set_text)(&list) {
-        eprintln!("context menu: the clipboard did not take the list");
+    if let Err(error) = (shell().set_text)(&list) {
+        report(window, ShellVerb::Copy, Err(error));
         return;
     }
     let rows = target.items.len() as u64;
@@ -576,10 +631,11 @@ pub fn install(window: &MainWindow) {
             explore::select(&window, &drive.name, &[]);
         }
     });
-    api.on_open_many_answered(|open| {
+    let weak = window.as_weak();
+    api.on_open_many_answered(move |open| {
         let paths = TO_OPEN.take();
-        if open {
-            open_all(&paths);
+        if open && let Some(window) = weak.upgrade() {
+            open_all(&window, &paths);
         }
     });
     refresh(window);

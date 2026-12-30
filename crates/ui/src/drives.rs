@@ -549,7 +549,7 @@ mod tests {
             start: "Start".into(),
             recent: "Recent".into(),
             choose_folder: "Choose a folder…".into(),
-            network_path: "Network path…".into(),
+            network_path: "Open network path…".into(),
             fast: "fast".into(),
             dot: " · ".into(),
             ..Default::default()
@@ -641,7 +641,7 @@ mod tests {
                 "emu-dome",
                 "",
                 "Choose a folder…",
-                "Network path…"
+                "Open network path…"
             ]
         );
         assert_eq!(
@@ -691,7 +691,10 @@ mod tests {
     #[test]
     fn without_drives_or_recent_the_picker_keeps_the_two_ways() {
         let entries = picker_entries(&[], &[], &texts(), icon);
-        assert_eq!(labels(&entries), ["", "Choose a folder…", "Network path…"]);
+        assert_eq!(
+            labels(&entries),
+            ["", "Choose a folder…", "Open network path…"]
+        );
         assert_eq!(
             entries[0].kind,
             MenuEntryKind::Separator,

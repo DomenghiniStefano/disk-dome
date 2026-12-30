@@ -470,7 +470,7 @@ component FilterPanelContent {
                         from: FilterPanelApi.size-from;
                         to: FilterPanelApi.size-to;
                         name: @tr("A size with its unit, e.g. 500 MB");
-                        problem: @tr("Write a number with its unit, e.g. 500 MB or 2 GB");
+                        problem: @tr("Invalid size. Try a number with its unit, e.g. 500 MB or 2 GB");
                         tooltip-host: root.tooltip-host;
                         typed(from, to) => {
                             return FilterPanelApi.size-typed(from, to);
@@ -537,7 +537,7 @@ component FilterPanelContent {
                         from: FilterPanelApi.modified-from;
                         to: FilterPanelApi.modified-to;
                         name: @tr("A day, a month or a year, e.g. 2026-11-01");
-                        problem: @tr("Write a day, a month or a year, e.g. 2026-11-01, 2026-11 or 2025");
+                        problem: @tr("Invalid date. Try a day, a month or a year, e.g. 2026-11-01, 2026-11 or 2025");
                         tooltip-host: root.tooltip-host;
                         typed(from, to) => {
                             return FilterPanelApi.dates-typed(from, to);
@@ -604,7 +604,7 @@ component FilterPanelContent {
                     variant: ButtonVariant.secondary;
                     size: ButtonSize.small;
                     enabled: FiltersApi.chips.length > 0;
-                    tooltip: FiltersApi.chips.length > 0 ? "" : @tr("Choose a filter first");
+                    tooltip: FiltersApi.chips.length > 0 ? "" : @tr("No filter chosen");
                     tooltip-host: root.tooltip-host;
                     clicked => {
                         root.saving = true;

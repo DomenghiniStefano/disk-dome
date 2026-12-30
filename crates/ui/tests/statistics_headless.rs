@@ -14,19 +14,20 @@ use std::time::Duration;
 
 use diskdome_core::{Keyed, LinkKind, Tree, VolumeFacts, attr};
 use diskdome_platform::accounts::AccountName;
+use diskdome_platform::shell::{ShellCause, ShellError};
 use diskdome_ui::generated::{
-    ExploreApi, FiltersApi, MainWindow, NavApi, Section, StatCard, StatisticsApi, TableKind,
-    TableRow,
+    ExploreApi, FiltersApi, MainWindow, NavApi, NoticeWhat, Section, ShellProblem, ShellVerb,
+    StatCard, StatisticsApi, TableKind, TableRow,
 };
 use diskdome_ui::table_cells::size_text;
-use diskdome_ui::{filters, owners};
+use diskdome_ui::{filters, notices, owners};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::only;
 use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::AccessibleRole;
 use slint::{ComponentHandle, Model, ModelRc};
 use support::scan::{GIB, open_main_with, scan_to_the_end, wait_until};
-use support::shell::fake_shell;
+use support::shell::{failing_shell, fake_shell};
 use support::tree::{add, empty};
 
 /// The hidden note's bytes: under 4 KB.
@@ -253,6 +254,22 @@ fn copy_the_numbers_gives_every_row_as_text() {
         )),
         "{text}"
     );
+}
+
+/// § 6.14: a clipboard «Copy the numbers» cannot take is said in the notice, as a copy of the selected items is.
+#[test]
+fn copy_the_numbers_failing_says_why() {
+    let (mut headless, window) = statistics_of_c(drive);
+    failing_shell(ShellError {
+        cause: ShellCause::ClipboardBusy,
+        os_code: 0,
+    });
+    window.global::<StatisticsApi>().invoke_copy_requested();
+    headless.settle();
+    let notice = notices::shown(&window);
+    assert_eq!(notice.what, NoticeWhat::ShellFailed);
+    assert_eq!(notice.verb, ShellVerb::Copy);
+    assert_eq!(notice.problem, ShellProblem::ClipboardBusy);
 }
 
 /// § 4.7: a walk keeps no link kinds, owners or volume facts: they say so instead of numbers.

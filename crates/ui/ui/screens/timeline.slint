@@ -109,7 +109,7 @@ export component TimelineScreen inherits Rectangle {
     if TimelineApi.counted && !TimelineApi.dated: EmptyState {
         width: 100%;
         height: 100%;
-        title: FiltersApi.filtering ? @tr("Nothing with these filters") : @tr("No file dates");
+        title: FiltersApi.filtering ? @tr("No results with these filters") : @tr("No file dates");
         description: FiltersApi.filtering ? @tr("No file that passes every filter has a modification date.") : @tr("No file on {0} has a modification date.", TimelineApi.drive);
         action: @tr("Open Explore");
         action-clicked => {

@@ -16,6 +16,7 @@ use diskdome_core::cleanup::{can_free_total, groups};
 use diskdome_core::views::places;
 use diskdome_core::{FileCategory, Tree};
 use diskdome_platform::windows_tools::WindowsTool;
+use diskdome_ui::explore;
 use diskdome_ui::explore_tree::read;
 use diskdome_ui::file_types::Highlight;
 use diskdome_ui::generated::{
@@ -23,7 +24,6 @@ use diskdome_ui::generated::{
 };
 use diskdome_ui::table_cells::{percent_text, size_text};
 use diskdome_ui::test_tree::CLUSTER;
-use diskdome_ui::{explore, overview};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::named;
 use dome_ui_headless::waits::PAST_BASE;
@@ -31,6 +31,7 @@ use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::PointerEventButton;
 use slint::{ComponentHandle, Model};
 use support::scan::{CAPACITY, FREE, GIB, WIDTH, open_main_with, scan_to_the_end, tab, wait_until};
+use support::shell::fake_shell;
 use support::tree::{add, empty};
 
 /// The project's `node_modules`: many one-byte files, each taking a whole cluster, so its size on disk (what Clean-up
@@ -205,10 +206,11 @@ fn show_drills_into_explore_with_the_item_selected() {
     assert_eq!(selected_in_explore(&window), ["node_modules"]);
 }
 
-/// § 4.5: a button of Windows' space opens its own tool of Windows, here the silent one the tests run with.
+/// § 4.5: a button of Windows' space opens its own tool of Windows, here through the fake shell.
 #[test]
 fn a_windows_space_button_opens_its_tool() {
     let (mut headless, window) = overview_of_c();
+    let heard = fake_shell();
     let button = buttons(&window)
         .into_iter()
         .find(|button| {
@@ -219,7 +221,7 @@ fn a_windows_space_button_opens_its_tool() {
         .expect("the hibernation file's «Power options»");
     button.mock_single_click(PointerEventButton::Left);
     headless.settle();
-    assert_eq!(overview::silent_tools(), [WindowsTool::PowerOptions]);
+    assert_eq!(heard.borrow().tools, [WindowsTool::PowerOptions]);
 }
 
 /// § 4.5: the small map is drawn at its card's size.

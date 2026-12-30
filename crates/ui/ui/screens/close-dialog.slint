@@ -14,7 +14,7 @@ export component CloseDialog inherits Rectangle {
         open <=> DeleteApi.close-shown;
         size: DialogSize.small;
         title: @tr("Close DiskDome while files are being deleted?");
-        description: @tr("Closing stops the action: the items not done yet stay where they are.");
+        description: @tr("Closing stops the operation: items not yet processed stay where they are.");
         actions: [
             { text: @tr("Stop and close"), variant: ButtonVariant.danger },
             { text: @tr("Keep working"), variant: ButtonVariant.secondary },

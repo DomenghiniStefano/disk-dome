@@ -5,7 +5,7 @@
 use slint::{ComponentHandle, SharedString};
 
 use crate::commands::{self, Command};
-use crate::generated::{AboutApi, AboutComponent, AboutPurpose, MainWindow};
+use crate::generated::{AboutApi, AboutComponent, AboutPurpose, MainWindow, ShellVerb};
 use crate::{context_menu, model};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -294,9 +294,11 @@ pub fn install(window: &MainWindow) {
     api.on_copy_requested(move || {
         if let Some(window) = weak.upgrade() {
             let text = report_text(&commands::windows_now()).replace('\n', context_menu::LINE);
-            if (context_menu::shell().set_text)(&text) {
+            let done = (context_menu::shell().set_text)(&text);
+            if done.is_ok() {
                 window.global::<AboutApi>().set_copied(true);
             }
+            context_menu::report(&window, ShellVerb::Copy, done);
         }
     });
     api.on_source_requested(commands::open_source);

@@ -853,8 +853,9 @@ fn move_answered(window: &MainWindow, confirm: bool) {
 }
 
 /// Looks, on a worker, for the items of the same names already in the destination, each with whether the Recycle Bin
-/// takes it whole; none, the move starts; else they are asked one at a time. A place that cannot be read is kept both:
-/// the job then fails on it and says why, touching nothing.
+/// takes it whole; none, the move starts; else they are asked one at a time. A destination that cannot be read for an
+/// item stops the whole move before anything moves: whether something is there is unknown, so every item is said as
+/// the move's failure, with the cause (`file_actions::refuse_move`).
 fn look_for_conflicts(window: &MainWindow, confirmed: Confirmed) {
     let ops = file_actions::ops();
     let weak = window.as_weak();
@@ -870,18 +871,20 @@ fn look_for_conflicts(window: &MainWindow, confirmed: Confirmed) {
             entries
                 .into_iter()
                 .map(|(entry, path)| {
-                    let found = ops.existing(&path, &into).ok().flatten().map(|existing| {
-                        let bytes = ops.bytes_of(&existing.path).ok();
-                        let limit = ops.recycle_bin_limit(&existing.path);
-                        let fits = bytes
-                            .zip(limit)
-                            .is_some_and(|(bytes, limit)| bytes <= limit);
-                        // A system place is known where it really is, not by how the path is spelled.
-                        let place = ops
-                            .real_path(&existing.path)
-                            .unwrap_or_else(|| existing.path.clone());
-                        let system = is_system_place(&place, existing.attributes);
-                        (existing, limit.is_some(), fits, system)
+                    let found = ops.existing(&path, &into).map(|found| {
+                        found.map(|existing| {
+                            let bytes = ops.bytes_of(&existing.path).ok();
+                            let limit = ops.recycle_bin_limit(&existing.path);
+                            let fits = bytes
+                                .zip(limit)
+                                .is_some_and(|(bytes, limit)| bytes <= limit);
+                            // A system place is known where it really is, not by how the path is spelled.
+                            let place = ops
+                                .real_path(&existing.path)
+                                .unwrap_or_else(|| existing.path.clone());
+                            let system = is_system_place(&place, existing.attributes);
+                            (existing, limit.is_some(), fits, system)
+                        })
                     });
                     (entry, found)
                 })
@@ -894,9 +897,25 @@ fn look_for_conflicts(window: &MainWindow, confirmed: Confirmed) {
             if !scan.still_shown() {
                 return;
             }
+            // One place that cannot be read stops the whole move: every item is said as not moved, those that could be
+            // read with the destination's cause, so the notice counts them all and «Try again» takes them all.
+            if let Some(cause) = found
+                .iter()
+                .find_map(|(_, found)| found.as_ref().err().cloned())
+            {
+                let refused = found
+                    .into_iter()
+                    .map(|(entry, found)| (entry, found.err().unwrap_or_else(|| cause.clone())))
+                    .collect();
+                file_actions::refuse_move(&window, scan.place(), &folder, dest, refused);
+                return;
+            }
             let mut decided = Vec::new();
             let mut conflicts = VecDeque::new();
-            for (entry, found) in found {
+            for (entry, found) in found
+                .into_iter()
+                .filter_map(|(entry, found)| Some((entry, found.ok()?)))
+            {
                 match found {
                     // A free place now is kept both if something takes it meanwhile: nothing is written over.
                     None => decided.push((entry, Conflict::KeepBoth)),

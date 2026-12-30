@@ -306,7 +306,7 @@ const FORBIDDEN: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 fn rename_error(name: &str) -> Option<String> {
     name.chars()
         .find(|c| FORBIDDEN.contains(c))
-        .map(|c| format!("A name can't contain {c}"))
+        .map(|c| format!("Character not allowed in a name: {c}"))
 }
 
 /// Wires the live table's rename: each change is checked as it is typed, Enter takes a valid name (the fake rows keep

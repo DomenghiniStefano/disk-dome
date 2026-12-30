@@ -62,6 +62,7 @@ import { OpenManyDialog } from "screens/open-many-dialog.slint";
 import { DeleteDialog } from "screens/delete-dialog.slint";
 import { SystemDeleteDialog } from "screens/delete-system-dialog.slint";
 import { ActionDetailsDialog } from "screens/action-details-dialog.slint";
+import { ShellDetailsDialog } from "screens/shell-details-dialog.slint";
 import { MoveDialog } from "screens/move-dialog.slint";
 import { ConflictDialog } from "screens/conflict-dialog.slint";
 import { SystemDialog } from "screens/system-dialog.slint";
@@ -231,6 +232,12 @@ export {
     ScanView,
 } from "screens/scan-api.slint";
 export { SelectionApi, SelectionTexts } from "screens/selection-api.slint";
+export {
+    ShellApi,
+    ShellProblem,
+    ShellVerb,
+    ShellWords,
+} from "screens/shell-api.slint";
 export {
     SettingsApi,
     SettingsChoice,
@@ -534,6 +541,12 @@ export component MainWindow inherits DomeWindow {
 
     // § 6.5 «Partly done»: what the last delete, rename or move could not do.
     ActionDetailsDialog {
+        width: 100%;
+        height: 100%;
+    }
+
+    // § 6.14: why the last verb of the selected items did not run.
+    ShellDetailsDialog {
         width: 100%;
         height: 100%;
     }

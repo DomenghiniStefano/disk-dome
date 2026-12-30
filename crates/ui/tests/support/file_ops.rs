@@ -86,6 +86,10 @@ pub struct FakeOps {
     pub existing: Mutex<Vec<(PathBuf, bool, u32)>>,
     /// The bytes a destination's volume has free; none set, any.
     pub free: Mutex<Option<u64>>,
+    /// The names whose place in a destination cannot be read, and what looking there answers.
+    pub unreadable: Mutex<Vec<(String, FileError)>>,
+    /// How many times a destination was looked into for an item of the same name.
+    pub looked: AtomicUsize,
 }
 
 impl FakeOps {
@@ -167,6 +171,14 @@ impl FakeOps {
             .lock()
             .expect("the existing items")
             .push((path, false, attributes));
+    }
+
+    /// Looking into a destination for `name` fails with `error`.
+    pub fn unreadable(&self, name: &str, error: FileError) {
+        self.unreadable
+            .lock()
+            .expect("the unreadable names")
+            .push((name.to_owned(), error));
     }
 
     /// The destinations' volume has `bytes` free.
@@ -265,7 +277,14 @@ impl FileOps for FakeOps {
     }
 
     fn existing(&self, from: &Path, into: &Path) -> Result<Option<Existing>, FileError> {
-        let path = into.join(name_of(from));
+        self.looked.fetch_add(1, Ordering::Relaxed);
+        let name = name_of(from);
+        let unreadable = self.unreadable.lock().expect("the unreadable names");
+        if let Some((_, error)) = unreadable.iter().find(|(there, _)| *there == name) {
+            return Err(error.clone());
+        }
+        drop(unreadable);
+        let path = into.join(name);
         let existing = self.existing.lock().expect("the existing items");
         let found = existing.iter().find(|(there, _, _)| *there == path);
         Ok(found.map(|&(_, folder, attributes)| Existing {

@@ -280,7 +280,7 @@ fn a_problems_reason_replaces_the_numbers_inside_the_card() {
     );
     let reason = named(
         &harness,
-        "Locked by BitLocker. Unlock it in File Explorer and try again.",
+        "Drive locked by BitLocker. Try unlocking it in File Explorer.",
         AccessibleRole::Text,
     );
     assert_eq!(reason.len(), 1, "the problem's reason");

@@ -354,7 +354,7 @@ fn a_saved_filter_waits_for_a_scan_then_applies() {
     assert!(!waiting.is_empty());
     for row in &waiting {
         assert!(row.disabled, "{}", row.label);
-        assert_eq!(row.shortcut, "Scan the drive first", "{}", row.label);
+        assert_eq!(row.shortcut, "Drive not scanned yet", "{}", row.label);
     }
     headless.key(Key::Escape);
     headless.wait(PAST_FAST);

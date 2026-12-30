@@ -6,7 +6,8 @@
 //! screen writes the sentences. The small map is a second `MapView` over Explore's map colours, drawn at the card's size
 //! with Explore's map options (`explore_map::options`). A folder or a file drills into Explore (`navigation::drill`); a
 //! file type is highlighted in Explore's map (`explore::highlight`). A row of Windows' space opens Windows' own tool,
-//! never elevated (rule 4, `diskdome_platform::windows_tools`). Nothing here deletes, moves or renames anything (rule 3).
+//! never elevated (rule 4, `diskdome_platform::windows_tools`, reached through `context_menu::Shell`). Nothing here
+//! deletes, moves or renames anything (rule 3).
 //!
 //! `counting::refresh_shown` shows it wherever what it shows may change: a section or a tab shown (`navigation`), a scan
 //! shown or a filter counted (`explore`). Each drive keeps its last count, shown at once while its scan, the scan's edits
@@ -15,7 +16,7 @@
 //! the file types): hundreds of milliseconds on 14 million entries, so off the interface's thread. `forget` lets a
 //! closed or rescanned drive's tree go.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -140,32 +141,9 @@ pub(crate) struct Overview {
     legend_room: f32,
 }
 
-/// Opens a tool of Windows: `false` when it did not open.
-pub type ToolOpener = fn(WindowsTool) -> bool;
-
 thread_local! {
     // shortcut: one Overview per thread, the main window's, as one Explore (`explore::EXPLORER`).
     static OVERVIEW: RefCell<Option<Overview>> = const { RefCell::new(None) };
-    static OPEN_TOOL: Cell<ToolOpener> = const { Cell::new(silent_tool) };
-    static SILENT_TOOLS: RefCell<Vec<WindowsTool>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Makes `open` the way Windows' tools open, on this thread: the system's only from the app's own run
-/// (`main_window::run`); everywhere else a silent one, so no test opens a window of Windows.
-// shortcut: its own injection, not a field of `context_menu::Shell`, while the file actions' work owns that file; merge
-// it there once both have landed.
-pub fn use_tools(open: ToolOpener) {
-    OPEN_TOOL.set(open);
-}
-
-/// The tools the silent opener was asked to open on this thread, in order.
-pub fn silent_tools() -> Vec<WindowsTool> {
-    SILENT_TOOLS.with_borrow(Clone::clone)
-}
-
-fn silent_tool(tool: WindowsTool) -> bool {
-    SILENT_TOOLS.with_borrow_mut(|tools| tools.push(tool));
-    true
 }
 
 fn with<T>(act: impl FnOnce(&mut Overview) -> T) -> Option<T> {
@@ -242,7 +220,8 @@ pub fn install(window: &MainWindow) {
     });
     api.on_tool_opened(|part| {
         let tool = tool(part);
-        if !OPEN_TOOL.get()(tool) {
+        // Through the app's shell: Windows' own only from the app's run, silent in every test.
+        if !(crate::context_menu::shell().open_tool)(tool) {
             eprintln!("overview: Windows did not open {tool:?}");
         }
     });

@@ -452,7 +452,7 @@ meet.
   - Progress bar: «Scanning C:, 62 percent, reading the index.»
   - Chart: «Calendar, 365 days; Enter opens the table of values.»
   - Announcement, polite: «C: scanned: 3,789,066 files.» · «3 items moved to the Recycle Bin, 4.2 GB freed.»
-  - Announcement, assertive: errors only: «The scan stopped because of an error.»
+  - Announcement, assertive: errors only: «Error during the scan.»
 
 - Text scale: Windows' «Text size» setting is not applied by Slint; DiskDome reads it and multiplies the type
   steps ⟨to verify⟩, layouts grow with it (no fixed heights for wrapping text).

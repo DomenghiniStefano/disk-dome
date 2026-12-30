@@ -41,7 +41,7 @@ export component SystemDeleteDialog inherits Rectangle {
 
         if DeleteApi.locked-files: InfoBar {
             kind: NoticeKind.info;
-            text: @tr("The page file and the hibernation file are usually locked while Windows runs: shrink them in Windows' settings, under virtual memory and hibernation.");
+            text: @tr("The page file and the hibernation file are usually locked while Windows runs. Try shrinking them in Windows' settings, under virtual memory and hibernation.");
         }
     }
 }

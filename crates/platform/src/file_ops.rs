@@ -69,6 +69,9 @@ pub enum FileError {
     /// The files changed in the meantime: something new in a folder being deleted, or the place an item is restored
     /// to is taken.
     Changed,
+    /// A copy to another volume could not be checked against its original: one of their sizes could not be read. The
+    /// copy is removed and the original stays (rule 3).
+    Unchecked,
     /// The caller asked to stop ([`FileProgress::stop`]).
     Stopped,
     /// The shell took the item but the Recycle Bin holds no record of it: Windows deleted it for good (after its own

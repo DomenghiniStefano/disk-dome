@@ -73,6 +73,7 @@ fn problem_of(error: &FileError) -> (ActionProblem, String) {
         FileError::VolumeGone => ActionProblem::Gone,
         FileError::NotFound => ActionProblem::NotFound,
         FileError::Changed => ActionProblem::Changed,
+        FileError::Unchecked => ActionProblem::Unchecked,
         FileError::Stopped => ActionProblem::Stopped,
         FileError::NotRecycled => ActionProblem::NotRecycled,
         FileError::NoSpace { .. } => ActionProblem::NoSpace,
@@ -96,6 +97,7 @@ fn problem_of(error: &FileError) -> (ActionProblem, String) {
             | FileError::VolumeGone
             | FileError::NotFound
             | FileError::Changed
+            | FileError::Unchecked
             | FileError::Stopped
             | FileError::AfterReplace { .. }
             | FileError::NotReplaced { .. }
@@ -179,7 +181,15 @@ pub(super) fn show_failed() {
                 .collect()
         })
     });
-    if !paths.is_empty() {
-        context_menu::show_paths(&paths);
+    // A failure here stays in the log: the action's notice, with its «Try again», keeps its place (§ 6.14), and its
+    // details already list each item with why it failed.
+    if !paths.is_empty()
+        && let Err(error) = context_menu::show_paths(&paths)
+    {
+        eprintln!(
+            "file actions: File Explorer did not show what failed: {:?} {}",
+            error.cause,
+            error.message()
+        );
     }
 }

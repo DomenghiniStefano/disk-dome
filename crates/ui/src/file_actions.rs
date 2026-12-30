@@ -45,7 +45,7 @@ use crate::explore_tree::{in_tree, read};
 use crate::file_queue::{self, Act, FileOps, NoFileOps, Outcome, Running, Task, To};
 use crate::generated::{
     DeleteApi, MainWindow, NoticeData, NoticeRowAction, NoticeWhat, Operation, OperationKind,
-    OperationState,
+    OperationState, ShellApi,
 };
 use crate::notices::{self, NoticeAction};
 use crate::table_cells::{size_text, whole_count_text};
@@ -385,6 +385,61 @@ pub(crate) fn move_into(
             }
         });
     }
+}
+
+/// A move stopped before anything moved (§ 6.5 Move to…, § 6.14): the destination could not be read for one of the
+/// items, so whether an item of the same name is there is unknown. Every item of the move comes in `refused` with its
+/// cause and is said as the move's failure, its details and «Try again» kept as a job's end keeps them; «Try again»
+/// moves them keeping both names if one is there by then (rule 3).
+pub(crate) fn refuse_move(
+    window: &MainWindow,
+    (drive, root, tree): (String, PathBuf, &SharedTree),
+    folder: &Path,
+    dest: u32,
+    refused: Vec<(u32, FileError)>,
+) {
+    let failed: Vec<Failure> = {
+        let shown = read(tree);
+        refused
+            .into_iter()
+            .filter(|&(entry, _)| in_tree(&shown, entry))
+            .map(|(entry, error)| Failure {
+                entry,
+                name: shown.name(entry).to_owned(),
+                path: context_menu::full_path(&root, &shown, entry),
+                to: To::Folder {
+                    folder: folder.to_path_buf(),
+                    choice: Conflict::KeepBoth,
+                },
+                error,
+            })
+            .collect()
+    };
+    if failed.is_empty() {
+        return;
+    }
+    let count = failed.len();
+    let notice = NoticeData {
+        what: NoticeWhat::MoveFailed,
+        drive: drive.as_str().into(),
+        place: folder.display().to_string().into(),
+        count: to_int(count),
+        count_text: whole_count_text(count as u64).into(),
+        total_text: whole_count_text(count as u64).into(),
+        ..NoticeData::default()
+    };
+    failures::show_failures(window, Act::Move, &failed);
+    STATE.with_borrow_mut(|state| {
+        state.failures = Some(Failures {
+            act: Act::Move,
+            drive,
+            root,
+            tree: Arc::downgrade(tree),
+            dest,
+            items: failed,
+        });
+    });
+    notices::show(window, notice);
 }
 
 /// Runs `tasks` on a worker, `items` pending in Explore, a row in the status bar (none for a rename, done at once), the
@@ -824,7 +879,7 @@ fn notice_of(job: &Job) -> NoticeData {
 }
 
 /// The notices' actions: «Undo» on a Recycle Bin's result (that action only); «Show details», «Try again» and «Show in
-/// File Explorer» on a failure's.
+/// File Explorer» on a failure's, a verb's failure's «Show details» too (`crate::context_menu`).
 fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) {
     match (notice.what, action) {
         (NoticeWhat::Recycled | NoticeWhat::Renamed | NoticeWhat::Moved, NoticeAction::Main) => {
@@ -851,6 +906,9 @@ fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) 
             NoticeWhat::RecycleFailed | NoticeWhat::DeleteFailed | NoticeWhat::MoveFailed,
             NoticeAction::Row(NoticeRowAction::Show),
         ) => failures::show_failed(),
+        (NoticeWhat::ShellFailed, NoticeAction::Main) => {
+            window.global::<ShellApi>().set_details_shown(true);
+        }
         (
             NoticeWhat::None
             | NoticeWhat::ScanDone
@@ -872,6 +930,7 @@ fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) 
             | NoticeWhat::RescanFailed,
             NoticeAction::Main | NoticeAction::Row(_),
         ) => {}
+        (NoticeWhat::ShellFailed, NoticeAction::Row(_)) => {}
         (NoticeWhat::UndoFailed | NoticeWhat::LeftInBin, NoticeAction::Row(_)) => {}
     }
 }

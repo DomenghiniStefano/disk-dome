@@ -25,16 +25,16 @@ export component ActionDetailsDialog inherits Rectangle {
         open <=> DeleteApi.details-shown;
         size: DialogSize.normal;
         title: DeleteApi.details-kind == ActionKind.permanent
-            ? @tr("{n} item was not deleted" | "{n} items were not deleted" % root.count)
-            : DeleteApi.details-kind == ActionKind.rename ? @tr("The item was not renamed")
-            : DeleteApi.details-kind == ActionKind.move ? @tr("{n} item was not moved" | "{n} items were not moved" % root.count)
-            : @tr("{n} item was not moved to the Recycle Bin" | "{n} items were not moved to the Recycle Bin" % root.count);
+            ? @tr("Error deleting {n} item" | "Error deleting {n} items" % root.count)
+            : DeleteApi.details-kind == ActionKind.rename ? @tr("Error renaming the item")
+            : DeleteApi.details-kind == ActionKind.move ? @tr("Error moving {n} item" | "Error moving {n} items" % root.count)
+            : @tr("Error moving {n} item to the Recycle Bin" | "Error moving {n} items to the Recycle Bin" % root.count);
         actions: [
             {
                 text: @tr("Try again"),
                 variant: ButtonVariant.primary,
                 disabled: !DeleteApi.details-retry,
-                reason: @tr("An undo is not tried again: put the items back by hand"),
+                reason: @tr("Retry not available for an undo. Try putting the items back by hand."),
             },
             { text: @tr("Show in File Explorer"), variant: ButtonVariant.secondary },
             { text: @tr("Close"), variant: ButtonVariant.secondary },

@@ -1,6 +1,6 @@
 // The Start tab (§ 6.16, § 2.2 «Empty» and «First launch»): «What do you want to analyze?», what DiskDome does in one
 // sentence, every drive of this PC as a card with Windows' numbers (the recommended one holds the only primary button),
-// the recent folders and network paths as cards after them, «Choose a folder…» and «Network path…», and the scan
+// the recent folders and network paths as cards after them, «Choose a folder…» and «Open network path…», and the scan
 // mode's line. A card's «Scan» asks Rust (`DrivesApi`).
 //
 // Not done: «How it works» in three steps (its words are only on the canvas, artboard «Inizio») and the drop target
@@ -68,7 +68,7 @@ export component StartScreen inherits EmptyState {
         }
 
         Button {
-            text: @tr("Network path…");
+            text: @tr("Open network path…");
             icon: Icons.network;
             clicked => {
                 DrivesApi.network-path-requested();

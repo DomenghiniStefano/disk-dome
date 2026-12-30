@@ -184,16 +184,16 @@ export global CommandTexts {
     // Why it cannot run now, said in its tooltip and beside it in the palette; empty when it can.
     public pure function reason(reason: CommandReason) -> string {
         return reason == CommandReason.not-yet ? @tr("Not available yet")
-            : reason == CommandReason.scan-first ? @tr("Scan the drive first")
-            : reason == CommandReason.nothing-back ? @tr("Nothing to go back to")
-            : reason == CommandReason.nothing-forward ? @tr("Nothing to go forward to")
+            : reason == CommandReason.scan-first ? @tr("Drive not scanned yet")
+            : reason == CommandReason.nothing-back ? @tr("No previous view")
+            : reason == CommandReason.nothing-forward ? @tr("No next view")
             : reason == CommandReason.scan-running ? @tr("The scan is running")
             : reason == CommandReason.no-scan-running ? @tr("No scan is running")
-            : reason == CommandReason.select-first ? @tr("Select an item")
+            : reason == CommandReason.select-first ? @tr("No item selected")
             : reason == CommandReason.one-at-a-time ? @tr("One item at a time")
-            : reason == CommandReason.filters-counting ? @tr("Wait: the filters are still counting what they hide")
+            : reason == CommandReason.filters-counting ? @tr("The filters are still counting what they hide")
             : reason == CommandReason.nothing-to-undo ? @tr("Nothing to undo")
-            : reason == CommandReason.file-action-running ? @tr("Wait: files of this drive are being deleted")
+            : reason == CommandReason.file-action-running ? @tr("Files of this drive are being deleted")
             : reason == CommandReason.tab-stays-open ? @tr("This tab stays open")
             : reason == CommandReason.tab-at-end ? @tr("The tab cannot move further that way")
             : "";

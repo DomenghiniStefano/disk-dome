@@ -17,7 +17,7 @@ use diskdome_platform::summaries::{self, APP, Kept, SavedScan};
 use slint::{ComponentHandle, SharedString, Timer, TimerMode};
 
 use crate::generated::{
-    Drive, MainWindow, NoticeApi, NoticeData, NoticeWhat, SettingsSection, SummariesApi,
+    Drive, MainWindow, NoticeApi, NoticeData, NoticeWhat, SettingsSection, ShellVerb, SummariesApi,
     SummaryKept, SummaryRow,
 };
 use crate::scan_time::{LocalTime, local_time};
@@ -336,12 +336,17 @@ pub fn install(window: &MainWindow) {
         delete_for_good(&scans);
         changed(&window);
     });
-    api.on_folder_opened(|| {
+    let weak = window.as_weak();
+    api.on_folder_opened(move || {
         let base = STATE.with_borrow(|state| state.store.as_ref().map(|store| store.base.clone()));
         if let Some(base) = base
-            && !(crate::context_menu::shell().open)(&base.join(APP))
+            && let Some(window) = weak.upgrade()
         {
-            eprintln!("summaries: DiskDome's folder was not opened");
+            crate::context_menu::report(
+                &window,
+                ShellVerb::Open,
+                (crate::context_menu::shell().open)(&base.join(APP)),
+            );
         }
     });
 }

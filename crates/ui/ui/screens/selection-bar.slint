@@ -1,5 +1,5 @@
 // SelectionBar (§ 2.1, § 6.1): the right of Explore's bar, the selection and what can be done with it. Nothing
-// selected: «Select a file or folder to see what you can do with it». One item: its swatch (a file's category colour;
+// selected: «No item selected». One item: its swatch (a file's category colour;
 // a folder, which has no colour of its own, its icon), name and size. Several: «2 items · 349 GB», «1 already
 // included», a warning «1 system item» and the ghost `x` «Clear selection (Esc)». Then «Show» (Show in File Explorer),
 // the Recycle Bin and «⋯», the menu of the selected items; their states and reasons are the command list's
@@ -53,7 +53,7 @@ export component SelectionBar inherits HorizontalLayout {
     spacing: Size.tool-gap;
 
     if root.count == 0: Label {
-        text: @tr("Select a file or folder to see what you can do with it");
+        text: @tr("No item selected");
         step: TypeStep.caption;
         tone: InkTone.faint;
     }
@@ -87,7 +87,7 @@ export component SelectionBar inherits HorizontalLayout {
     // § 6.1: selected items the filters or the search hide stay selected, shown apart; with only those, «Nothing
     // visible».
     if root.count > 0 && FiltersApi.hidden >= root.count: Label {
-        text: @tr("Nothing visible");
+        text: @tr("No visible item");
         step: TypeStep.caption;
         tone: InkTone.muted;
     }

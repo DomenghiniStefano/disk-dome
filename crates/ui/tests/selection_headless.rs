@@ -3,7 +3,8 @@
 //! their reason, the status bar counts the selection with a nested item counted once, the bar counts a drive root's
 //! `Recovery` as a system item, the menu asked for has the
 //! several items' header, the list copied is a table in the order on screen, and Open asks before opening more than
-//! 10 items. Every verb reaches a fake shell: no window opens and the session's clipboard is never touched.
+//! 10 items; a verb Windows does not run says why in the notice and its details (§ 6.14). Every verb reaches a fake
+//! shell: no window opens and the session's clipboard is never touched.
 
 #![cfg(feature = "kit")]
 
@@ -13,17 +14,20 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use diskdome_core::Tree;
+use diskdome_platform::shell::{ShellCause, ShellError};
 use diskdome_ui::commands::{self, Command, CommandState};
 use diskdome_ui::generated::{
-    CommandReason, ExploreApi, ItemSource, MainWindow, MenuEntryKind, SelectionApi,
+    CommandReason, ExploreApi, ItemSource, MainWindow, MenuEntryKind, NoticeApi, NoticeWhat,
+    NoticeWords, SelectionApi, ShellApi, ShellProblem, ShellVerb,
 };
+use diskdome_ui::notices;
 use diskdome_ui::table_cells::size_text;
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::named;
 use i_slint_backend_testing::AccessibleRole;
 use slint::{ComponentHandle, Model};
 use support::scan::{GIB, open_main, open_main_with, scan_to_the_end, select, show_files, tab};
-use support::shell::{Heard, fake_shell};
+use support::shell::{Heard, failing_shell, fake_shell};
 use support::tree::{add, empty};
 
 /// The entries of the fake walk's tree (`support::scan::found`), in the order they were pushed.
@@ -192,6 +196,94 @@ fn open_asks_before_opening_more_than_ten_items() {
 
     api.invoke_open_many_answered(true);
     assert_eq!(heard.borrow().opened.len(), MANY, "«Open» opens every item");
+}
+
+/// Windows' own «no program is associated» error code, whatever its message says on this PC.
+const NO_ASSOCIATION: u32 = 1155;
+
+/// Windows' own «the operation was cancelled by the user» code.
+const CANCELLED: u32 = 1223;
+
+/// `command` run on `entry` alone with every verb of the shell failing with `error`.
+fn run_failing(entry: u32, command: Command, error: ShellError) -> (Headless, MainWindow) {
+    let (mut headless, window, _heard, drive) = scanned();
+    failing_shell(error);
+    select(&mut headless, &window, &drive, &[entry]);
+    commands::run(&window, command);
+    headless.settle();
+    (headless, window)
+}
+
+/// § 6.14: an item Windows does not open is said in the notice: the verb's title, the cause and what to do; its «Show
+/// details» shows Windows' own message.
+#[test]
+fn an_item_windows_does_not_open_says_why() {
+    let error = ShellError {
+        cause: ShellCause::NoProgram,
+        os_code: NO_ASSOCIATION,
+    };
+    let (mut headless, window) = run_failing(PHOTO, Command::Open, error);
+
+    let notice = notices::shown(&window);
+    assert_eq!(notice.what, NoticeWhat::ShellFailed);
+    assert_eq!(notice.verb, ShellVerb::Open);
+    assert_eq!(
+        window.global::<NoticeWords>().invoke_text(notice.clone()),
+        "Error opening the file. No program is associated with this file type. Try choosing one in File Explorer."
+    );
+    window.global::<NoticeApi>().invoke_acted(notice);
+    headless.settle();
+    let api = window.global::<ShellApi>();
+    assert!(api.get_details_shown(), "«Show details» opens the details");
+    assert_eq!(api.get_message(), error.message().as_str());
+}
+
+/// § 6.14: a clipboard another program holds is said as «Copy full path»'s failure, with what to do; without Windows'
+/// code there is no Windows message.
+#[test]
+fn a_busy_clipboard_says_the_path_was_not_copied() {
+    let error = ShellError {
+        cause: ShellCause::ClipboardBusy,
+        os_code: 0,
+    };
+    let (_headless, window) = run_failing(USERS, Command::CopyPath, error);
+
+    let notice = notices::shown(&window);
+    assert_eq!(notice.what, NoticeWhat::ShellFailed);
+    assert_eq!(notice.problem, ShellProblem::ClipboardBusy);
+    assert_eq!(
+        window.global::<NoticeWords>().invoke_text(notice),
+        "Error copying the path. Clipboard in use by another program. Try again."
+    );
+    assert_eq!(window.global::<ShellApi>().get_message(), "");
+}
+
+/// § 6.14: an item gone is not File Explorer failing: Show in File Explorer says the item was not found.
+#[test]
+fn a_gone_item_is_not_file_explorer_failing() {
+    let error = ShellError {
+        cause: ShellCause::NotFound,
+        os_code: 0,
+    };
+    let (_headless, window) = run_failing(PHOTO, Command::ShowInExplorer, error);
+
+    let notice = notices::shown(&window);
+    assert_eq!(notice.verb, ShellVerb::ShowInExplorer);
+    assert_eq!(
+        window.global::<NoticeWords>().invoke_text(notice),
+        "Error showing the item. Item not found. Try scanning the drive again."
+    );
+}
+
+/// A UAC prompt declined or Windows' own dialog cancelled is the user's choice: no notice.
+#[test]
+fn a_cancel_says_nothing() {
+    let error = ShellError {
+        cause: ShellCause::Cancelled,
+        os_code: CANCELLED,
+    };
+    let (_headless, window) = run_failing(PHOTO, Command::Open, error);
+    assert_ne!(notices::shown(&window).what, NoticeWhat::ShellFailed);
 }
 
 /// § 6.5: «Cancel» opens nothing.

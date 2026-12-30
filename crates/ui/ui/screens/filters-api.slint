@@ -93,19 +93,19 @@ export global FiltersApi {
 export global FiltersTexts {
     // What is wrong and what to write (§ 6.6, Errors).
     public pure function problem(problem: FilterProblem, word: string, hint: string) -> string {
-        return problem == FilterProblem.unknown-key ? @tr("\"{0}\" is not a filter. Use ext:, type:, size:, modified:, age:, attr:, owner: or path:", word)
-            : problem == FilterProblem.unknown-key-like ? @tr("\"{0}\" is not a filter. Did you mean \"{1}\"?", word, hint)
-            : problem == FilterProblem.empty-value ? @tr("\"{0}\" needs a value after the colon", word)
+        return problem == FilterProblem.unknown-key ? @tr("Unknown filter \"{0}\". Available filters: ext:, type:, size:, modified:, age:, attr:, owner: or path:", word)
+            : problem == FilterProblem.unknown-key-like ? @tr("Unknown filter \"{0}\". Did you mean \"{1}\"?", word, hint)
+            : problem == FilterProblem.empty-value ? @tr("Missing value after the colon in \"{0}\"", word)
             : problem == FilterProblem.bad-extension ? @tr("ext: an extension without the dot, e.g. ext:mp4")
             : problem == FilterProblem.unknown-type ? @tr("type: one of the file types, e.g. type:video")
             : problem == FilterProblem.bad-size ? @tr("size: a number with its unit, e.g. size:>1GB")
             : problem == FilterProblem.bad-date ? @tr("modified: a year, a month or a day, e.g. modified:<2024")
             : problem == FilterProblem.bad-age ? @tr("age: a number with d, w, m or y, e.g. age:>1y")
             : problem == FilterProblem.unknown-attribute ? @tr("attr: hidden, system, online, link, compressed, readonly, encrypted, temporary or sparse")
-            : problem == FilterProblem.not-excludable ? @tr("The minus works on attr: and path: only")
-            : problem == FilterProblem.no-alternatives ? @tr("\"{0}\" takes one value: write it without commas", word)
-            : problem == FilterProblem.bad-pattern ? @tr("Not a regular expression: check its brackets and escapes")
-            : problem == FilterProblem.pattern-too-large ? @tr("This regular expression is too large: make it shorter")
+            : problem == FilterProblem.not-excludable ? @tr("Minus sign valid for attr: and path: only")
+            : problem == FilterProblem.no-alternatives ? @tr("Only one value allowed for \"{0}\". Try writing it without commas.", word)
+            : problem == FilterProblem.bad-pattern ? @tr("Invalid regular expression. Try checking its brackets and escapes.")
+            : problem == FilterProblem.pattern-too-large ? @tr("Regular expression too large. Try making it shorter.")
             : "";
     }
 

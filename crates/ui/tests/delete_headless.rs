@@ -14,6 +14,7 @@ use std::sync::{Arc, RwLock};
 
 use diskdome_core::attr;
 use diskdome_platform::file_ops::FileError;
+use diskdome_platform::shell::{ShellCause, ShellError};
 use diskdome_ui::commands::{self, Command, CommandState};
 use diskdome_ui::generated::{
     ActionProblem, CheckboxState, CommandReason, DeleteApi, DeleteBlock, DeleteKind, DeleteSpecial,
@@ -28,6 +29,7 @@ use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 use support::file_ops::{HOLDER, at_root, done, scanned, size_of};
 use support::scan::{GIB, select, show_files, wait_on_workers, wait_until};
+use support::shell::failing_shell;
 use support::tree::{add, empty};
 
 /// The entries of the fake walk's tree (`support::scan::found`), in the order they were pushed.
@@ -396,6 +398,27 @@ fn try_again_does_what_failed() {
     assert!(!api.get_shown(), "nothing is asked again");
     assert_eq!(ops.recycled(), vec![at_root("Users")]);
     assert_eq!(size_of(&drive, ROOT), GIB, "only pagefile.sys is left");
+}
+
+/// § 6.14: «Show in File Explorer» on what failed that File Explorer cannot show keeps the action's notice, with its
+/// «Try again», in place: no notice of the shell's takes it.
+#[test]
+fn show_in_explorer_failing_keeps_the_action_notice() {
+    let (mut headless, window, ops, drive) = scanned();
+    ops.fail("Users");
+    ask_recycle(&mut headless, &window, &drive, &[USERS]);
+    window.global::<DeleteApi>().invoke_answered(true);
+    done(&mut headless);
+    failing_shell(ShellError {
+        cause: ShellCause::NotFound,
+        os_code: 0,
+    });
+    window.global::<DeleteApi>().invoke_show_failed_requested();
+    headless.settle();
+    assert_eq!(
+        window.global::<NoticeApi>().get_notice().what,
+        NoticeWhat::RecycleFailed
+    );
 }
 
 /// § 6.14: an item Windows deleted for good instead of recycling it is gone from the tree, said as not recycled, and not

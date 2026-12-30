@@ -162,7 +162,7 @@ export component ExploreScreen inherits Rectangle {
             height: 100%;
             icon: FiltersApi.only-search ? Icons.search : Icons.filter;
             media: EmptyStateMedia.icon;
-            title: FiltersApi.only-search ? @tr("No matches") : @tr("Nothing with these filters");
+            title: FiltersApi.only-search ? @tr("No matches") : @tr("No results with these filters");
             description: FiltersApi.only-search ? @tr("Nothing matches “{0}” on {1}", FiltersApi.searched, FiltersApi.drive) : @tr("No file on this drive passes every filter.");
             action: FiltersApi.only-search ? @tr("Clear search") : @tr("Change the filters");
             action-enabled: FiltersApi.only-search;

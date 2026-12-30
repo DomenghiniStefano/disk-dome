@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 
+use crate::shell::ShellError;
+
 /// What a paste of files does to the originals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClipEffect {
@@ -111,7 +113,7 @@ fn dropped_files(block: &[u8]) -> Option<Vec<Vec<u16>>> {
 
 /// Puts `text` on the clipboard, replacing what was there.
 #[cfg(windows)]
-pub fn set_text(text: &str) -> bool {
+pub fn set_text(text: &str) -> Result<(), ShellError> {
     use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 
     let bytes: Vec<u8> = text
@@ -124,21 +126,19 @@ pub fn set_text(text: &str) -> bool {
 
 /// Puts text on the clipboard: not on this platform yet.
 #[cfg(not(windows))]
-pub fn set_text(_text: &str) -> bool {
-    false
+pub fn set_text(_text: &str) -> Result<(), ShellError> {
+    Err(crate::shell::UNSUPPORTED)
 }
 
 /// Puts files on the clipboard as File Explorer does: Explorer, the desktop and DiskDome paste them, and a cut tells
 /// the paste to move them.
 #[cfg(windows)]
-pub fn set_files(paths: &[PathBuf], effect: ClipEffect) -> bool {
+pub fn set_files(paths: &[PathBuf], effect: ClipEffect) -> Result<(), ShellError> {
     use std::os::windows::ffi::OsStrExt;
 
     use windows_sys::Win32::System::Ole::{CF_HDROP, DROPEFFECT_COPY, DROPEFFECT_MOVE};
 
-    let Some(preferred) = win::preferred_effect_format() else {
-        return false;
-    };
+    let preferred = win::preferred_effect_format().ok_or_else(win::refused)?;
     let wide: Vec<Vec<u16>> = paths
         .iter()
         .map(|path| path.as_os_str().encode_wide().collect())
@@ -155,8 +155,8 @@ pub fn set_files(paths: &[PathBuf], effect: ClipEffect) -> bool {
 
 /// Puts files on the clipboard: not on this platform yet.
 #[cfg(not(windows))]
-pub fn set_files(_paths: &[PathBuf], _effect: ClipEffect) -> bool {
-    false
+pub fn set_files(_paths: &[PathBuf], _effect: ClipEffect) -> Result<(), ShellError> {
+    Err(crate::shell::UNSUPPORTED)
 }
 
 /// The files on the clipboard, put there by DiskDome, File Explorer or another program, and whether they were cut.
@@ -199,7 +199,7 @@ pub fn files() -> Option<(Vec<PathBuf>, ClipEffect)> {
 pub fn set_image(rgba: &[u8], width: u32, height: u32) -> bool {
     use windows_sys::Win32::System::Ole::CF_DIB;
 
-    dib(rgba, width, height).is_some_and(|bitmap| win::put(&[(u32::from(CF_DIB), bitmap)]))
+    dib(rgba, width, height).is_some_and(|bitmap| win::put(&[(u32::from(CF_DIB), bitmap)]).is_ok())
 }
 
 /// Puts an image on the clipboard: not on this platform yet.
@@ -222,6 +222,9 @@ mod win {
         GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
     };
     use windows_sys::Win32::UI::Shell::CFSTR_PREFERREDDROPEFFECT;
+
+    use crate::file_ops::win::last_error;
+    use crate::shell::{ShellCause, ShellError};
 
     /// Another program may hold the clipboard for a moment (a clipboard manager reading it): try this many times.
     const OPEN_TRIES: u32 = 10;
@@ -279,28 +282,39 @@ mod win {
         Some(block)
     }
 
-    /// Empties the clipboard and puts each `(format, bytes)` on it. `false` when the clipboard stays busy or Windows
-    /// refuses one of them.
-    pub(super) fn put(formats: &[(u32, Vec<u8>)]) -> bool {
+    /// Windows refused a step of the clipboard, with its last error. Called right after the refused call, before
+    /// anything else can overwrite that error.
+    pub(super) fn refused() -> ShellError {
+        ShellError {
+            cause: ShellCause::Other,
+            os_code: last_error(),
+        }
+    }
+
+    /// Empties the clipboard and puts each `(format, bytes)` on it. [`ShellCause::ClipboardBusy`] when another program
+    /// keeps it open, else Windows' error when it refuses one of them.
+    pub(super) fn put(formats: &[(u32, Vec<u8>)]) -> Result<(), ShellError> {
         let Some(_open) = Opened::new() else {
-            return false;
+            return Err(ShellError {
+                cause: ShellCause::ClipboardBusy,
+                os_code: last_error(),
+            });
         };
         // SAFETY: the clipboard is open on this thread.
         if unsafe { EmptyClipboard() } == 0 {
-            return false;
+            return Err(refused());
         }
-        formats.iter().all(|(format, bytes)| {
-            let Some(block) = global(bytes) else {
-                return false;
-            };
+        for (format, bytes) in formats {
+            let block = global(bytes).ok_or_else(refused)?;
             // SAFETY: the clipboard is open; on success it owns `block`.
-            let taken = !unsafe { SetClipboardData(*format, block) }.is_null();
-            if !taken {
+            if unsafe { SetClipboardData(*format, block) }.is_null() {
+                let error = refused();
                 // SAFETY: the clipboard refused it: still ours.
                 unsafe { GlobalFree(block) };
+                return Err(error);
             }
-            taken
-        })
+        }
+        Ok(())
     }
 
     /// The bytes of `format` on the clipboard, which the caller holds open ([`Opened`]).
@@ -436,7 +450,8 @@ mod tests {
 
         impl Drop for Saved {
             fn drop(&mut self) {
-                put(&self.formats);
+                // Nothing more to do when Windows refuses it: the test's own result is what it reports.
+                let _ = put(&self.formats);
             }
         }
 
@@ -449,7 +464,7 @@ mod tests {
         fn text_reads_back() {
             let _saved = Saved::take();
             let text = "Cartella è\tC:\\x";
-            assert!(set_text(text));
+            assert_eq!(set_text(text), Ok(()));
             let units: Vec<u16> = clipboard_bytes(CF_UNICODETEXT)
                 .expect("text on the clipboard")
                 .as_chunks::<{ size_of::<u16>() }>()
@@ -464,7 +479,7 @@ mod tests {
         fn files_read_back(effect: ClipEffect) {
             let _saved = Saved::take();
             let paths = vec![PathBuf::from(r"C:\Foto\è.jpg"), PathBuf::from(r"D:\a b")];
-            assert!(set_files(&paths, effect));
+            assert_eq!(set_files(&paths, effect), Ok(()));
             assert_eq!(files(), Some((paths, effect)));
         }
 
@@ -484,7 +499,7 @@ mod tests {
         #[test]
         fn text_is_not_files() {
             let _saved = Saved::take();
-            assert!(set_text("C:\\not-a-file-list"));
+            assert_eq!(set_text("C:\\not-a-file-list"), Ok(()));
             assert_eq!(files(), None);
         }
 

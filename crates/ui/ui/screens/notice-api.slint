@@ -2,6 +2,7 @@
 // Toast (`app.slint`). The engine sends what happened with its numbers; the sentence is made here.
 
 import { NoticeKind, ToastEnd, ToastNotice } from "@dome-ui";
+import { ShellApi, ShellProblem, ShellVerb, ShellWords } from "shell-api.slint";
 
 // What a notice says: `none` before the first one.
 export enum NoticeWhat {
@@ -31,6 +32,8 @@ export enum NoticeWhat {
     rescan-failed,
     // A saved scan summary deleted from Settings (§ 6.10), which «Undo» puts back until the notice closes.
     summary-deleted,
+    // A verb of the selected items that Windows did not run (§ 6.14): `verb` names it, `problem` says why.
+    shell-failed,
 }
 
 // One notice's facts. The counts' digits are grouped by Rust (Slint cannot); the plurals choose on the counts.
@@ -52,6 +55,9 @@ export struct NoticeData {
     time: string,
     // The Undo step a Recycle Bin's, a rename's or a move's result takes back (`src/file_actions.rs`): its «Undo» undoes that one only.
     step: int,
+    // The verb a `shell-failed` names, and why Windows did not run it.
+    verb: ShellVerb,
+    problem: ShellProblem,
 }
 
 // What one of a failed action's row of buttons asks for (§ 6.5 «Partly done»).
@@ -99,6 +105,16 @@ export global NoticeWords {
         if data.what == NoticeWhat.saved-filter-deleted || data.what == NoticeWhat.summary-deleted {
             return NoticeWords.saved-toast(data);
         }
+        // § 6.14: the verb's failure with its cause and what to do; «Show details» for Windows' own message, when it
+        // gave one. It stays until closed.
+        if data.what == NoticeWhat.shell-failed {
+            return {
+                text: ShellWords.notice(data.verb, data.problem),
+                kind: NoticeKind.danger,
+                action: ShellApi.message != "" ? @tr("Show details") : "",
+                sticky: true,
+            };
+        }
         // The rest: a rename, a move and their Undo; `none` says nothing.
         return NoticeWords.rename-move-toast(data);
     }
@@ -119,8 +135,8 @@ export global NoticeWords {
         if data.what == NoticeWhat.rescanned && data.count > 0 {
             return {
                 text: data.size-text == ""
-                    ? @tr("\"{0}\" rescanned at {1}: no difference since last time. What you did inside it can no longer be undone.", data.name, data.time)
-                    : @tr("\"{0}\" rescanned at {1}: {2} since last time. What you did inside it can no longer be undone.", data.name, data.time, data.size-text),
+                    ? @tr("\"{0}\" rescanned at {1}: no difference since last time. Undo is no longer available for what you did inside it.", data.name, data.time)
+                    : @tr("\"{0}\" rescanned at {1}: {2} since last time. Undo is no longer available for what you did inside it.", data.name, data.time, data.size-text),
                 kind: NoticeKind.success,
             };
         }
@@ -134,7 +150,7 @@ export global NoticeWords {
         }
         if data.what == NoticeWhat.rescan-failed {
             return {
-                text: @tr("\"{0}\" could not be read again: the folder is gone, or you are not allowed to open it. Scan the drive again (Ctrl+F5) to see it as it is now.", data.name),
+                text: @tr("Error rescanning \"{0}\": folder not found or access denied. Try scanning the drive again (Ctrl+F5) to see it as it is now.", data.name),
                 kind: NoticeKind.warning,
             };
         }
@@ -192,11 +208,11 @@ export global NoticeWords {
             return NoticeWords.failed(
                 data.second-count > 0
                 ? (recycle
-                ? @tr("{0} item moved to the Recycle Bin · {1} not" | "{0} items moved to the Recycle Bin · {1} not" % data.second-count, data.second-count-text, data.count-text)
-                : @tr("{0} item deleted permanently · {1} not" | "{0} items deleted permanently · {1} not" % data.second-count, data.second-count-text, data.count-text))
+                ? @tr("{0} item moved to the Recycle Bin · errors: {1}" | "{0} items moved to the Recycle Bin · errors: {1}" % data.second-count, data.second-count-text, data.count-text)
+                : @tr("{0} item deleted permanently · errors: {1}" | "{0} items deleted permanently · errors: {1}" % data.second-count, data.second-count-text, data.count-text))
                 : (recycle
-                ? @tr("{0} item was not moved to the Recycle Bin." | "{0} items were not moved to the Recycle Bin." % data.count, data.count-text)
-                : @tr("{0} item was not deleted." | "{0} items were not deleted." % data.count, data.count-text)),
+                ? @tr("Error moving {0} item to the Recycle Bin" | "Error moving {0} items to the Recycle Bin" % data.count, data.count-text)
+                : @tr("Error deleting {0} item" | "Error deleting {0} items" % data.count, data.count-text)),
                 data);
         }
         if data.what == NoticeWhat.restored {
@@ -208,7 +224,7 @@ export global NoticeWords {
         // § 6.5 Undo: «When the files changed in the meantime, Undo does nothing and says why».
         if data.what == NoticeWhat.restore-failed {
             return {
-                text: @tr("{0} item could not be put back: it is no longer in the Recycle Bin, or its place is taken." | "{0} items could not be put back: they are no longer in the Recycle Bin, or their place is taken." % data.count, data.count-text),
+                text: @tr("Error restoring {0} item: item no longer in the Recycle Bin or its place taken." | "Error restoring {0} items: items no longer in the Recycle Bin or their places taken." % data.count, data.count-text),
                 kind: NoticeKind.warning,
             };
         }
@@ -227,7 +243,7 @@ export global NoticeWords {
         }
         if data.what == NoticeWhat.rename-failed {
             return {
-                text: @tr("\"{0}\" was not renamed.", data.name),
+                text: @tr("Error renaming \"{0}\"", data.name),
                 kind: NoticeKind.danger,
                 action: @tr("Show details"),
                 sticky: true,
@@ -251,20 +267,20 @@ export global NoticeWords {
         if data.what == NoticeWhat.move-failed {
             return NoticeWords.failed(
                 data.second-count > 0
-                ? @tr("{0} of {1} moved to {2} · {3} not", data.second-count-text, data.total-text, data.place, data.count-text)
-                : @tr("{0} item was not moved." | "{0} items were not moved." % data.count, data.count-text),
+                ? @tr("{0} of {1} moved to {2} · errors: {3}", data.second-count-text, data.total-text, data.place, data.count-text)
+                : @tr("Error moving {0} item" | "Error moving {0} items" % data.count, data.count-text),
                 data);
         }
         if data.what == NoticeWhat.move-undone {
             return {
-                text: @tr("{0} item put back where it was" | "{0} items put back where they were" % data.count, data.count-text),
+                text: @tr("{0} item put back in its original place" | "{0} items put back in their original places" % data.count, data.count-text),
                 kind: NoticeKind.success,
             };
         }
         // § 6.5 Undo: «When the files changed in the meantime, Undo does nothing and says why».
         if data.what == NoticeWhat.left-in-bin {
             return {
-                text: @tr("Put back · {0} item it had replaced stays in the Recycle Bin" | "Put back · {0} items they had replaced stay in the Recycle Bin" % data.count, data.count-text),
+                text: @tr("Undo complete · {0} replaced item stays in the Recycle Bin" | "Undo complete · {0} replaced items stay in the Recycle Bin" % data.count, data.count-text),
                 kind: NoticeKind.warning,
                 action: @tr("Show details"),
                 sticky: true,
@@ -272,7 +288,7 @@ export global NoticeWords {
         }
         if data.what == NoticeWhat.undo-failed {
             return {
-                text: @tr("{0} item could not be put back: it changed or its place is taken." | "{0} items could not be put back: they changed or their place is taken." % data.count, data.count-text),
+                text: @tr("Error putting back {0} item: item changed or its place taken." | "Error putting back {0} items: items changed or their places taken." % data.count, data.count-text),
                 kind: NoticeKind.warning,
                 action: @tr("Show details"),
                 sticky: true,

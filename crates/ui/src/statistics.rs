@@ -35,8 +35,8 @@ use crate::counting::{self, Count, CountedSection, Counting, Job, Key};
 use crate::explore_tree::read;
 use crate::generated::{
     ChartBar, ChartPoint, ChartTick, Drive, ExploreApi, InkTone, MainWindow, NavApi, Section,
-    StatCard, StatRow, StatisticsApi, StatisticsWords, TableCell, TableEntryKind, TableKind,
-    TableRow,
+    ShellVerb, StatCard, StatRow, StatisticsApi, StatisticsWords, TableCell, TableEntryKind,
+    TableKind, TableRow,
 };
 use crate::navigation::{self, Drill};
 use crate::owners::Owner;
@@ -321,10 +321,12 @@ fn copy(window: &Weak<MainWindow>) {
         ))
     })
     .flatten();
-    if let Some(text) = text
-        && !(context_menu::shell().set_text)(&text)
-    {
-        eprintln!("statistics: the clipboard did not take the numbers");
+    if let Some(text) = text {
+        context_menu::report(
+            &window,
+            ShellVerb::Copy,
+            (context_menu::shell().set_text)(&text),
+        );
     }
 }
 

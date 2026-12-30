@@ -170,7 +170,7 @@ fn finished(operation: &Operation) -> ToastNotice {
 /// A failure stays until closed and offers its details (`crates/dome-ui/ui/components/notice/toast.slint`).
 fn failed() -> ToastNotice {
     ToastNotice {
-        text: "Could not move 2 items: access denied.".into(),
+        text: "Error moving 2 items".into(),
         kind: NoticeKind::Danger,
         action: "Show details".into(),
         sticky: true,

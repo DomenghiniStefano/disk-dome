@@ -209,7 +209,7 @@ fn problem(text: &str) -> String {
                     .map(|key| format!("{}{SEPARATOR}", key.name()))
                     .collect();
                 return format!(
-                    "\"{name}{SEPARATOR}\" is not a filter: use {}",
+                    "Unknown filter \"{name}{SEPARATOR}\". Available filters: {}",
                     keys.join(", ")
                 );
             }
@@ -451,7 +451,7 @@ mod tests {
         );
         assert_eq!(
             problem("sise:"),
-            "\"sise:\" is not a filter: use ext:, size:, type:"
+            "Unknown filter \"sise:\". Available filters: ext:, size:, type:"
         );
         assert_eq!(problem("size:big holiday"), Key::Size.wants());
         assert_eq!(problem("type:movie "), Key::Type.wants());

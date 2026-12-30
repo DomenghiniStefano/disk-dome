@@ -33,7 +33,7 @@ msgstr "DiskDome è software libero: puoi ridistribuirlo e modificarlo secondo i
 
 msgctxt "AboutDialog"
 msgid "DiskDome shows where your disk space goes and lets you act on it like a file manager."
-msgstr "DiskDome mostra dove va lo spazio del disco e ti permette di intervenire come in un gestore di file."
+msgstr "DiskDome mostra come viene usato lo spazio delle unità e ti permette di intervenire come in un gestore di file."
 
 msgctxt "AboutDialog"
 msgid "DiskDome"
@@ -88,42 +88,42 @@ msgid "Works on several processor cores at once"
 msgstr "Lavora su più core del processore insieme"
 
 msgctxt "ActionDetailsDialog"
-msgid "An undo is not tried again: put the items back by hand"
-msgstr "Un annullamento non viene ritentato: rimetti a posto gli elementi a mano"
-
-msgctxt "ActionDetailsDialog"
 msgid "Close"
 msgstr "Chiudi"
+
+msgctxt "ActionDetailsDialog"
+msgid "Error deleting {n} item"
+msgid_plural "Error deleting {n} items"
+msgstr[0] "Errore durante l'eliminazione di {n} elemento"
+msgstr[1] "Errore durante l'eliminazione di {n} elementi"
+
+msgctxt "ActionDetailsDialog"
+msgid "Error moving {n} item to the Recycle Bin"
+msgid_plural "Error moving {n} items to the Recycle Bin"
+msgstr[0] "Errore durante lo spostamento di {n} elemento nel Cestino"
+msgstr[1] "Errore durante lo spostamento di {n} elementi nel Cestino"
+
+msgctxt "ActionDetailsDialog"
+msgid "Error moving {n} item"
+msgid_plural "Error moving {n} items"
+msgstr[0] "Errore durante lo spostamento di {n} elemento"
+msgstr[1] "Errore durante lo spostamento di {n} elementi"
+
+msgctxt "ActionDetailsDialog"
+msgid "Error renaming the item"
+msgstr "Errore durante la rinomina dell'elemento"
+
+msgctxt "ActionDetailsDialog"
+msgid "Retry not available for an undo. Try putting the items back by hand."
+msgstr "Nuovo tentativo non disponibile per un annullamento. Prova a rimettere a posto gli elementi a mano."
 
 msgctxt "ActionDetailsDialog"
 msgid "Show in File Explorer"
 msgstr "Mostra in Esplora file"
 
 msgctxt "ActionDetailsDialog"
-msgid "The item was not renamed"
-msgstr "L'elemento non è stato rinominato"
-
-msgctxt "ActionDetailsDialog"
 msgid "Try again"
 msgstr "Riprova"
-
-msgctxt "ActionDetailsDialog"
-msgid "{n} item was not deleted"
-msgid_plural "{n} items were not deleted"
-msgstr[0] "{n} elemento non è stato eliminato"
-msgstr[1] "{n} elementi non sono stati eliminati"
-
-msgctxt "ActionDetailsDialog"
-msgid "{n} item was not moved to the Recycle Bin"
-msgid_plural "{n} items were not moved to the Recycle Bin"
-msgstr[0] "{n} elemento non è stato spostato nel Cestino"
-msgstr[1] "{n} elementi non sono stati spostati nel Cestino"
-
-msgctxt "ActionDetailsDialog"
-msgid "{n} item was not moved"
-msgid_plural "{n} items were not moved"
-msgstr[0] "{n} elemento non è stato spostato"
-msgstr[1] "{n} elementi non sono stati spostati"
 
 msgctxt "ActionProgress"
 msgid "Running operations"
@@ -142,84 +142,88 @@ msgid "Stop"
 msgstr "Ferma"
 
 msgctxt "ActionWords"
-msgid "An item with this name is already there: nothing was overwritten."
-msgstr "C'è già un elemento con questo nome: non è stato sovrascritto niente."
+msgid "Access denied. DiskDome doesn't ask for administrator rights for file actions."
+msgstr "Accesso negato. DiskDome non chiede i diritti di amministratore per le azioni sui file."
 
 msgctxt "ActionWords"
-msgid "In use by another program: close it and try again."
-msgstr "È in uso da un altro programma: chiudilo e riprova."
+msgid "Action refused by Windows. Details in the log."
+msgstr "Azione rifiutata da Windows. Dettagli nel log."
 
 msgctxt "ActionWords"
-msgid "In use by {0}: close it and try again."
-msgstr "È in uso da {0}: chiudilo e riprova."
+msgid "Copy not verified: its size cannot be read. The item stays where it is."
+msgstr "Copia non verificata: impossibile leggerne la dimensione. L'elemento resta dov'è."
 
 msgctxt "ActionWords"
-msgid "It is no longer there."
-msgstr "Non c'è più."
+msgid "Drive no longer connected."
+msgstr "Unità non più collegata."
 
 msgctxt "ActionWords"
-msgid "It stays in the Recycle Bin: restore it from there."
-msgstr "Resta nel Cestino: ripristinalo da lì."
+msgid "Files changed in the meantime. Try scanning again and repeating the operation."
+msgstr "File modificati nel frattempo. Prova ad analizzare di nuovo e a ripetere l'operazione."
 
 msgctxt "ActionWords"
-msgid "Not enough space in the destination: free some space or choose another folder."
-msgstr "Spazio insufficiente nella destinazione: libera un po' di spazio o scegli un'altra cartella."
+msgid "Item already there permanently deleted by Windows instead of moved to the Recycle Bin. This item stays where it is."
+msgstr "Elemento già presente eliminato definitivamente da Windows invece che spostato nel Cestino. Questo elemento resta dov'è."
 
 msgctxt "ActionWords"
-msgid "Not moved, and the item it was replacing stays in the Recycle Bin: restore it from there."
-msgstr "Non spostato, e l'elemento che doveva sostituire resta nel Cestino: ripristinalo da lì."
+msgid "Item in use by another program. Try closing it and repeating the operation."
+msgstr "Elemento in uso da un altro programma. Prova a chiuderlo e a ripetere l'operazione."
 
 msgctxt "ActionWords"
-msgid "Stopped before it was done: it stays where it is."
-msgstr "Fermato prima di arrivarci: resta dov'è."
+msgid "Item in use by {0}. Try closing it and repeating the operation."
+msgstr "Elemento in uso da {0}. Prova a chiudere il programma e a ripetere l'operazione."
 
 msgctxt "ActionWords"
-msgid "The drive is no longer connected."
-msgstr "L'unità non è più collegata."
+msgid "Item not found."
+msgstr "Elemento non trovato."
 
 msgctxt "ActionWords"
-msgid "The files changed in the meantime: scan again and retry."
-msgstr "I file sono cambiati nel frattempo: analizza di nuovo e riprova."
+msgid "Item permanently deleted by Windows instead of moved to the Recycle Bin."
+msgstr "Elemento eliminato definitivamente da Windows invece che spostato nel Cestino."
 
 msgctxt "ActionWords"
-msgid "The item already there could not go to the Recycle Bin, so this one was not moved: keep both instead."
-msgstr "L'elemento già presente non è potuto andare nel Cestino, quindi questo non è stato spostato: tienili entrambi."
+msgid "Item still in the Recycle Bin. Try restoring it from there."
+msgstr "Elemento ancora nel Cestino. Prova a ripristinarlo da lì."
 
 msgctxt "ActionWords"
-msgid "The item already there is this one, or holds it: keep both, or choose another folder."
-msgstr "L'elemento già presente è questo stesso, o lo contiene: tienili entrambi o scegli un'altra cartella."
+msgid "Item too large for the Recycle Bin. No item changed."
+msgstr "Elemento troppo grande per il Cestino. Nessun elemento modificato."
 
 msgctxt "ActionWords"
-msgid "The path is too long for the Recycle Bin."
-msgstr "Il percorso è troppo lungo per il Cestino."
+msgid "Item with the same name already there. No item overwritten."
+msgstr "Elemento con lo stesso nome già presente. Nessun elemento sovrascritto."
 
 msgctxt "ActionWords"
-msgid "This drive cannot tell the item already there from this one, so neither was touched: keep both instead."
-msgstr "Questa unità non distingue l'elemento già presente da questo, quindi nessuno dei due è stato toccato: tienili entrambi."
+msgid "Move not completed. The item being replaced stays in the Recycle Bin. Try restoring it from there."
+msgstr "Spostamento non completato. L'elemento da sostituire resta nel Cestino. Prova a ripristinarlo da lì."
 
 msgctxt "ActionWords"
-msgid "Too large for the Recycle Bin: nothing was touched."
-msgstr "Troppo grande per il Cestino: non è stato toccato nulla."
+msgid "Name not accepted by Windows. Try choosing another."
+msgstr "Nome non accettato da Windows. Prova a sceglierne un altro."
 
 msgctxt "ActionWords"
-msgid "Windows deleted it for good instead of moving it to the Recycle Bin."
-msgstr "Windows l'ha eliminato definitivamente invece di spostarlo nel Cestino."
+msgid "Not enough space in the destination. Try freeing some space or choosing another folder."
+msgstr "Spazio insufficiente nella destinazione. Prova a liberare spazio o a scegliere un'altra cartella."
 
 msgctxt "ActionWords"
-msgid "Windows deleted the item already there for good instead of moving it to the Recycle Bin; this one was not moved."
-msgstr "Windows ha eliminato definitivamente l'elemento già presente invece di spostarlo nel Cestino; questo non è stato spostato."
+msgid "Operation stopped before completion. The item stays where it is."
+msgstr "Operazione interrotta prima del completamento. L'elemento resta dov'è."
 
 msgctxt "ActionWords"
-msgid "Windows doesn't accept this name: choose another."
-msgstr "Windows non accetta questo nome: scegline un altro."
+msgid "Path too long for the Recycle Bin."
+msgstr "Percorso troppo lungo per il Cestino."
 
 msgctxt "ActionWords"
-msgid "Windows refused the action. The details are in the log."
-msgstr "Windows ha rifiutato l'azione. I dettagli sono nel log."
+msgid "The item already there could not go to the Recycle Bin, so this one was not moved. Try keeping both."
+msgstr "Impossibile spostare nel Cestino l'elemento già presente: questo non è stato spostato. Prova a tenerli entrambi."
 
 msgctxt "ActionWords"
-msgid "You don't have permission. DiskDome doesn't ask for administrator rights for file actions."
-msgstr "Non hai l'autorizzazione. DiskDome non chiede i diritti di amministratore per le azioni sui file."
+msgid "The item already there is this one, or holds it. Try keeping both or choosing another folder."
+msgstr "L'elemento già presente coincide con questo o lo contiene. Prova a tenerli entrambi o a scegliere un'altra cartella."
+
+msgctxt "ActionWords"
+msgid "This drive cannot tell the item already there from this one, so neither was touched. Try keeping both."
+msgstr "Questa unità non distingue l'elemento già presente da questo, quindi nessuno dei due è stato toccato. Prova a tenerli entrambi."
 
 msgctxt "ActivityScreen"
 msgid "Activity"
@@ -282,8 +286,8 @@ msgstr[1] "A questo ritmo lo spazio usato di {0} non cresce: una proiezione dell
 msgctxt "ChangesWords"
 msgid "At this pace {0} is full around {1}: a projection of the last {n} week."
 msgid_plural "At this pace {0} is full around {1}: a projection of the last {n} weeks."
-msgstr[0] "A questo ritmo {0} sarà pieno verso il {1}: una proiezione dell'ultima {n} settimana."
-msgstr[1] "A questo ritmo {0} sarà pieno verso il {1}: una proiezione delle ultime {n} settimane."
+msgstr[0] "A questo ritmo {0} sarà piena verso il {1}: una proiezione dell'ultima {n} settimana."
+msgstr[1] "A questo ritmo {0} sarà piena verso il {1}: una proiezione delle ultime {n} settimane."
 
 msgctxt "ChangesWords"
 msgid "Folders are matched by path: a moved folder shows as shrunk here and grown there."
@@ -408,8 +412,8 @@ msgid "Close DiskDome while files are being deleted?"
 msgstr "Chiudere DiskDome mentre elimina dei file?"
 
 msgctxt "CloseDialog"
-msgid "Closing stops the action: the items not done yet stay where they are."
-msgstr "Chiudendo fermi l'azione: gli elementi non ancora fatti restano dove sono."
+msgid "Closing stops the operation: items not yet processed stay where they are."
+msgstr "La chiusura interrompe l'operazione: gli elementi non ancora elaborati restano dove sono."
 
 msgctxt "CloseDialog"
 msgid "Keep working"
@@ -512,6 +516,10 @@ msgid "Delete permanently"
 msgstr "Elimina definitivamente"
 
 msgctxt "CommandTexts"
+msgid "Drive not scanned yet"
+msgstr "Unità non ancora analizzata"
+
+msgctxt "CommandTexts"
 msgid "Enter"
 msgstr "Invio"
 
@@ -526,6 +534,10 @@ msgstr "Esporta la selezione…"
 msgctxt "CommandTexts"
 msgid "Export…"
 msgstr "Esporta…"
+
+msgctxt "CommandTexts"
+msgid "Files of this drive are being deleted"
+msgstr "Eliminazione di file di questa unità in corso"
 
 msgctxt "CommandTexts"
 msgid "Filter: this extension"
@@ -572,6 +584,18 @@ msgid "Next tab"
 msgstr "Scheda successiva"
 
 msgctxt "CommandTexts"
+msgid "No item selected"
+msgstr "Nessun elemento selezionato"
+
+msgctxt "CommandTexts"
+msgid "No next view"
+msgstr "Nessuna vista successiva"
+
+msgctxt "CommandTexts"
+msgid "No previous view"
+msgstr "Nessuna vista precedente"
+
+msgctxt "CommandTexts"
 msgid "No scan is running"
 msgstr "Nessuna analisi in corso"
 
@@ -580,16 +604,8 @@ msgid "Not available yet"
 msgstr "Non ancora disponibile"
 
 msgctxt "CommandTexts"
-msgid "Nothing to go back to"
-msgstr "Niente a cui tornare"
-
-msgctxt "CommandTexts"
-msgid "Nothing to go forward to"
-msgstr "Niente più avanti"
-
-msgctxt "CommandTexts"
 msgid "Nothing to undo"
-msgstr "Niente da annullare"
+msgstr "Nessuna operazione da annullare"
 
 msgctxt "CommandTexts"
 msgid "One item at a time"
@@ -605,7 +621,7 @@ msgstr "Solo la tabella"
 
 msgctxt "CommandTexts"
 msgid "Open a drive or folder"
-msgstr "Apri un disco o una cartella"
+msgstr "Apri un'unità o una cartella"
 
 msgctxt "CommandTexts"
 msgid "Open in a new tab"
@@ -657,7 +673,7 @@ msgstr "Segnala un problema"
 
 msgctxt "CommandTexts"
 msgid "Rescan the drive"
-msgstr "Analizza di nuovo il disco"
+msgstr "Analizza di nuovo l'unità"
 
 msgctxt "CommandTexts"
 msgid "Rescan this folder"
@@ -672,16 +688,8 @@ msgid "Scan again"
 msgstr "Analizza di nuovo"
 
 msgctxt "CommandTexts"
-msgid "Scan the drive first"
-msgstr "Prima analizza il disco"
-
-msgctxt "CommandTexts"
 msgid "Search"
 msgstr "Cerca"
-
-msgctxt "CommandTexts"
-msgid "Select an item"
-msgstr "Seleziona un elemento"
 
 msgctxt "CommandTexts"
 msgid "Settings"
@@ -724,8 +732,12 @@ msgid "Tab"
 msgstr "Tab"
 
 msgctxt "CommandTexts"
+msgid "The filters are still counting what they hide"
+msgstr "Conteggio degli elementi nascosti dai filtri in corso"
+
+msgctxt "CommandTexts"
 msgid "The scan is running"
-msgstr "L'analisi è in corso"
+msgstr "Analisi in corso"
 
 msgctxt "CommandTexts"
 msgid "The tab cannot move further that way"
@@ -746,14 +758,6 @@ msgstr "Cronologia"
 msgctxt "CommandTexts"
 msgid "Undo"
 msgstr "Annulla"
-
-msgctxt "CommandTexts"
-msgid "Wait: files of this drive are being deleted"
-msgstr "Aspetta: si stanno eliminando dei file di questa unità"
-
-msgctxt "CommandTexts"
-msgid "Wait: the filters are still counting what they hide"
-msgstr "Aspetta: i filtri stanno ancora contando cosa nascondono"
 
 msgctxt "CommandTexts"
 msgid "Zoom here in the map"
@@ -794,6 +798,10 @@ msgid "Moving"
 msgstr "Da spostare"
 
 msgctxt "ConflictDialog"
+msgid "No Recycle Bin on this drive: try keeping both or skipping"
+msgstr "Nessun Cestino su questa unità: prova a tenerli entrambi o a saltarlo"
+
+msgctxt "ConflictDialog"
 msgid "Replace"
 msgstr "Sostituisci"
 
@@ -806,12 +814,8 @@ msgid "The item already there is a system item: Windows may stop working without
 msgstr "L'elemento già presente è di sistema: senza di esso Windows potrebbe smettere di funzionare."
 
 msgctxt "ConflictDialog"
-msgid "This drive has no Recycle Bin: keep both or skip"
-msgstr "Questa unità non ha un Cestino: tienili entrambi o salta"
-
-msgctxt "ConflictDialog"
-msgid "Too large for the Recycle Bin: keep both or skip"
-msgstr "Troppo grande per il Cestino: tienili entrambi o salta"
+msgid "Too large for the Recycle Bin: try keeping both or skipping"
+msgstr "Troppo grande per il Cestino: prova a tenerli entrambi o a saltarlo"
 
 msgctxt "ConflictDialog"
 msgid "\"{0}\" is already in the destination. Merge puts the content of both in one folder; files with the same name inside are kept both."
@@ -855,7 +859,7 @@ msgstr[1] "Eliminare definitivamente {0} elementi?"
 
 msgctxt "DeleteDialog"
 msgid "Files inside are still being deleted"
-msgstr "Si stanno ancora eliminando dei file al suo interno"
+msgstr "Eliminazione di file nella selezione in corso"
 
 msgctxt "DeleteDialog"
 msgid "Include system items"
@@ -866,6 +870,10 @@ msgid "Include the hidden one too"
 msgid_plural "Include the {n} hidden ones too"
 msgstr[0] "Includi anche quello nascosto"
 msgstr[1] "Includi anche i {n} nascosti"
+
+msgctxt "DeleteDialog"
+msgid "Items too large for the Recycle Bin"
+msgstr "Elementi troppo grandi per il Cestino"
 
 msgctxt "DeleteDialog"
 msgid "Move the other {0} to the Recycle Bin"
@@ -884,32 +892,24 @@ msgstr[0] "Spostare {0} elemento nel Cestino?"
 msgstr[1] "Spostare {0} elementi nel Cestino?"
 
 msgctxt "DeleteDialog"
-msgid "Nothing here fits in the Recycle Bin"
-msgstr "Niente di questo entra nel Cestino"
+msgid "No visible item to delete permanently"
+msgstr "Nessun elemento visibile da eliminare definitivamente"
 
 msgctxt "DeleteDialog"
-msgid "Nothing visible to delete permanently"
-msgstr "Niente di visibile da eliminare definitivamente"
+msgid "No visible item to move to the Recycle Bin"
+msgstr "Nessun elemento visibile da spostare nel Cestino"
 
 msgctxt "DeleteDialog"
-msgid "Nothing visible to move to the Recycle Bin"
-msgstr "Niente di visibile da spostare nel Cestino"
+msgid "No visible item: try including the hidden items"
+msgstr "Nessun elemento visibile: prova a includere quelli nascosti"
 
 msgctxt "DeleteDialog"
-msgid "Nothing visible: include the hidden items to go on"
-msgstr "Niente di visibile: includi gli elementi nascosti per andare avanti"
+msgid "Only system items: try including them"
+msgstr "Solo elementi di sistema: prova a includerli"
 
 msgctxt "DeleteDialog"
-msgid "Only system items: include them to go on"
-msgstr "Solo elementi di sistema: includili per andare avanti"
-
-msgctxt "DeleteDialog"
-msgid "Too large for the Recycle Bin: delete them permanently instead"
-msgstr "Troppo grandi per il Cestino: eliminali definitivamente"
-
-msgctxt "DeleteDialog"
-msgid "Wait: files inside are still being deleted"
-msgstr "Aspetta: si stanno ancora eliminando dei file al suo interno"
+msgid "Too large for the Recycle Bin: try deleting them permanently"
+msgstr "Troppo grandi per il Cestino: prova a eliminarli definitivamente"
 
 msgctxt "DeleteDialog"
 msgid "You won't be able to recover it."
@@ -940,8 +940,8 @@ msgstr "\"{0}\" è solo online: lo rimuovi anche da OneDrive e non liberi spazio
 msgctxt "DeleteDialog"
 msgid "{n} folder is left out: files inside it are still being deleted. Try again when that ends."
 msgid_plural "{n} folders are left out: files inside them are still being deleted. Try again when that ends."
-msgstr[0] "{n} cartella è esclusa: si stanno ancora eliminando dei file al suo interno. Riprova quando ha finito."
-msgstr[1] "{n} cartelle sono escluse: si stanno ancora eliminando dei file al loro interno. Riprova quando ha finito."
+msgstr[0] "{n} cartella esclusa: eliminazione di file al suo interno in corso. Prova a ripetere l'operazione al termine."
+msgstr[1] "{n} cartelle escluse: eliminazione di file al loro interno in corso. Prova a ripetere l'operazione al termine."
 
 msgctxt "DeleteDialog"
 msgid "{n} item is a system file: Windows may stop working."
@@ -950,8 +950,8 @@ msgstr[0] "{n} elemento è un file di sistema: Windows potrebbe smettere di funz
 msgstr[1] "{n} elementi sono file di sistema: Windows potrebbe smettere di funzionare."
 
 msgctxt "DeleteDialog"
-msgid "{n} item is too large for the Recycle Bin: Windows would delete it for good. It is left out:\n{0}"
-msgid_plural "{n} items are too large for the Recycle Bin: Windows would delete them for good. They are left out:\n{0}"
+msgid "{n} item is too large for the Recycle Bin: Windows would delete it permanently. It is left out:\n{0}"
+msgid_plural "{n} items are too large for the Recycle Bin: Windows would delete them permanently. They are left out:\n{0}"
 msgstr[0] "{n} elemento è troppo grande per il Cestino: Windows lo eliminerebbe definitivamente. È escluso:\n{0}"
 msgstr[1] "{n} elementi sono troppo grandi per il Cestino: Windows li eliminerebbe definitivamente. Sono esclusi:\n{0}"
 
@@ -997,7 +997,7 @@ msgstr "Legge soltanto: non cambia niente."
 
 msgctxt "DriveCall"
 msgid "Other drives"
-msgstr "Altri dischi"
+msgstr "Altre unità"
 
 msgctxt "DriveCall"
 msgid "Scan a folder…"
@@ -1009,7 +1009,7 @@ msgstr "Analizza {0}"
 
 msgctxt "DriveCard"
 msgid "Almost full"
-msgstr "Quasi pieno"
+msgstr "Quasi piena"
 
 msgctxt "DriveCard"
 msgid "Open {0}"
@@ -1040,28 +1040,32 @@ msgid "Choose a folder…"
 msgstr "Scegli una cartella…"
 
 msgctxt "DriveLook"
-msgid "It does not answer. Check the connection and try again."
-msgstr "Non risponde. Controlla la connessione e riprova."
+msgid "Drive locked by BitLocker. Try unlocking it in File Explorer."
+msgstr "Unità bloccata da BitLocker. Prova a sbloccarla in Esplora file."
+
+msgctxt "DriveLook"
+msgid "Drive not connected. Try plugging it in again to scan it."
+msgstr "Unità non collegata. Prova a ricollegarla per analizzarla."
+
+msgctxt "DriveLook"
+msgid "Error during the scan. Details in the log."
+msgstr "Errore durante l'analisi. Dettagli nel log."
 
 msgctxt "DriveLook"
 msgid "Live updates paused"
 msgstr "Aggiornamenti in tempo reale in pausa"
 
 msgctxt "DriveLook"
-msgid "Locked by BitLocker. Unlock it in File Explorer and try again."
-msgstr "Bloccato da BitLocker. Sbloccalo in Esplora file e riprova."
-
-msgctxt "DriveLook"
-msgid "Network path…"
-msgstr "Percorso di rete…"
-
-msgctxt "DriveLook"
-msgid "Not connected. Plug it in again to scan it."
-msgstr "Non collegato. Ricollegalo per analizzarlo."
+msgid "No response. Try checking the connection and repeating the operation."
+msgstr "Nessuna risposta. Prova a controllare la connessione e a ripetere l'operazione."
 
 msgctxt "DriveLook"
 msgid "Not scanned yet"
-msgstr "Non ancora analizzato"
+msgstr "Non ancora analizzata"
+
+msgctxt "DriveLook"
+msgid "Open network path…"
+msgstr "Apri percorso di rete…"
 
 msgctxt "DriveLook"
 msgid "Recent"
@@ -1069,13 +1073,13 @@ msgstr "Recenti"
 
 msgctxt "DriveLook"
 msgid "Scan stopped at {0}: totals are lower than real"
-msgstr "Analisi fermata al {0}: i totali sono più bassi del reale"
+msgstr "Analisi interrotta al {0}: totali inferiori a quelli reali"
 
 msgctxt "DriveLook"
 msgid "Scanned {n} minute ago: read again when needed, to save memory"
 msgid_plural "Scanned {n} minutes ago: read again when needed, to save memory"
-msgstr[0] "Analizzato {n} minuto fa: viene riletto quando serve, per risparmiare memoria"
-msgstr[1] "Analizzato {n} minuti fa: viene riletto quando serve, per risparmiare memoria"
+msgstr[0] "Analizzata {n} minuto fa: viene riletta quando serve, per risparmiare memoria"
+msgstr[1] "Analizzata {n} minuti fa: viene riletta quando serve, per risparmiare memoria"
 
 msgctxt "DriveLook"
 msgid "Scanning · {0}"
@@ -1084,10 +1088,6 @@ msgstr "Analisi in corso · {0}"
 msgctxt "DriveLook"
 msgid "Start"
 msgstr "Start"
-
-msgctxt "DriveLook"
-msgid "The scan stopped because of an error. The details are in the log."
-msgstr "L'analisi si è fermata per un errore. I dettagli sono nel log."
 
 msgctxt "DriveLook"
 msgid "fast"
@@ -1202,12 +1202,12 @@ msgid "No matches"
 msgstr "Nessun risultato"
 
 msgctxt "ExploreScreen"
-msgid "Nothing matches “{0}” on {1}"
-msgstr "Niente corrisponde a “{0}” su {1}"
+msgid "No results with these filters"
+msgstr "Nessun risultato con questi filtri"
 
 msgctxt "ExploreScreen"
-msgid "Nothing with these filters"
-msgstr "Niente con questi filtri"
+msgid "Nothing matches “{0}” on {1}"
+msgstr "Nessun risultato per “{0}” su {1}"
 
 msgctxt "ExploreScreen"
 msgid "Resize the map"
@@ -1218,16 +1218,16 @@ msgid "Resize the side panel"
 msgstr "Ridimensiona il pannello laterale"
 
 msgctxt "ExploreTable"
+msgid "Error renaming \"{0}\""
+msgstr "Errore durante la rinomina di \"{0}\""
+
+msgctxt "ExploreTable"
 msgid "File list"
 msgstr "Elenco file"
 
 msgctxt "ExploreTable"
 msgid "Tree"
 msgstr "Albero"
-
-msgctxt "ExploreTable"
-msgid "\"{0}\" was not renamed."
-msgstr "\"{0}\" non è stato rinominato."
 
 msgctxt "FileTypesApi"
 msgid "{n} extension · {}"
@@ -1260,8 +1260,8 @@ msgid "Group by"
 msgstr "Raggruppa per"
 
 msgctxt "FileTypesPanel"
-msgid "Scan a drive to see its file types"
-msgstr "Scansiona un disco per vedere i tipi di file"
+msgid "No drive scanned"
+msgstr "Nessuna unità analizzata"
 
 msgctxt "FileTypesTexts"
 msgid "%"
@@ -1414,10 +1414,6 @@ msgid "Attributes"
 msgstr "Attributi"
 
 msgctxt "FilterPanelContent"
-msgid "Choose a filter first"
-msgstr "Prima scegli un filtro"
-
-msgctxt "FilterPanelContent"
 msgid "Clear filters"
 msgstr "Togli i filtri"
 
@@ -1466,12 +1462,24 @@ msgid "Inside: a folder or a piece of path"
 msgstr "Dentro: una cartella o un pezzo di percorso"
 
 msgctxt "FilterPanelContent"
+msgid "Invalid date. Try a day, a month or a year, e.g. 2026-11-01, 2026-11 or 2025"
+msgstr "Data non valida. Prova con un giorno, un mese o un anno, ad es. 2026-11-01, 2026-11 o 2025"
+
+msgctxt "FilterPanelContent"
+msgid "Invalid size. Try a number with its unit, e.g. 500 MB or 2 GB"
+msgstr "Dimensione non valida. Prova con un numero e la sua unità, ad es. 500 MB o 2 GB"
+
+msgctxt "FilterPanelContent"
 msgid "Links"
 msgstr "Collegamenti"
 
 msgctxt "FilterPanelContent"
 msgid "Modified"
 msgstr "Modificati"
+
+msgctxt "FilterPanelContent"
+msgid "No filter chosen"
+msgstr "Nessun filtro scelto"
 
 msgctxt "FilterPanelContent"
 msgid "Not available folder by folder"
@@ -1512,14 +1520,6 @@ msgstr "Di sistema"
 msgctxt "FilterPanelContent"
 msgid "Type"
 msgstr "Tipo"
-
-msgctxt "FilterPanelContent"
-msgid "Write a day, a month or a year, e.g. 2026-11-01, 2026-11 or 2025"
-msgstr "Scrivi un giorno, un mese o un anno, ad es. 2026-11-01, 2026-11 o 2025"
-
-msgctxt "FilterPanelContent"
-msgid "Write a number with its unit, e.g. 500 MB or 2 GB"
-msgstr "Scrivi un numero con la sua unità, ad es. 500 MB o 2 GB"
 
 msgctxt "FilterPanelContent"
 msgid "≥ 1 GB"
@@ -1574,12 +1574,24 @@ msgid "Extension: {0}"
 msgstr "Estensione: {0}"
 
 msgctxt "FiltersTexts"
+msgid "Invalid regular expression. Try checking its brackets and escapes."
+msgstr "Espressione regolare non valida. Prova a controllare parentesi ed escape."
+
+msgctxt "FiltersTexts"
+msgid "Minus sign valid for attr: and path: only"
+msgstr "Segno meno valido solo per attr: e path:"
+
+msgctxt "FiltersTexts"
+msgid "Missing value after the colon in \"{0}\""
+msgstr "Valore mancante dopo i due punti in \"{0}\""
+
+msgctxt "FiltersTexts"
 msgid "Modified: {0}"
 msgstr "Modificato: {0}"
 
 msgctxt "FiltersTexts"
-msgid "Not a regular expression: check its brackets and escapes"
-msgstr "Non è un'espressione regolare: controlla parentesi ed escape"
+msgid "Only one value allowed for \"{0}\". Try writing it without commas."
+msgstr "\"{0}\" ammette un solo valore. Prova a scriverlo senza virgole."
 
 msgctxt "FiltersTexts"
 msgid "Only: {0}"
@@ -1594,40 +1606,28 @@ msgid "Path: {0}"
 msgstr "Percorso: {0}"
 
 msgctxt "FiltersTexts"
+msgid "Regular expression too large. Try making it shorter."
+msgstr "Espressione regolare troppo grande. Prova ad accorciarla."
+
+msgctxt "FiltersTexts"
 msgid "Size: {0}"
 msgstr "Dimensione: {0}"
-
-msgctxt "FiltersTexts"
-msgid "The minus works on attr: and path: only"
-msgstr "Il meno vale solo per attr: e path:"
-
-msgctxt "FiltersTexts"
-msgid "This regular expression is too large: make it shorter"
-msgstr "Questa espressione regolare è troppo grande: accorciala"
 
 msgctxt "FiltersTexts"
 msgid "Type: {0}"
 msgstr "Tipo: {0}"
 
 msgctxt "FiltersTexts"
+msgid "Unknown filter \"{0}\". Available filters: ext:, type:, size:, modified:, age:, attr:, owner: or path:"
+msgstr "Filtro \"{0}\" non riconosciuto. Filtri disponibili: ext:, type:, size:, modified:, age:, attr:, owner: o path:"
+
+msgctxt "FiltersTexts"
+msgid "Unknown filter \"{0}\". Did you mean \"{1}\"?"
+msgstr "Filtro \"{0}\" non riconosciuto. Intendevi \"{1}\"?"
+
+msgctxt "FiltersTexts"
 msgid "Without: {0}"
 msgstr "Senza: {0}"
-
-msgctxt "FiltersTexts"
-msgid "\"{0}\" is not a filter. Did you mean \"{1}\"?"
-msgstr "\"{0}\" non è un filtro. Intendevi \"{1}\"?"
-
-msgctxt "FiltersTexts"
-msgid "\"{0}\" is not a filter. Use ext:, type:, size:, modified:, age:, attr:, owner: or path:"
-msgstr "\"{0}\" non è un filtro. Usa ext:, type:, size:, modified:, age:, attr:, owner: o path:"
-
-msgctxt "FiltersTexts"
-msgid "\"{0}\" needs a value after the colon"
-msgstr "\"{0}\" vuole un valore dopo i due punti"
-
-msgctxt "FiltersTexts"
-msgid "\"{0}\" takes one value: write it without commas"
-msgstr "\"{0}\" vuole un solo valore: scrivilo senza virgole"
 
 msgctxt "FiltersTexts"
 msgid "age: a number with d, w, m or y, e.g. age:>1y"
@@ -1799,7 +1799,7 @@ msgstr "Nomi"
 
 msgctxt "MapOptionsPanel"
 msgid "No file in this scan has a date"
-msgstr "Nessun file di questa scansione ha una data"
+msgstr "Nessun file di questa analisi ha una data"
 
 msgctxt "MapOptionsPanel"
 msgid "Rectangles"
@@ -1925,7 +1925,7 @@ msgstr "Una cartella, come D:\\Archivio"
 
 msgctxt "MoveDialog"
 msgid "Another drive: each item is copied whole and checked, then its original is deleted. If it stops, what is not copied stays where it is."
-msgstr "Un altro disco: ogni elemento viene copiato per intero e verificato, poi l'originale viene eliminato. Se si interrompe, ciò che non è copiato resta dov'è."
+msgstr "Un'altra unità: ogni elemento viene copiato per intero e verificato, poi l'originale viene eliminato. Se si interrompe, ciò che non è copiato resta dov'è."
 
 msgctxt "MoveDialog"
 msgid "Browse…"
@@ -1955,7 +1955,7 @@ msgstr "Sposta"
 
 msgctxt "MoveDialog"
 msgid "Not enough space on {0}: {1} free, {2} needed."
-msgstr "Spazio insufficiente su {0}: {1} liberi, ne servono {2}."
+msgstr "Spazio insufficiente su {0}: {1} liberi, {2} necessari."
 
 msgctxt "MoveDialog"
 msgid "Recent"
@@ -1963,7 +1963,7 @@ msgstr "Recenti"
 
 msgctxt "MoveDialog"
 msgid "Same drive: the items move at once, nothing is copied."
-msgstr "Stesso disco: gli elementi si spostano subito, non viene copiato niente."
+msgstr "Stessa unità: gli elementi si spostano subito, non viene copiato niente."
 
 msgctxt "MoveDialog"
 msgid "{0} free"
@@ -1982,20 +1982,28 @@ msgstr[0] "{n} elemento selezionato è nascosto dai filtri o dalla ricerca: rest
 msgstr[1] "{n} elementi selezionati sono nascosti dai filtri o dalla ricerca: restano esclusi."
 
 msgctxt "MoveWords"
-msgid "A folder can't go inside itself"
-msgstr "Una cartella non può andare dentro sé stessa"
+msgid "Destination inside the folder being moved"
+msgstr "Destinazione interna alla cartella da spostare"
 
 msgctxt "MoveWords"
-msgid "Choose a folder"
-msgstr "Scegli una cartella"
+msgid "Folder not found"
+msgstr "Cartella non trovata"
 
 msgctxt "MoveWords"
-msgid "Not enough space: choose another folder"
-msgstr "Spazio insufficiente: scegli un'altra cartella"
+msgid "Incomplete path. Try writing the whole path, like D:\\Archive"
+msgstr "Percorso incompleto. Prova a scrivere il percorso completo, come D:\\Archivio"
 
 msgctxt "MoveWords"
-msgid "Only system items: include them to go on"
-msgstr "Solo elementi di sistema: includili per continuare"
+msgid "No folder chosen"
+msgstr "Nessuna cartella scelta"
+
+msgctxt "MoveWords"
+msgid "Not enough space. Try choosing another folder."
+msgstr "Spazio insufficiente. Prova a scegliere un'altra cartella."
+
+msgctxt "MoveWords"
+msgid "Only system items: try including them"
+msgstr "Solo elementi di sistema: prova a includerli"
 
 msgctxt "MoveWords"
 msgid "Reading the folder…"
@@ -2005,37 +2013,29 @@ msgctxt "MoveWords"
 msgid "The items are already in this folder"
 msgstr "Gli elementi sono già in questa cartella"
 
-msgctxt "MoveWords"
-msgid "This folder doesn't exist"
-msgstr "Questa cartella non esiste"
-
-msgctxt "MoveWords"
-msgid "Write the whole path, like D:\\Archive"
-msgstr "Scrivi il percorso completo, come D:\\Archivio"
-
 msgctxt "NameField"
 msgid "Name of the saved filter"
 msgstr "Nome del filtro salvato"
 
 msgctxt "NetworkLook"
-msgid "A network path starts with two backslashes: \\\\server\\folder."
-msgstr "Un percorso di rete inizia con due barre rovesciate: \\\\server\\cartella."
+msgid "Access to {0} denied for this account. Try asking whoever manages it for access."
+msgstr "Accesso a {0} negato per questo account. Prova a chiedere l'accesso a chi lo gestisce."
 
 msgctxt "NetworkLook"
-msgid "Windows is already connected to this server with another account. Disconnect it in File Explorer, then try again."
-msgstr "Windows è già connesso a questo server con un altro account. Disconnettilo da Esplora file, poi riprova."
+msgid "Connection to this server already open with another account. Try disconnecting it in File Explorer and repeating the operation."
+msgstr "Connessione a questo server già attiva con un altro account. Prova a disconnetterla da Esplora file e a ripetere l'operazione."
 
 msgctxt "NetworkLook"
-msgid "{0} does not answer. Check the connection and that the path is right, then try again."
-msgstr "{0} non risponde. Controlla la connessione e che il percorso sia giusto, poi riprova."
+msgid "Invalid network path. The format is \\\\server\\folder."
+msgstr "Percorso di rete non valido. Il formato è \\\\server\\cartella."
 
 msgctxt "NetworkLook"
-msgid "{0} does not let this account in. Ask whoever manages it for access."
-msgstr "{0} non fa entrare questo account. Chiedi l'accesso a chi lo gestisce."
+msgid "{0} is a drive. Try opening it from the tabs or the \"+\" menu."
+msgstr "{0} è un'unità. Prova ad aprirla dalle schede o dal menu \"+\"."
 
 msgctxt "NetworkLook"
-msgid "{0} is a drive: open it from the tabs or the \"+\" menu."
-msgstr "{0} è un'unità: aprila dalle schede o dal menu \"+\"."
+msgid "{0} is not responding. Try checking the connection and the path."
+msgstr "{0} non risponde. Prova a controllare la connessione e il percorso."
 
 msgctxt "NetworkPathDialog"
 msgid "Analyze a network path"
@@ -2074,8 +2074,8 @@ msgid "\\\\server\\folder"
 msgstr "\\\\server\\cartella"
 
 msgctxt "NotAvailable"
-msgid "Not available folder by folder. Scan with the drive's index to see these."
-msgstr "Non disponibile cartella per cartella. Analizza con l'indice del disco per vederli."
+msgid "Not available folder by folder. Try scanning with the drive's index to see these."
+msgstr "Non disponibile cartella per cartella. Prova ad analizzare con l'indice dell'unità per vederli."
 
 msgctxt "NoticeCopy"
 msgid "Copy the text"
@@ -2110,14 +2110,46 @@ msgstr[0] "Analisi di {0} completata · {1} file in {2} cartelle"
 msgstr[1] "Analisi di {0} completata · {1} file in {2} cartelle"
 
 msgctxt "NoticeWords"
-msgid "Name put back: \"{0}\""
-msgstr "Nome ripristinato: \"{0}\""
+msgid "Error deleting {0} item"
+msgid_plural "Error deleting {0} items"
+msgstr[0] "Errore durante l'eliminazione di {0} elemento"
+msgstr[1] "Errore durante l'eliminazione di {0} elementi"
 
 msgctxt "NoticeWords"
-msgid "Put back · {0} item it had replaced stays in the Recycle Bin"
-msgid_plural "Put back · {0} items they had replaced stay in the Recycle Bin"
-msgstr[0] "Rimesso a posto · {0} elemento che aveva sostituito resta nel Cestino"
-msgstr[1] "Rimessi a posto · {0} elementi che avevano sostituito restano nel Cestino"
+msgid "Error moving {0} item to the Recycle Bin"
+msgid_plural "Error moving {0} items to the Recycle Bin"
+msgstr[0] "Errore durante lo spostamento di {0} elemento nel Cestino"
+msgstr[1] "Errore durante lo spostamento di {0} elementi nel Cestino"
+
+msgctxt "NoticeWords"
+msgid "Error moving {0} item"
+msgid_plural "Error moving {0} items"
+msgstr[0] "Errore durante lo spostamento di {0} elemento"
+msgstr[1] "Errore durante lo spostamento di {0} elementi"
+
+msgctxt "NoticeWords"
+msgid "Error putting back {0} item: item changed or its place taken."
+msgid_plural "Error putting back {0} items: items changed or their places taken."
+msgstr[0] "Errore durante il ripristino di {0} elemento: elemento modificato o posizione occupata."
+msgstr[1] "Errore durante il ripristino di {0} elementi: elementi modificati o posizioni occupate."
+
+msgctxt "NoticeWords"
+msgid "Error renaming \"{0}\""
+msgstr "Errore durante la rinomina di \"{0}\""
+
+msgctxt "NoticeWords"
+msgid "Error rescanning \"{0}\": folder not found or access denied. Try scanning the drive again (Ctrl+F5) to see it as it is now."
+msgstr "Errore durante la nuova analisi di \"{0}\": cartella non trovata o accesso negato. Prova ad analizzare di nuovo l'unità (Ctrl+F5) per vederla com'è ora."
+
+msgctxt "NoticeWords"
+msgid "Error restoring {0} item: item no longer in the Recycle Bin or its place taken."
+msgid_plural "Error restoring {0} items: items no longer in the Recycle Bin or their places taken."
+msgstr[0] "Errore durante il ripristino di {0} elemento: elemento non più nel Cestino o posizione occupata."
+msgstr[1] "Errore durante il ripristino di {0} elementi: elementi non più nel Cestino o posizioni occupate."
+
+msgctxt "NoticeWords"
+msgid "Name put back: \"{0}\""
+msgstr "Nome ripristinato: \"{0}\""
 
 msgctxt "NoticeWords"
 msgid "Renamed to \"{0}\""
@@ -2144,12 +2176,14 @@ msgid "Try again"
 msgstr "Riprova"
 
 msgctxt "NoticeWords"
-msgid "Undo"
-msgstr "Annulla"
+msgid "Undo complete · {0} replaced item stays in the Recycle Bin"
+msgid_plural "Undo complete · {0} replaced items stay in the Recycle Bin"
+msgstr[0] "Annullamento completato · {0} elemento sostituito resta nel Cestino"
+msgstr[1] "Annullamento completato · {0} elementi sostituiti restano nel Cestino"
 
 msgctxt "NoticeWords"
-msgid "\"{0}\" could not be read again: the folder is gone, or you are not allowed to open it. Scan the drive again (Ctrl+F5) to see it as it is now."
-msgstr "Nuova analisi di \"{0}\" non riuscita: la cartella non c'è più, o non hai il permesso di aprirla. Analizza di nuovo l'unità (Ctrl+F5) per vederla com'è ora."
+msgid "Undo"
+msgstr "Annulla"
 
 msgctxt "NoticeWords"
 msgid "\"{0}\" is selected but hidden by the filters: it stays selected and actions leave it out"
@@ -2164,32 +2198,22 @@ msgid "\"{0}\" rescanned at {1}: no difference since last time"
 msgstr "Nuova analisi di \"{0}\" alle {1}: nessuna differenza dall'ultima volta"
 
 msgctxt "NoticeWords"
-msgid "\"{0}\" rescanned at {1}: no difference since last time. What you did inside it can no longer be undone."
-msgstr "Nuova analisi di \"{0}\" alle {1}: nessuna differenza dall'ultima volta. Quello che hai fatto al suo interno non si può più annullare."
+msgid "\"{0}\" rescanned at {1}: no difference since last time. Undo is no longer available for what you did inside it."
+msgstr "Nuova analisi di \"{0}\" alle {1}: nessuna differenza dall'ultima volta. Annullamento non più disponibile per le operazioni eseguite al suo interno."
 
 msgctxt "NoticeWords"
 msgid "\"{0}\" rescanned at {1}: {2} since last time"
 msgstr "Nuova analisi di \"{0}\" alle {1}: {2} dall'ultima volta"
 
 msgctxt "NoticeWords"
-msgid "\"{0}\" rescanned at {1}: {2} since last time. What you did inside it can no longer be undone."
-msgstr "Nuova analisi di \"{0}\" alle {1}: {2} dall'ultima volta. Quello che hai fatto al suo interno non si può più annullare."
+msgid "\"{0}\" rescanned at {1}: {2} since last time. Undo is no longer available for what you did inside it."
+msgstr "Nuova analisi di \"{0}\" alle {1}: {2} dall'ultima volta. Annullamento non più disponibile per le operazioni eseguite al suo interno."
 
 msgctxt "NoticeWords"
-msgid "\"{0}\" was not renamed."
-msgstr "\"{0}\" non è stato rinominato."
-
-msgctxt "NoticeWords"
-msgid "{0} item could not be put back: it changed or its place is taken."
-msgid_plural "{0} items could not be put back: they changed or their place is taken."
-msgstr[0] "{0} elemento non è stato rimesso a posto: è cambiato o il suo posto è occupato."
-msgstr[1] "{0} elementi non sono stati rimessi a posto: sono cambiati o il loro posto è occupato."
-
-msgctxt "NoticeWords"
-msgid "{0} item could not be put back: it is no longer in the Recycle Bin, or its place is taken."
-msgid_plural "{0} items could not be put back: they are no longer in the Recycle Bin, or their place is taken."
-msgstr[0] "{0} elemento non è stato ripristinato: non è più nel Cestino, o il suo posto è occupato."
-msgstr[1] "{0} elementi non sono stati ripristinati: non sono più nel Cestino, o il loro posto è occupato."
+msgid "{0} item deleted permanently · errors: {1}"
+msgid_plural "{0} items deleted permanently · errors: {1}"
+msgstr[0] "{0} elemento eliminato definitivamente · errori: {1}"
+msgstr[1] "{0} elementi eliminati definitivamente · errori: {1}"
 
 msgctxt "NoticeWords"
 msgid "{0} item deleted permanently · {1} freed"
@@ -2198,22 +2222,16 @@ msgstr[0] "{0} elemento eliminato definitivamente · {1} liberati"
 msgstr[1] "{0} elementi eliminati definitivamente · {1} liberati"
 
 msgctxt "NoticeWords"
-msgid "{0} item deleted permanently · {1} not"
-msgid_plural "{0} items deleted permanently · {1} not"
-msgstr[0] "{0} elemento eliminato definitivamente · {1} no"
-msgstr[1] "{0} elementi eliminati definitivamente · {1} no"
+msgid "{0} item moved to the Recycle Bin · errors: {1}"
+msgid_plural "{0} items moved to the Recycle Bin · errors: {1}"
+msgstr[0] "{0} elemento spostato nel Cestino · errori: {1}"
+msgstr[1] "{0} elementi spostati nel Cestino · errori: {1}"
 
 msgctxt "NoticeWords"
 msgid "{0} item moved to the Recycle Bin · {1} freed"
 msgid_plural "{0} items moved to the Recycle Bin · {1} freed"
 msgstr[0] "{0} elemento spostato nel Cestino · {1} liberati"
 msgstr[1] "{0} elementi spostati nel Cestino · {1} liberati"
-
-msgctxt "NoticeWords"
-msgid "{0} item moved to the Recycle Bin · {1} not"
-msgid_plural "{0} items moved to the Recycle Bin · {1} not"
-msgstr[0] "{0} elemento spostato nel Cestino · {1} no"
-msgstr[1] "{0} elementi spostati nel Cestino · {1} no"
 
 msgctxt "NoticeWords"
 msgid "{0} item moved to {1}"
@@ -2228,32 +2246,14 @@ msgstr[0] "{0} elemento ripristinato dal Cestino"
 msgstr[1] "{0} elementi ripristinati dal Cestino"
 
 msgctxt "NoticeWords"
-msgid "{0} item put back where it was"
-msgid_plural "{0} items put back where they were"
-msgstr[0] "{0} elemento rimesso dov'era"
-msgstr[1] "{0} elementi rimessi dov'erano"
+msgid "{0} item put back in its original place"
+msgid_plural "{0} items put back in their original places"
+msgstr[0] "{0} elemento riportato nella posizione originale"
+msgstr[1] "{0} elementi riportati nella posizione originale"
 
 msgctxt "NoticeWords"
-msgid "{0} item was not deleted."
-msgid_plural "{0} items were not deleted."
-msgstr[0] "{0} elemento non è stato eliminato."
-msgstr[1] "{0} elementi non sono stati eliminati."
-
-msgctxt "NoticeWords"
-msgid "{0} item was not moved to the Recycle Bin."
-msgid_plural "{0} items were not moved to the Recycle Bin."
-msgstr[0] "{0} elemento non è stato spostato nel Cestino."
-msgstr[1] "{0} elementi non sono stati spostati nel Cestino."
-
-msgctxt "NoticeWords"
-msgid "{0} item was not moved."
-msgid_plural "{0} items were not moved."
-msgstr[0] "{0} elemento non è stato spostato."
-msgstr[1] "{0} elementi non sono stati spostati."
-
-msgctxt "NoticeWords"
-msgid "{0} of {1} moved to {2} · {3} not"
-msgstr "{0} di {1} spostati in {2} · {3} no"
+msgid "{0} of {1} moved to {2} · errors: {3}"
+msgstr "{0} di {1} spostati in {2} · errori: {3}"
 
 msgctxt "NoticeWords"
 msgid "{0} row copied"
@@ -2607,15 +2607,15 @@ msgstr "DiskDome"
 
 msgctxt "PaletteTexts"
 msgid "Drives and open folders"
-msgstr "Dischi e cartelle aperte"
+msgstr "Unità e cartelle aperte"
 
 msgctxt "PaletteTexts"
 msgid "Folders and files"
 msgstr "Cartelle e file"
 
 msgctxt "PaletteTexts"
-msgid "Nothing for \"{0}\". Try another word, or search the files with Ctrl+F"
-msgstr "Niente per \"{0}\". Prova un'altra parola, o cerca tra i file con Ctrl+F"
+msgid "No results for \"{0}\". Try another word, or search the files with Ctrl+F"
+msgstr "Nessun risultato per \"{0}\". Prova con un'altra parola o cerca tra i file con Ctrl+F"
 
 msgctxt "PaletteTexts"
 msgid "Recent"
@@ -2658,28 +2658,28 @@ msgid "Paused"
 msgstr "In pausa"
 
 msgctxt "RenameWords"
-msgid "A file with this name already exists."
-msgstr "Esiste già un file con questo nome."
+msgid "Character not allowed in a name: {0}"
+msgstr "Carattere non consentito nel nome: {0}"
 
 msgctxt "RenameWords"
-msgid "A name can't contain {0}"
-msgstr "Un nome non può contenere {0}"
+msgid "Dot or space not allowed at the end of a name."
+msgstr "Punto o spazio non consentito alla fine del nome."
 
 msgctxt "RenameWords"
-msgid "A name can't end with a dot or a space."
-msgstr "Un nome non può finire con un punto o uno spazio."
+msgid "Name already used by another item."
+msgstr "Nome già usato da un altro elemento."
 
 msgctxt "RenameWords"
-msgid "This name is too long."
-msgstr "Questo nome è troppo lungo."
+msgid "Name missing."
+msgstr "Nome mancante."
 
 msgctxt "RenameWords"
-msgid "Type a name."
-msgstr "Scrivi un nome."
+msgid "Name reserved by Windows for a device. Try choosing another."
+msgstr "Nome riservato da Windows a un dispositivo. Prova a sceglierne un altro."
 
 msgctxt "RenameWords"
-msgid "Windows keeps this name for a device: choose another."
-msgstr "Windows riserva questo nome a un dispositivo: scegline un altro."
+msgid "Name too long."
+msgstr "Nome troppo lungo."
 
 msgctxt "SaveName"
 msgid "Cancel"
@@ -2694,20 +2694,24 @@ msgid "Delete saved filter"
 msgstr "Elimina il filtro salvato"
 
 msgctxt "ScanLook"
-msgid "Analysis of {0} stopped at {1}: you see what was read, totals are lower than real."
-msgstr "Analisi di {0} fermata al {1}: vedi quello che è stato letto, i totali sono più bassi del reale."
+msgid "Access to {0} denied by Windows. Try checking your permissions in File Explorer."
+msgstr "Accesso a {0} negato da Windows. Prova a controllare i tuoi permessi in Esplora file."
 
 msgctxt "ScanLook"
-msgid "Analysis of {0} stopped: you see what was read, totals are lower than real."
-msgstr "Analisi di {0} fermata: vedi quello che è stato letto, i totali sono più bassi del reale."
+msgid "Administrator account needed to read the drive's index. Try answering Windows' prompt with yours, or scanning {0} folder by folder."
+msgstr "Account amministratore necessario per leggere l'indice dell'unità. Prova a rispondere alla richiesta di Windows con il tuo o ad analizzare {0} cartella per cartella."
 
 msgctxt "ScanLook"
-msgid "DiskDome could not read {0}'s index. Try again, or scan it folder by folder."
-msgstr "DiskDome non riesce a leggere l'indice di {0}. Riprova, o analizzalo cartella per cartella."
+msgid "DiskDome's index reader missing. Try reinstalling DiskDome to read the index. You can scan {0} folder by folder now."
+msgstr "Lettore dell'indice di DiskDome mancante. Prova a reinstallare DiskDome per leggere l'indice. Ora puoi analizzare {0} cartella per cartella."
 
 msgctxt "ScanLook"
-msgid "DiskDome's index reader is missing: reinstall DiskDome to read the index. You can scan {0} folder by folder now."
-msgstr "Manca il lettore dell'indice di DiskDome: reinstalla DiskDome per leggere l'indice. Ora puoi analizzare {0} cartella per cartella."
+msgid "Error reading the index of {0}. Try again, or try scanning it folder by folder."
+msgstr "Errore durante la lettura dell'indice di {0}. Prova a ripetere l'operazione o ad analizzare cartella per cartella."
+
+msgctxt "ScanLook"
+msgid "Permission denied: the drive's index cannot be read."
+msgstr "Autorizzazione negata: impossibile leggere l'indice dell'unità."
 
 msgctxt "ScanLook"
 msgid "Reading folders: {0} of {1}"
@@ -2718,16 +2722,12 @@ msgid "Reading folders: {0}"
 msgstr "Lettura delle cartelle: {0}"
 
 msgctxt "ScanLook"
-msgid "Reading the drive's index needs an administrator account: answer Windows' prompt with yours, or scan {0} folder by folder."
-msgstr "Per leggere l'indice del disco serve un account amministratore: rispondi alla richiesta di Windows con il tuo, o analizza {0} cartella per cartella."
-
-msgctxt "ScanLook"
 msgid "Reading the drive's index: {0} of {1}"
-msgstr "Lettura dell'indice del disco: {0} di {1}"
+msgstr "Lettura dell'indice dell'unità: {0} di {1}"
 
 msgctxt "ScanLook"
 msgid "Reading the drive's index: {0}"
-msgstr "Lettura dell'indice del disco: {0}"
+msgstr "Lettura dell'indice dell'unità: {0}"
 
 msgctxt "ScanLook"
 msgid "Resume"
@@ -2736,6 +2736,14 @@ msgstr "Riprendi"
 msgctxt "ScanLook"
 msgid "Scan folder by folder"
 msgstr "Analizza cartella per cartella"
+
+msgctxt "ScanLook"
+msgid "Scan of {0} stopped at {1}: partial results, totals lower than real."
+msgstr "Analisi di {0} interrotta al {1}: risultati parziali, totali inferiori a quelli reali."
+
+msgctxt "ScanLook"
+msgid "Scan of {0} stopped: partial results, totals lower than real."
+msgstr "Analisi di {0} interrotta: risultati parziali, totali inferiori a quelli reali."
 
 msgctxt "ScanLook"
 msgid "Scan with the index"
@@ -2747,59 +2755,51 @@ msgstr "Riprova"
 
 msgctxt "ScanLook"
 msgid "Waiting for your permission to read the drive's index"
-msgstr "In attesa del tuo permesso per leggere l'indice del disco"
-
-msgctxt "ScanLook"
-msgid "Windows does not let DiskDome read {0}. Check your permissions in File Explorer, then try again."
-msgstr "Windows non permette a DiskDome di leggere {0}. Controlla i tuoi permessi in Esplora file, poi riprova."
-
-msgctxt "ScanLook"
-msgid "You did not give permission: the drive's index can't be read."
-msgstr "Non hai dato il permesso: l'indice del disco non si può leggere."
+msgstr "In attesa del tuo permesso per leggere l'indice dell'unità"
 
 msgctxt "ScanLook"
 msgid "scanned on {0} at {1}"
-msgstr "analizzato il {0} alle {1}"
+msgstr "analizzata il {0} alle {1}"
 
 msgctxt "ScanLook"
 msgid "scanned today at {0} in {1} min {2} s"
-msgstr "analizzato oggi alle {0} in {1} min {2} s"
+msgstr "analizzata oggi alle {0} in {1} min {2} s"
 
 msgctxt "ScanLook"
 msgid "scanned today at {0} in {1} s"
-msgstr "analizzato oggi alle {0} in {1} s"
+msgstr "analizzata oggi alle {0} in {1} s"
 
 msgctxt "ScanLook"
 msgid "scanned today at {0}"
-msgstr "analizzato oggi alle {0}"
+msgstr "analizzata oggi alle {0}"
 
 msgctxt "ScanLook"
-msgid "{0} cannot be found. Check that it is connected, then try again."
-msgstr "{0} non si trova. Controlla che sia collegato, poi riprova."
+msgid "{0} is not responding. Try checking the connection and repeating the operation."
+msgstr "{0} non risponde. Prova a controllare la connessione e a ripetere l'operazione."
 
 msgctxt "ScanLook"
-msgid "{0} does not answer. Check the connection and try again."
-msgstr "{0} non risponde. Controlla la connessione e riprova."
+msgid "{0} not found. Try checking that it is connected."
+msgstr "Impossibile trovare {0}. Prova a controllare il collegamento."
 
 msgctxt "ScanLook"
-msgid "{n} folder protected by Windows wasn't read, so its space is missing from the totals. Some system folders can be read only as administrator."
-msgid_plural "{n} folders protected by Windows weren't read, so their space is missing from the totals. Some system folders can be read only as administrator."
-msgstr[0] "{n} cartella protetta da Windows non è stata letta, quindi il suo spazio manca dai totali. Alcune cartelle di sistema si possono leggere solo da amministratore."
-msgstr[1] "{n} cartelle protette da Windows non sono state lette, quindi il loro spazio manca dai totali. Alcune cartelle di sistema si possono leggere solo da amministratore."
+msgid "{n} folder protected by Windows not read: its space is missing from the totals. Some system folders can be read only as administrator."
+msgid_plural "{n} folders protected by Windows not read: their space is missing from the totals. Some system folders can be read only as administrator."
+msgstr[0] "{n} cartella protetta da Windows non letta: spazio mancante dai totali. Alcune cartelle di sistema si possono leggere solo da amministratore."
+msgstr[1] "{n} cartelle protette da Windows non lette: spazio mancante dai totali. Alcune cartelle di sistema si possono leggere solo da amministratore."
 
 msgctxt "ScanLook"
-msgid "{n} folder protected by Windows wasn't read, so its space is missing from the totals. To count it, scan with the drive's index: Windows will ask for your permission."
-msgid_plural "{n} folders protected by Windows weren't read, so their space is missing from the totals. To count them all, scan with the drive's index: Windows will ask for your permission."
-msgstr[0] "{n} cartella protetta da Windows non è stata letta, quindi il suo spazio manca dai totali. Per contarla, analizza con l'indice del disco: Windows ti chiederà il permesso."
-msgstr[1] "{n} cartelle protette da Windows non sono state lette, quindi il loro spazio manca dai totali. Per contarle tutte, analizza con l'indice del disco: Windows ti chiederà il permesso."
+msgid "{n} folder protected by Windows not read: its space is missing from the totals. Try scanning with the drive's index to count it: Windows will ask for your permission."
+msgid_plural "{n} folders protected by Windows not read: their space is missing from the totals. Try scanning with the drive's index to count them all: Windows will ask for your permission."
+msgstr[0] "{n} cartella protetta da Windows non letta: spazio mancante dai totali. Per contarla, prova ad analizzare con l'indice dell'unità: Windows ti chiederà il permesso."
+msgstr[1] "{n} cartelle protette da Windows non lette: spazio mancante dai totali. Per contarle tutte, prova ad analizzare con l'indice dell'unità: Windows ti chiederà il permesso."
 
 msgctxt "ScanModeCards"
 msgid "Drive's index, asks each time"
-msgstr "Indice del disco, chiede ogni volta"
+msgstr "Indice dell'unità, chiede ogni volta"
 
 msgctxt "ScanModeCards"
 msgid "Drive's index, never asks"
-msgstr "Indice del disco, non chiede mai"
+msgstr "Indice dell'unità, non chiede mai"
 
 msgctxt "ScanModeCards"
 msgid "Folder by folder"
@@ -2810,8 +2810,8 @@ msgid "Installs a small service once that reads the index. Asks for permission o
 msgstr "Installa una volta un piccolo servizio che legge l'indice. Chiede il permesso solo ora."
 
 msgctxt "ScanModeCards"
-msgid "No permissions. It takes longer and some system folders can't be read."
-msgstr "Nessun permesso. Ci vuole di più e alcune cartelle di sistema non si leggono."
+msgid "No administrator permission. Slower scan; some system folders cannot be read."
+msgstr "Nessun permesso di amministratore. Analisi più lenta, alcune cartelle di sistema non leggibili."
 
 msgctxt "ScanModeCards"
 msgid "Not available yet"
@@ -2823,7 +2823,7 @@ msgstr "Solo quando DiskDome è installato in Programmi"
 
 msgctxt "ScanModeCards"
 msgid "Reads the drive's index (MFT). Windows asks for permission (UAC) at every scan."
-msgstr "Legge l'indice del disco (MFT). Windows chiede il permesso (UAC) a ogni analisi."
+msgstr "Legge l'indice dell'unità (MFT). Windows chiede il permesso (UAC) a ogni analisi."
 
 msgctxt "ScanModeCards"
 msgid "Recommended"
@@ -2843,7 +2843,7 @@ msgstr "DiskDome legge cartella per cartella: non serve alcun permesso"
 
 msgctxt "ScanModeLine"
 msgid "DiskDome reads the drive's index: Windows will ask for permission"
-msgstr "DiskDome legge l'indice del disco: Windows ti chiederà il permesso"
+msgstr "DiskDome legge l'indice dell'unità: Windows ti chiederà il permesso"
 
 msgctxt "ScanModeLine"
 msgid "You can change it in Settings."
@@ -2986,16 +2986,16 @@ msgid "More actions"
 msgstr "Altre azioni"
 
 msgctxt "SelectionBar"
-msgid "Nothing visible"
-msgstr "Niente di visibile"
+msgid "No item selected"
+msgstr "Nessun elemento selezionato"
+
+msgctxt "SelectionBar"
+msgid "No visible item"
+msgstr "Nessun elemento visibile"
 
 msgctxt "SelectionBar"
 msgid "Recycle Bin"
 msgstr "Cestino"
-
-msgctxt "SelectionBar"
-msgid "Select a file or folder to see what you can do with it"
-msgstr "Seleziona un file o una cartella per vedere cosa puoi farci"
 
 msgctxt "SelectionBar"
 msgid "Show"
@@ -3201,7 +3201,7 @@ msgstr "Voce di menu"
 
 msgctxt "SettingsExplorer"
 msgid "Show \"Analyze with DiskDome\" on folders and drives"
-msgstr "Mostra \"Analizza con DiskDome\" su cartelle e dischi"
+msgstr "Mostra \"Analizza con DiskDome\" su cartelle e unità"
 
 msgctxt "SettingsGeneral"
 msgid "Applies the next time you open DiskDome."
@@ -3273,15 +3273,15 @@ msgstr "Unità"
 
 msgctxt "SettingsLook"
 msgid "A 1 TB drive shows {0}, as drive makers count"
-msgstr "Un disco da 1 TB mostra {0}, come contano i produttori di dischi"
+msgstr "Un'unità da 1 TB mostra {0}, come contano i produttori"
 
 msgctxt "SettingsLook"
 msgid "A 1 TB drive shows {0}, the same numbers as File Explorer"
-msgstr "Un disco da 1 TB mostra {0}, gli stessi numeri di Esplora file"
+msgstr "Un'unità da 1 TB mostra {0}, gli stessi numeri di Esplora file"
 
 msgctxt "SettingsLook"
 msgid "A 1 TB drive shows {0}: binary units, each with its own name"
-msgstr "Un disco da 1 TB mostra {0}: unità binarie, ognuna col suo nome"
+msgstr "Un'unità da 1 TB mostra {0}: unità di misura binarie, ognuna col suo nome"
 
 msgctxt "SettingsLook"
 msgid "Appearance"
@@ -3293,7 +3293,7 @@ msgstr "Colonne"
 
 msgctxt "SettingsLook"
 msgid "Drive's index"
-msgstr "Indice del disco"
+msgstr "Indice dell'unità"
 
 msgctxt "SettingsLook"
 msgid "File Explorer"
@@ -3333,7 +3333,7 @@ msgstr "All'avvio"
 
 msgctxt "SettingsScan"
 msgid "Drives"
-msgstr "Dischi"
+msgstr "Unità"
 
 msgctxt "SettingsScan"
 msgid "Folders and network paths rescan only when asked."
@@ -3353,11 +3353,11 @@ msgstr "Modalità"
 
 msgctxt "SettingsScan"
 msgid "Rescan NTFS drives when you open DiskDome"
-msgstr "Rianalizza i dischi NTFS quando apri DiskDome"
+msgstr "Analizza di nuovo le unità NTFS quando apri DiskDome"
 
 msgctxt "SettingsScan"
-msgid "Shown in Start and in the \"+\" menu. A scanned drive goes at the next launch."
-msgstr "Mostrati in Start e nel menu \"+\". Un disco già analizzato sparisce al prossimo avvio."
+msgid "Shown in Start and in the \"+\" menu. A scanned drive is removed at the next launch."
+msgstr "Mostrate in Start e nel menu \"+\". Un'unità già analizzata viene rimossa al prossimo avvio."
 
 msgctxt "SettingsScan"
 msgid "The interface never runs as administrator: the permission is only for the small index reader."
@@ -3383,7 +3383,7 @@ msgstr[1] "DiskDome tiene un riassunto di ogni analisi, solo su questo PC: le ul
 
 msgctxt "SettingsSummaries"
 msgid "No summary yet: DiskDome keeps one after every scan of a whole drive."
-msgstr "Ancora nessun riassunto: DiskDome ne tiene uno dopo ogni analisi di un disco intero."
+msgstr "Ancora nessun riassunto: DiskDome ne tiene uno dopo ogni analisi di un'unità intera."
 
 msgctxt "SettingsSummaries"
 msgid "Open the folder"
@@ -3392,6 +3392,66 @@ msgstr "Apri la cartella"
 msgctxt "SettingsSummaries"
 msgid "{0} in all, in {1}"
 msgstr "{0} in tutto, in {1}"
+
+msgctxt "ShellDetailsDialog"
+msgid "Close"
+msgstr "Chiudi"
+
+msgctxt "ShellDetailsDialog"
+msgid "Windows message: {0}"
+msgstr "Messaggio di Windows: {0}"
+
+msgctxt "ShellWords"
+msgid "Access denied."
+msgstr "Accesso negato."
+
+msgctxt "ShellWords"
+msgid "Clipboard in use by another program. Try again."
+msgstr "Appunti in uso da un altro programma. Prova a ripetere l'operazione."
+
+msgctxt "ShellWords"
+msgid "Error copying the path"
+msgstr "Errore durante la copia del percorso"
+
+msgctxt "ShellWords"
+msgid "Error copying"
+msgstr "Errore durante la copia"
+
+msgctxt "ShellWords"
+msgid "Error opening the file"
+msgstr "Errore durante l'apertura del file"
+
+msgctxt "ShellWords"
+msgid "Error opening the properties"
+msgstr "Errore durante l'apertura delle proprietà"
+
+msgctxt "ShellWords"
+msgid "Error opening the terminal"
+msgstr "Errore durante l'apertura del terminale"
+
+msgctxt "ShellWords"
+msgid "Error showing the item"
+msgstr "Errore durante la visualizzazione dell'elemento"
+
+msgctxt "ShellWords"
+msgid "File Explorer is not responding"
+msgstr "Esplora file non risponde"
+
+msgctxt "ShellWords"
+msgid "Item not found. Try scanning the drive again."
+msgstr "Elemento non trovato. Prova ad analizzare di nuovo l'unità."
+
+msgctxt "ShellWords"
+msgid "No program is associated with this file type. Try choosing one in File Explorer."
+msgstr "Nessun programma associato a questo tipo di file. Prova a sceglierne uno da Esplora file."
+
+msgctxt "ShellWords"
+msgid "Windows is not responding. Try again."
+msgstr "Windows non risponde. Prova a ripetere l'operazione."
+
+msgctxt "ShellWords"
+msgid "{0}. {1}"
+msgstr "{0}. {1}"
 
 msgctxt "ShortcutsDialog"
 msgid "Close"
@@ -3423,7 +3483,7 @@ msgstr "Menu contestuale"
 
 msgctxt "ShortcutsTexts"
 msgid "Drives and sections"
-msgstr "Dischi e sezioni"
+msgstr "Unità e sezioni"
 
 msgctxt "ShortcutsTexts"
 msgid "End"
@@ -3530,8 +3590,8 @@ msgid "Choose a folder…"
 msgstr "Scegli una cartella…"
 
 msgctxt "StartScreen"
-msgid "Network path…"
-msgstr "Percorso di rete…"
+msgid "Open network path…"
+msgstr "Apri percorso di rete…"
 
 msgctxt "StartScreen"
 msgid "See what takes up space on this PC. DiskDome only reads: nothing is changed."
@@ -3578,8 +3638,8 @@ msgid "No files"
 msgstr "Nessun file"
 
 msgctxt "StatisticsScreen"
-msgid "Nothing with these filters"
-msgstr "Niente con questi filtri"
+msgid "No results with these filters"
+msgstr "Nessun risultato con questi filtri"
 
 msgctxt "StatisticsScreen"
 msgid "Open Explore"
@@ -3883,7 +3943,7 @@ msgstr[1] "Eliminare i {0} riassunti di {1}? Cronologia, Storico e \"Da ieri\" r
 
 msgctxt "SummariesWords"
 msgid "Drive {0}, not connected"
-msgstr "Disco {0}, non collegato"
+msgstr "Unità {0}, non collegata"
 
 msgctxt "SummariesWords"
 msgid "among the last {n}"
@@ -3922,8 +3982,8 @@ msgid "Delete system files?"
 msgstr "Eliminare i file di sistema?"
 
 msgctxt "SystemDeleteDialog"
-msgid "The page file and the hibernation file are usually locked while Windows runs: shrink them in Windows' settings, under virtual memory and hibernation."
-msgstr "Il file di paging e il file di ibernazione di solito sono bloccati mentre Windows è in funzione: riducili nelle impostazioni di Windows, alla voce memoria virtuale e ibernazione."
+msgid "The page file and the hibernation file are usually locked while Windows runs. Try shrinking them in Windows' settings, under virtual memory and hibernation."
+msgstr "Il file di paging e il file di ibernazione di solito sono bloccati mentre Windows è in funzione. Prova a ridurli nelle impostazioni di Windows, alla voce memoria virtuale e ibernazione."
 
 msgctxt "SystemDeleteDialog"
 msgid "Windows may stop working without the {0} item below."
@@ -4146,12 +4206,12 @@ msgid "No file that passes every filter has a modification date."
 msgstr "Nessun file che passa tutti i filtri ha una data di modifica."
 
 msgctxt "TimelineScreen"
-msgid "Nothing changed on disk since then."
-msgstr "Da allora sul disco non è cambiato nulla."
+msgid "No results with these filters"
+msgstr "Nessun risultato con questi filtri"
 
 msgctxt "TimelineScreen"
-msgid "Nothing with these filters"
-msgstr "Niente con questi filtri"
+msgid "Nothing changed on disk since then."
+msgstr "Nessuna modifica sull'unità da allora."
 
 msgctxt "TimelineScreen"
 msgid "Open Explore"

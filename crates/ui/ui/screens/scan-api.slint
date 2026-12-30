@@ -131,15 +131,15 @@ export global ScanLook {
     // What happened and what to do (§ 6.14, § 6.17); `name` is the drive's («E:»), `progress` where a stopped walk
     // stopped («42.0%»), empty when Windows gave no used space to count it against (some network drives).
     public pure function notice-text(notice: ScanNotice, name: string, progress: string) -> string {
-        return notice == ScanNotice.stopped && progress == "" ? @tr("Analysis of {0} stopped: you see what was read, totals are lower than real.", name)
-            : notice == ScanNotice.stopped ? @tr("Analysis of {0} stopped at {1}: you see what was read, totals are lower than real.", name, progress)
-            : notice == ScanNotice.not-found ? @tr("{0} cannot be found. Check that it is connected, then try again.", name)
-            : notice == ScanNotice.unreachable ? @tr("{0} does not answer. Check the connection and try again.", name)
-            : notice == ScanNotice.denied ? @tr("Windows does not let DiskDome read {0}. Check your permissions in File Explorer, then try again.", name)
-            : notice == ScanNotice.declined ? @tr("You did not give permission: the drive's index can't be read.")
-            : notice == ScanNotice.scanner-missing ? @tr("DiskDome's index reader is missing: reinstall DiskDome to read the index. You can scan {0} folder by folder now.", name)
-            : notice == ScanNotice.needs-admin ? @tr("Reading the drive's index needs an administrator account: answer Windows' prompt with yours, or scan {0} folder by folder.", name)
-            : notice == ScanNotice.index-failed ? @tr("DiskDome could not read {0}'s index. Try again, or scan it folder by folder.", name)
+        return notice == ScanNotice.stopped && progress == "" ? @tr("Scan of {0} stopped: partial results, totals lower than real.", name)
+            : notice == ScanNotice.stopped ? @tr("Scan of {0} stopped at {1}: partial results, totals lower than real.", name, progress)
+            : notice == ScanNotice.not-found ? @tr("{0} not found. Try checking that it is connected.", name)
+            : notice == ScanNotice.unreachable ? @tr("{0} is not responding. Try checking the connection and repeating the operation.", name)
+            : notice == ScanNotice.denied ? @tr("Access to {0} denied by Windows. Try checking your permissions in File Explorer.", name)
+            : notice == ScanNotice.declined ? @tr("Permission denied: the drive's index cannot be read.")
+            : notice == ScanNotice.scanner-missing ? @tr("DiskDome's index reader missing. Try reinstalling DiskDome to read the index. You can scan {0} folder by folder now.", name)
+            : notice == ScanNotice.needs-admin ? @tr("Administrator account needed to read the drive's index. Try answering Windows' prompt with yours, or scanning {0} folder by folder.", name)
+            : notice == ScanNotice.index-failed ? @tr("Error reading the index of {0}. Try again, or try scanning it folder by folder.", name)
             : "";
     }
 
@@ -164,8 +164,8 @@ export global ScanLook {
     // § 6.14 «Folders not readable»: what was left out and, where the drive's index can be read (`ScanApi.reads-index`),
     // how to count it all; elsewhere why it cannot be.
     public pure function unreadable(count: int, index: bool) -> string {
-        return index ? @tr("{n} folder protected by Windows wasn't read, so its space is missing from the totals. To count it, scan with the drive's index: Windows will ask for your permission." | "{n} folders protected by Windows weren't read, so their space is missing from the totals. To count them all, scan with the drive's index: Windows will ask for your permission." % count)
-            : @tr("{n} folder protected by Windows wasn't read, so its space is missing from the totals. Some system folders can be read only as administrator." | "{n} folders protected by Windows weren't read, so their space is missing from the totals. Some system folders can be read only as administrator." % count);
+        return index ? @tr("{n} folder protected by Windows not read: its space is missing from the totals. Try scanning with the drive's index to count it: Windows will ask for your permission." | "{n} folders protected by Windows not read: their space is missing from the totals. Try scanning with the drive's index to count them all: Windows will ask for your permission." % count)
+            : @tr("{n} folder protected by Windows not read: its space is missing from the totals. Some system folders can be read only as administrator." | "{n} folders protected by Windows not read: their space is missing from the totals. Some system folders can be read only as administrator." % count);
     }
 
     // That bar's action, where the drive's index can be read: the drive scanned again by its index (a UAC prompt).

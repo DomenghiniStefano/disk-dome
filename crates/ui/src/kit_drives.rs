@@ -108,7 +108,7 @@ fn wire(kit: &KitWindow, closed: &Closed) {
         move || {
             say(
                 &weak,
-                "Network path…: the app asks for a \\\\server\\share path",
+                "Open network path…: the app asks for a \\\\server\\share path",
             )
         }
     });

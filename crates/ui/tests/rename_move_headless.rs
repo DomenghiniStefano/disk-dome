@@ -7,7 +7,8 @@
 //! then the original deleted; the same drive moves the entry in the tree; Undo brings it back; system items ask twice;
 //! the conflicts are asked one at a time, each side with its own kind («Keep both» for all, «Replace» to the Recycle
 //! Bin, a system file there asked about twice, «Skip», «Cancel all»); a move with nothing to take back offers no Undo;
-//! a partly done move says so, keeps its details and tries again.
+//! a partly done move says so, keeps its details and tries again; a destination that cannot be read moves nothing and
+//! says why.
 //!
 //! The field's own behaviour (the name selected without its extension, Esc, a click elsewhere and a scroll cancelling)
 //! is the Table's, tested with it (`crates/dome-ui-harness/tests/table_headless.rs`).
@@ -17,8 +18,10 @@
 mod support;
 
 use std::path::{MAIN_SEPARATOR, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, RwLock};
 
+use diskdome_platform::file_ops::FileError;
 use diskdome_ui::commands::{self, Command};
 use diskdome_ui::explore_tree::read;
 use diskdome_ui::generated::{
@@ -29,7 +32,7 @@ use diskdome_ui::generated::{
 use diskdome_ui::table_cells::size_text;
 use diskdome_ui::{explore, settings};
 use dome_ui_headless::Headless;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use support::file_ops::{FakeOps, at_root, done, scanned, size_of};
 use support::scan::{GIB, PAGEFILE_ROW, USERS_ROW, select, wait_until};
 use support::tree::{add, empty};
@@ -638,6 +641,39 @@ fn a_partly_done_move_says_so_and_tries_again() {
     assert_eq!(
         ops.copied().last(),
         Some(&(at_root("file1.txt"), archive.join("file1.txt")))
+    );
+}
+
+/// § 6.5, § 6.14, rule 3: a destination that cannot be read for one item is never taken as empty: the move stops
+/// before anything moves, and every item, the readable one too, is said as not moved with Windows' cause.
+#[test]
+fn an_unreadable_destination_moves_nothing_and_says_why() {
+    let (mut headless, window, ops, drive) = scanned();
+    ops.unreadable("file1.txt", FileError::AccessDenied);
+    move_both(&mut headless, &window, &ops, &drive, false);
+    window.global::<MoveApi>().invoke_answered(true);
+    let notices = window.global::<NoticeApi>();
+    wait_until(&mut headless, || {
+        notices.get_notice().what == NoticeWhat::MoveFailed
+    });
+    done(&mut headless);
+    assert!(ops.copied().is_empty(), "nothing copied");
+    assert!(ops.moved().is_empty(), "nothing moved");
+    assert_eq!(
+        ops.looked.load(Ordering::Relaxed),
+        2,
+        "each item's place looked into once, before any job: no move started"
+    );
+    assert_eq!(notices.get_notice().count, 2, "both items not moved");
+    let problems: Vec<ActionProblem> = window
+        .global::<DeleteApi>()
+        .get_failures()
+        .iter()
+        .map(|failure| failure.problem)
+        .collect();
+    assert_eq!(
+        problems,
+        [ActionProblem::AccessDenied, ActionProblem::AccessDenied]
     );
 }
 

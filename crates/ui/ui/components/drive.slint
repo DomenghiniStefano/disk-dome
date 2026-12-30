@@ -145,7 +145,7 @@ export global DriveLook {
         start: @tr("Start"),
         recent: @tr("Recent"),
         choose-folder: @tr("Choose a folder…"),
-        network-path: @tr("Network path…"),
+        network-path: @tr("Open network path…"),
         fast: @tr("fast"),
         dot: TextJoin.dot,
         choose-folder-icon: Icons.folder-open,
@@ -203,10 +203,10 @@ export global DriveLook {
 
     // What happened and what to do (§ 6.14).
     public pure function problem(problem: DriveProblem) -> string {
-        return problem == DriveProblem.gone ? @tr("Not connected. Plug it in again to scan it.")
-            : problem == DriveProblem.locked ? @tr("Locked by BitLocker. Unlock it in File Explorer and try again.")
-            : problem == DriveProblem.unreachable ? @tr("It does not answer. Check the connection and try again.")
-            : problem == DriveProblem.failed ? @tr("The scan stopped because of an error. The details are in the log.")
+        return problem == DriveProblem.gone ? @tr("Drive not connected. Try plugging it in again to scan it.")
+            : problem == DriveProblem.locked ? @tr("Drive locked by BitLocker. Try unlocking it in File Explorer.")
+            : problem == DriveProblem.unreachable ? @tr("No response. Try checking the connection and repeating the operation.")
+            : problem == DriveProblem.failed ? @tr("Error during the scan. Details in the log.")
             : "";
     }
 
