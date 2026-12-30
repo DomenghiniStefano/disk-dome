@@ -783,7 +783,7 @@ fn show_kept(window: &MainWindow, at: usize) {
         api.set_used_text(bytes(now_used));
         api.set_forecast(fitted.is_some());
         api.set_growing(full.is_some());
-        api.set_full_text(full.map(date).unwrap_or_default());
+        api.set_full_text(full.map(date_text).unwrap_or_default());
 
         c.shown = Some(Shown {
             key: counted.key.clone(),
