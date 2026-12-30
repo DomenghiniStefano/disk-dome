@@ -3,10 +3,8 @@
 //! disabled segments. The walk is the one every row with a single Tab stop shares, [`crate::roving`]; `segmented_nav!`
 //! wires it to an app's `SegmentedNav` global.
 
-pub use crate::roving::{edge, step};
-
 /// Writes `pub fn install_segmented_nav(window)` in the calling module: it wires a window's `SegmentedNav` global
-/// (`crates/dome-ui/ui/components/segmented-control/segmented-control.slint`) to [`crate::segmented`], as
+/// (`crates/dome-ui/ui/components/segmented-control/segmented-control.slint`) to [`crate::roving`], as
 /// [`crate::menu_nav!`] does for menus:
 ///
 /// ```ignore

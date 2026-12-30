@@ -10,6 +10,7 @@ pub mod chart;
 pub mod child_widths;
 pub mod chip_group;
 pub mod elide;
+pub mod fold;
 pub mod menu;
 pub mod model;
 pub mod popup;
@@ -21,10 +22,16 @@ pub mod table;
 pub mod table_columns;
 pub mod table_typeahead;
 pub mod tool_bar;
+pub mod typeahead;
 
 /// A count or a place as Slint's `int`: saturated rather than a panic if it ever did not fit.
 pub fn to_int(count: usize) -> i32 {
     i32::try_from(count).unwrap_or(i32::MAX)
+}
+
+/// A count or a place from Slint's `int`, as a `usize`: never negative, 0 for one that is.
+pub fn to_count(count: i32) -> usize {
+    usize::try_from(count).unwrap_or(0)
 }
 
 /// Writes `pub fn install(window)` in the calling module, with every component's `install_*` function: it wires all of
@@ -91,7 +98,7 @@ macro_rules! install {
         $crate::popup_press!(PopupPress);
         $crate::radio_nav!(RadioNav, RadioItem);
         $crate::segmented_nav!(SegmentedNav, SegmentedItem);
-        $crate::select_nav!(SelectNav, MenuEntry, MenuEntryKind);
+        $crate::select_nav!(SelectNav, MenuEntry);
         $crate::tab_nav!(TabNav, TabItem, MenuEntry, MenuEntryKind);
         $crate::table_nav!(TableNav, TableColumnKind);
         $crate::tool_bar_fit!(

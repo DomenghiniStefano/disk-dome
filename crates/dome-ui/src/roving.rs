@@ -3,7 +3,9 @@
 //! (`crate::radio`), the chips of a chip group (`crate::chip_group`), the tabs
 //! (`crates/dome-ui/ui/components/tabs/tabs.slint`) and the toolbar (`crate::tool_bar`): the arrow keys, Home and End
 //! skip the disabled items, which Slint cannot do itself since its functions have no loops. Pure functions over the
-//! items' `disabled` flags; `segmented_nav!` and `tab_nav!` wire them to an app's `SegmentedNav` and `TabNav` globals.
+//! items' `disabled` flags; `segmented_nav!`, `radio_nav!`, `option_card_nav!`, `chip_group_nav!` and `tab_nav!` wire
+//! them to an app's `SegmentedNav`, `RadioNav`, `OptionCardNav`, `ChipGroupNav` and `TabNav` globals, and
+//! `tool_bar_fit!` to its `ToolBarFit`.
 
 /// The indices of the items the keyboard can choose, in order.
 fn enabled(disabled: &[bool]) -> Vec<i32> {
@@ -77,12 +79,7 @@ macro_rules! tab_nav {
                     kind: $kind::Radio,
                     label: item.text,
                     disabled: item.disabled,
-                    // A tab's tooltip says why it is disabled; an enabled one's adds nothing to the menu.
-                    reason: if item.disabled {
-                        item.tooltip
-                    } else {
-                        slint::SharedString::default()
-                    },
+                    reason: $crate::menu::reason(item.disabled, item.tooltip),
                     checked: i32::try_from(index).is_ok_and(|index| index == current),
                     ..Default::default()
                 })
@@ -107,8 +104,8 @@ macro_rules! tab_nav {
 }
 
 /// Writes `pub fn $install(window)`: it wires the `step` and `edge` callbacks of a row with one Tab stop (a
-/// `SegmentedNav`, a `TabNav`) to [`crate::roving`]. Shared by [`crate::segmented_nav!`] and [`tab_nav!`]; not for
-/// apps.
+/// `SegmentedNav`, a `TabNav`) to [`crate::roving`]. Shared by [`crate::segmented_nav!`], [`crate::radio_nav!`],
+/// [`crate::option_card_nav!`], [`crate::chip_group_nav!`] and [`tab_nav!`]; not for apps.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! roving_nav {

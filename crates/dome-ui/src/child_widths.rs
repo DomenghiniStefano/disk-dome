@@ -1,6 +1,20 @@
 //! The widths a row's children hand over (`crates/dome-ui/ui/primitives/child-widths.slint`), which Slint cannot add
 //! up itself since its functions have no loops: the breadcrumb's segments and the toolbar's items, each measured by
-//! the Slint half. `child_widths!` wires them to an app's `ChildWidths` global.
+//! the Slint half. `child_widths!` wires them to an app's `ChildWidths` global. The breadcrumb's and the toolbar's
+//! fits read the widths and test the room through it too (`widths`, `fits`).
+
+/// Lengths from Slint's layout are floats: a row this close to its width still fits.
+const FIT_TOLERANCE: f32 = 0.01;
+
+/// The widths Slint measured, as plain numbers.
+pub fn widths(widths: &slint::ModelRc<f32>) -> Vec<f32> {
+    slint::Model::iter(widths).collect()
+}
+
+/// Whether a row `width` long fits in `available`.
+pub(crate) fn fits(width: f32, available: f32) -> bool {
+    width <= available + FIT_TOLERANCE
+}
 
 /// The first `count` widths, those missing (not yet measured) as 0.
 pub(crate) fn padded(widths: &[f32], count: usize) -> Vec<f32> {
@@ -44,20 +58,19 @@ macro_rules! child_widths {
             T: slint::ComponentHandle,
             $widths<'a>: slint::Global<'a, T>,
         {
-            /// The widths Slint measured, as plain numbers.
-            fn widths_of(widths: &slint::ModelRc<f32>) -> Vec<f32> {
-                slint::Model::iter(widths).collect()
-            }
-
             let global = window.global::<$widths>();
             global.on_with_width(|widths, index, width| {
-                let widths = $crate::child_widths::with_width(&widths_of(&widths), index, width);
+                let widths = $crate::child_widths::with_width(
+                    &$crate::child_widths::widths(&widths),
+                    index,
+                    width,
+                );
                 slint::ModelRc::new(slint::VecModel::from(widths))
             });
             global.on_total(|widths, count| {
                 $crate::child_widths::total(
-                    &widths_of(&widths),
-                    usize::try_from(count).unwrap_or(0),
+                    &$crate::child_widths::widths(&widths),
+                    $crate::to_count(count),
                 )
             });
             // Last: the children built before this call hand their widths over again.

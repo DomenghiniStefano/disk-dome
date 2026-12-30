@@ -5,7 +5,7 @@
 //! («Backspace» or «Alt+↑»). The search keeps the rows whose action has a word starting with each word typed, or one of
 //! whose ways to press it starts as typed («ctrl+e», «alt+↑», «f5»).
 
-use dome_ui::menu::fold;
+use dome_ui::fold::fold;
 use slint::{ComponentHandle, SharedString};
 
 use crate::commands::{

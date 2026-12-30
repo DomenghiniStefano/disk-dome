@@ -4,8 +4,9 @@
 //! functions over the menu's entries read in place (`menu::Entries`); `select_nav!` wires them to an app's `SelectNav`
 //! global.
 
+use crate::fold::fold;
 use crate::menu::{
-    Entries, MenuEntry, MenuEntryKind, fold, heights, is_item, step_among, typeahead_among,
+    Entries, MenuEntry, MenuEntryKind, heights, is_item, step_among, typeahead_among,
 };
 
 /// The entries as the Select's list draws them: every item becomes a check box item, checked only at `chosen`, so
@@ -84,7 +85,7 @@ pub fn aligned_top<E: Entries + ?Sized>(entries: &E, chosen: i32, fit: ListFit) 
 }
 
 /// The places of the entries the searchable Select's list shows for `query`, in order: the items whose label or
-/// `keywords` hold it, ignoring case, accents (`menu::fold`) and the spaces around it (cmdk searches its `keywords`
+/// `keywords` hold it, ignoring case, accents (`fold`) and the spaces around it (cmdk searches its `keywords`
 /// too); a section title only when an item under it (before the next title) is shown; no separator, as cmdk hides them
 /// while searching. An empty query shows every entry.
 pub fn matches<E: Entries + ?Sized>(entries: &E, query: &str) -> Vec<usize> {
@@ -122,17 +123,17 @@ pub fn source_index<E: Entries + ?Sized>(entries: &E, query: &str, at: i32) -> i
 }
 
 /// Writes `pub fn install_select_nav(window)` in the calling module: it wires a window's `SelectNav` global
-/// (`crates/dome-ui/ui/components/select/select.slint`) to [`crate::select`]. It reads the entries through the helper
-/// [`crate::menu_nav!`] writes, so it goes in the same module, after it:
+/// (`crates/dome-ui/ui/components/select/select.slint`) to [`crate::select`]. It reads the entries and maps their kind
+/// back through the helpers [`crate::menu_nav!`] writes, so it goes in the same module, after it:
 ///
 /// ```ignore
 /// use crate::generated::{MenuEntry, MenuEntryKind, MenuNav, SelectNav};
 /// dome_ui::menu_nav!(MenuNav, MenuEntry, MenuEntryKind);
-/// dome_ui::select_nav!(SelectNav, MenuEntry, MenuEntryKind);
+/// dome_ui::select_nav!(SelectNav, MenuEntry);
 /// ```
 #[macro_export]
 macro_rules! select_nav {
-    ($nav:ident, $entry:ident, $kind:ident) => {
+    ($nav:ident, $entry:ident) => {
         /// Wires the window's `SelectNav` global to `dome_ui::select`.
         pub fn install_select_nav<'a, T>(window: &'a T)
         where
@@ -145,13 +146,7 @@ macro_rules! select_nav {
                 let rows: Vec<$entry> = slint::Model::iter(&entries)
                     .zip(after)
                     .map(|(entry, plain)| $entry {
-                        kind: match plain.kind {
-                            $crate::menu::MenuEntryKind::Item => $kind::Item,
-                            $crate::menu::MenuEntryKind::Checkbox => $kind::Checkbox,
-                            $crate::menu::MenuEntryKind::Radio => $kind::Radio,
-                            $crate::menu::MenuEntryKind::Separator => $kind::Separator,
-                            $crate::menu::MenuEntryKind::Section => $kind::Section,
-                        },
+                        kind: dome_ui_kind_back(plain.kind),
                         checked: plain.checked,
                         ..entry
                     })

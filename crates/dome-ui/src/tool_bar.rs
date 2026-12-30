@@ -6,10 +6,8 @@
 
 use std::ops::Range;
 
-use crate::to_int;
-
-/// Lengths from Slint's layout are floats: a row this close to its width still fits.
-const FIT_TOLERANCE: f32 = 0.01;
+use crate::child_widths::{fits, padded};
+use crate::{to_count, to_int};
 
 /// How many items show, from the first. All of them when they fit `available` (with the «⋯» button after them when
 /// `keep_more`, for an app menu that always shows). Otherwise the most that fit with `gap` and the «⋯» button (`more`)
@@ -26,9 +24,8 @@ pub fn shown_count(
     keep_more: bool,
 ) -> i32 {
     let count = separators.len();
-    let width = |index: usize| widths.get(index).copied().unwrap_or(0.0);
-    let prefix = |shown: usize| (0..shown).map(width).sum::<f32>();
-    let fits = |row: f32| row <= available + FIT_TOLERANCE;
+    let widths = padded(widths, count);
+    let prefix = |shown: usize| widths[..shown].iter().sum::<f32>();
     let with_more = |shown: usize| {
         if shown == 0 {
             more
@@ -36,12 +33,14 @@ pub fn shown_count(
             prefix(shown) + gap + more
         }
     };
-    if (!keep_more && fits(prefix(count))) || (keep_more && fits(with_more(count))) {
+    if (!keep_more && fits(prefix(count), available))
+        || (keep_more && fits(with_more(count), available))
+    {
         return to_int(count);
     }
     let mut shown = (0..count)
         .rev()
-        .find(|&shown| fits(with_more(shown)))
+        .find(|&shown| fits(with_more(shown), available))
         .unwrap_or(0);
     while shown > 0 && separators[shown - 1] {
         shown -= 1;
@@ -51,7 +50,7 @@ pub fn shown_count(
 
 /// The folded items: from `shown_count` to the end. Empty when everything shows.
 pub fn folded(shown_count: i32, count: usize) -> Range<usize> {
-    let start = usize::try_from(shown_count).unwrap_or(0).min(count);
+    let start = to_count(shown_count).min(count);
     start..count
 }
 
@@ -101,11 +100,6 @@ macro_rules! tool_bar_fit {
             T: slint::ComponentHandle,
             $fit<'a>: slint::Global<'a, T>,
         {
-            /// The widths Slint measured, as plain numbers.
-            fn widths_of(widths: &slint::ModelRc<f32>) -> Vec<f32> {
-                slint::Model::iter(widths).collect()
-            }
-
             /// Which items are separators, as `dome_ui::tool_bar` reads them.
             fn separators(items: &slint::ModelRc<$item>) -> Vec<bool> {
                 slint::Model::iter(items)
@@ -131,12 +125,7 @@ macro_rules! tool_bar_fit {
                     icon: item.icon,
                     shortcut: item.tooltip_shortcut,
                     disabled: item.disabled,
-                    // A disabled item's tooltip says why; an enabled one's adds nothing to the menu.
-                    reason: if item.disabled {
-                        item.tooltip
-                    } else {
-                        slint::SharedString::default()
-                    },
+                    reason: $crate::menu::reason(item.disabled, item.tooltip),
                     checked: item.checked,
                     ..Default::default()
                 }
@@ -145,7 +134,7 @@ macro_rules! tool_bar_fit {
             let fit = window.global::<$fit>();
             fit.on_shown_count(|items, widths, available, gap, more, keep_more| {
                 $crate::tool_bar::shown_count(
-                    &widths_of(&widths),
+                    &$crate::child_widths::widths(&widths),
                     &separators(&items),
                     available,
                     gap,

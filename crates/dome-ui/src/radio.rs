@@ -3,8 +3,6 @@
 //! with one Tab stop shares ([`crate::roving`]), so radios, segments and tabs move alike; `radio_nav!` wires it to an
 //! app's `RadioNav`.
 
-pub use crate::roving::{edge, step};
-
 /// Writes `pub fn install_radio_nav(window)` in the calling module: it wires a window's `RadioNav` global
 /// (`crates/dome-ui/ui/components/choice/radio-group.slint`) to [`crate::roving`], the walk the segmented control and
 /// the tabs share:
@@ -37,7 +35,7 @@ macro_rules! option_card_nav {
 
 #[cfg(test)]
 mod tests {
-    use super::{edge, step};
+    use crate::roving::{edge, step};
 
     /// Three items, the middle one disabled.
     const MIDDLE_OFF: [bool; 3] = [false, true, false];

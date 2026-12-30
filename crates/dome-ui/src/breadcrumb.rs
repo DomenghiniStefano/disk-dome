@@ -5,11 +5,8 @@
 
 use std::ops::Range;
 
-use crate::child_widths::padded;
-use crate::to_int;
-
-/// Lengths from Slint's layout are floats: a path this close to its width still fits.
-const FIT_TOLERANCE: f32 = 0.01;
+use crate::child_widths::{fits, padded};
+use crate::{to_count, to_int};
 
 /// The first segment shown after the fold. 0 when the whole path fits. Otherwise the fold takes the fewest segments
 /// so that `ellipsis` (the «…» with its separator) and the segments from the returned one to the end fit in
@@ -25,8 +22,7 @@ pub fn first_shown(
     keep_first: bool,
 ) -> i32 {
     let widths = padded(widths, count);
-    let fits = |width: f32| width <= available + FIT_TOLERANCE;
-    if fits(widths.iter().sum()) {
+    if fits(widths.iter().sum(), available) {
         return 0;
     }
     let head = if keep_first {
@@ -36,7 +32,12 @@ pub fn first_shown(
     };
     let last = count.saturating_sub(1);
     let first = (1..last)
-        .find(|&from| fits(head + ellipsis + widths[from..].iter().sum::<f32>()))
+        .find(|&from| {
+            fits(
+                head + ellipsis + widths[from..].iter().sum::<f32>(),
+                available,
+            )
+        })
         .unwrap_or(last);
     to_int(first)
 }
@@ -45,7 +46,7 @@ pub fn first_shown(
 /// start otherwise. Empty when nothing is folded.
 pub fn hidden(first_shown: i32, count: usize, keep_first: bool) -> Range<usize> {
     let start = usize::from(keep_first);
-    let end = usize::try_from(first_shown).unwrap_or(0).min(count);
+    let end = to_count(first_shown).min(count);
     start..end.max(start)
 }
 
@@ -69,8 +70,8 @@ macro_rules! breadcrumb_fit {
             let fit = window.global::<$fit>();
             fit.on_first_shown(|widths, count, available, ellipsis, keep_first| {
                 $crate::breadcrumb::first_shown(
-                    &dome_ui_widths(&widths),
-                    dome_ui_count(count),
+                    &$crate::child_widths::widths(&widths),
+                    $crate::to_count(count),
                     available,
                     ellipsis,
                     keep_first,
@@ -91,16 +92,6 @@ macro_rules! breadcrumb_fit {
                     .collect();
                 slint::ModelRc::new(slint::VecModel::from(entries))
             });
-        }
-
-        /// The widths Slint measured, as plain numbers.
-        fn dome_ui_widths(widths: &slint::ModelRc<f32>) -> Vec<f32> {
-            slint::Model::iter(widths).collect()
-        }
-
-        /// A count from Slint, never negative.
-        fn dome_ui_count(count: i32) -> usize {
-            usize::try_from(count).unwrap_or(0)
         }
     };
 }

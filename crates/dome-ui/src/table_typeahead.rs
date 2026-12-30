@@ -6,12 +6,13 @@
 //! letters typed past them are searched among those rows alone, in row order. It keeps 4 bytes a row; building it
 //! takes 24 bytes a row for a moment. An app hands its rows to the table as [`IndexedRows`], with a function that
 //! reads a row's name without building the row; `table_nav!` finds them there ([`IndexedRows::of`]). The rule is the
-//! menus' ([`crate::menu::typeahead_over`]). Measured on 14 million rows against a 16 ms target:
+//! menus' ([`crate::typeahead::typeahead_over`]). Measured on 14 million rows against a 16 ms target:
 //! `crates/ui/tests/table_typeahead_time_headless.rs`.
 
 use slint::{Model, ModelRc, ModelTracker};
 
-use crate::menu::{folded, search_of, typeahead_over};
+use crate::fold::folded;
+use crate::typeahead::{search_of, typeahead_over};
 
 /// How many bytes of a folded name the index sorts on: a `u64`. Letters typed past them read the names of the rows
 /// that share them.

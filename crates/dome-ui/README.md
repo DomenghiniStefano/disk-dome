@@ -187,8 +187,9 @@ over, `primitives/child-widths.slint`), `ChipGroupNav` (`chip_group.rs`, `chip_g
 `segmented_nav!`), `SelectNav` (`select.rs`, `select_nav!`), `TabNav` (`roving.rs`, `tab_nav!`, which also builds the
 tabs' «⋯» menu, `tab_menu_entries`, for any bar of tabs), `TableNav` (`table.rs`, `table_nav!`) and `ToolBarFit`
 (`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented control, the radios, the option cards, the
-chips of a chip group, the tabs and the toolbar share; `elide.rs` shortens a path in the middle, which Slint cannot;
-`to_int` (in `lib.rs`) is the one saturated `usize` → Slint `int`.
+chips of a chip group, the tabs and the toolbar share; `typeahead.rs` is the type-ahead the menus, the Select and the
+table share, over text folded by `fold.rs` (no case, no accents); `elide.rs` shortens a path in the middle, which Slint
+cannot; `to_int` and `to_count` (in `lib.rs`) are the one saturated `usize` → Slint `int` and back.
 
 DiskDome's own components, in `crates/ui/ui/components/` with their tests in `crates/ui/tests/`: `DriveTabs`,
 `DrivePicker`, `DriveCard` (`kit-drives-section.slint`; `drive_tabs_headless.rs`, `drive_picker_headless.rs`,
