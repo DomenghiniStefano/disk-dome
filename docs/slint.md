@@ -914,9 +914,9 @@ The traps:
 - Segoe UI Semibold (600) has proportional digits; 400 and 700 are tabular, so the design uses only those
   («Typography» above).
 - A large window built in a debug build needs a deep stack: the Kit overflowed Windows' 1 MB main thread while the
-  off-screen tests (2 MB test threads) passed. `crates/ui/build.rs` links the binary with an 8 MB stack on MSVC; a
+  off-screen tests (2 MB test threads) passed. `crates/ui/build.rs` links the binary with a 16 MB stack on MSVC; a
   test passing off screen does not prove the window opens. Every element a component holds is built with it, on that
-  stack: a `Menu` held by every notice overflowed the Kit's 8 MB (`kit_headless`), so a heavy part only one gesture needs
+  stack: a `Menu` held by every notice overflowed the Kit's stack (`kit_headless`), so a heavy part only one gesture needs
   is built while it is wanted (`if`) and opens from its own `init` (`NoticeCopy`'s menu).
 - A layout merges its items' sizes across its other axis by the smallest maximum (`box_layout_info_ortho`): a control
   that caps its `max-height` (or `max-width`) to its preferred size caps every neighbour in a row (or a column) to it.

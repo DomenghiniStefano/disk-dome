@@ -12,7 +12,7 @@ use slint::ComponentHandle;
 /// The stack the Kit is built on: the app binary's main stack (`MAIN_STACK` in `crates/ui/build.rs`). A debug build of
 /// the whole Kit outgrows a test thread's 2 MB, and building it here on the binary's stack also proves the real window
 /// fits in it.
-const KIT_STACK: usize = 8 << 20;
+const KIT_STACK: usize = 16 << 20;
 
 /// Runs `checks` on a thread with the Kit's stack, and fails the test if they fail.
 pub fn on_kit_thread(checks: fn()) {

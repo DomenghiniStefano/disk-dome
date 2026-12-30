@@ -25,8 +25,8 @@ const DOME_UI: &str = "../dome-ui/ui/slint-project.json";
 
 /// The main thread's stack, in bytes. Windows gives the main thread 1 MB, and a debug build of the Kit window
 /// (generated code, unoptimised) overflowed it while building the window, 2026-11-28. Test threads have 2 MB, so the
-/// off-screen tests never saw it.
-const MAIN_STACK: u32 = 8 << 20;
+/// off-screen tests never saw it. 16 MB since the Kit outgrew 8 MB with every section of the refactors merged.
+const MAIN_STACK: u32 = 16 << 20;
 
 fn main() {
     // A linker argument, not Windows code: MSVC's linker sets the stack with `/STACK`; elsewhere the main thread's

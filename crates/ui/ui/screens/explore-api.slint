@@ -48,7 +48,8 @@ export enum MapNamesChoice { none, few, many, all }
 // (`SelectionTexts`, § 6.3): each written once.
 export global ColumnTitles {
     out property <string> name: @tr("Name");
-    out property <string> size: @tr("Size");
+    // `-title`: a bare `size` string reads as a variant to the conventions check.
+    out property <string> size-title: @tr("Size");
     out property <string> allocated: @tr("Allocated");
     out property <string> modified: @tr("Modified");
     out property <string> created: @tr("Created");
@@ -69,7 +70,7 @@ export global ExploreApi {
             kind: TableColumnKind.text,
             min-width: Size.column-min-name
         },
-        { title: ColumnTitles.size, width: Size.column-size, kind: TableColumnKind.size },
+        { title: ColumnTitles.size-title, width: Size.column-size, kind: TableColumnKind.size },
         {
             title: @tr("% of the folder"),
             width: Size.column-percent,
@@ -195,7 +196,7 @@ export global ExploreApi {
             kind: TableColumnKind.text,
             min-width: Size.column-min-list-name
         },
-        { title: ColumnTitles.size, width: Size.column-size, kind: TableColumnKind.size },
+        { title: ColumnTitles.size-title, width: Size.column-size, kind: TableColumnKind.size },
         {
             title: ColumnTitles.allocated,
             width: Size.column-allocated,
