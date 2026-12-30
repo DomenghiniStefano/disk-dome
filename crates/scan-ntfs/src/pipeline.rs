@@ -30,9 +30,10 @@ const NAME_BYTES_PER_RECORD: usize = 28;
 /// A chunk that ran but left no output: a bug, said rather than lost.
 const CHUNK_WITHOUT_OUTPUT: ScanError = ScanError::BadMft("chunk without output");
 
-/// Scratch flags used only during the scan, cleared before `Tree::finish`.
-const IN_USE_BASE: u8 = 1 << 6;
-const DOS_NAME: u8 = 1 << 7;
+/// While the scan runs, [`flag::PRESENT`] marks a base record in use; `settle_flags` keeps it only on one with a
+/// name. `DOS_NAME`, the scan's own mark in core's reserved bit, says the slot's name is a DOS 8.3 alias a long name
+/// found later replaces; cleared before `Tree::finish`.
+const DOS_NAME: u8 = flag::SCAN_SCRATCH;
 
 /// Why a scan could not run. Codes and values only: the interface turns them into sentences.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -367,7 +368,7 @@ fn store_base_record(
     slots.ctime[k] = p.ctime;
     slots.attrs[k] = attr::from_windows(p.attributes);
     slots.security[k] = u16::try_from(p.security_id).unwrap_or(SECURITY_OTHER);
-    let mut f = IN_USE_BASE;
+    let mut f = flag::PRESENT;
     if p.is_dir {
         f |= flag::DIR;
     }
@@ -619,7 +620,7 @@ fn append_links(tree: &mut Tree, outs: &[ChunkOut], bases: &[u32]) -> u64 {
                     let Some(&f) = tree.flags.get(r) else {
                         continue;
                     };
-                    if f & IN_USE_BASE == 0 {
+                    if f & flag::PRESENT == 0 {
                         continue;
                     }
                     let name_off = name_off + base;
@@ -649,7 +650,7 @@ fn append_links(tree: &mut Tree, outs: &[ChunkOut], bases: &[u32]) -> u64 {
                             alloc: 0,
                             mtime: tree.mtime[r],
                             ctime: tree.ctime[r],
-                            flags: IN_USE_BASE | flag::EXTRA_LINK | flag::HARD_LINKS | keep,
+                            flags: flag::PRESENT | flag::EXTRA_LINK | flag::HARD_LINKS | keep,
                             attrs: tree.attrs[r],
                             security: tree.security[r],
                         });
@@ -689,14 +690,14 @@ fn attach_side(tree: &mut Tree, source: &impl Source, mut outs: Vec<ChunkOut>) -
     records_in_use
 }
 
-/// Turns the scratch flags into the tree's: a base record in use with a name (or the root) is present, anything else
-/// is no entry. A folder record in use but with no name is no entry: its sequence number goes too, as the hand-over
+/// Turns the scan's flags into the tree's: a base record in use with a name (or the root) stays present, anything
+/// else is no entry. A folder record in use but with no name is no entry: its sequence number goes too, as the hand-over
 /// refuses one on anything but a folder.
 fn settle_flags(tree: &mut Tree) {
     for (i, f) in tree.flags.iter_mut().enumerate() {
         let named = tree.name_len[i] > 0 || i == ROOT_RECORD as usize;
-        *f = if *f & IN_USE_BASE != 0 && named {
-            (*f | flag::PRESENT) & !(IN_USE_BASE | DOS_NAME)
+        *f = if *f & flag::PRESENT != 0 && named {
+            *f & !DOS_NAME
         } else {
             0
         };

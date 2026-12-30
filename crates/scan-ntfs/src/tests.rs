@@ -445,3 +445,70 @@ fn the_side_tables_come_from_the_records() {
     assert_eq!(report.records_in_use, 5);
     assert_eq!(tree.owner(17), None, "a memory image has no $Secure");
 }
+
+/// The scan's own marks never leave it: no entry keeps the DOS-name mark (core's `SCAN_SCRATCH`), and none carries
+/// `UNREADABLE`, which only the directory walk sets.
+#[test]
+fn the_scans_scratch_bits_are_cleared_before_hand_out() {
+    let src = image(40, |r, rec| {
+        let spec = match r {
+            5 => RecordSpec {
+                dir: true,
+                names: &[(5, ".", NS_WIN32_AND_DOS)],
+                ..RecordSpec::default()
+            },
+            // Only a DOS name: its mark is set at parse and no long name ever replaces it.
+            16 => RecordSpec {
+                names: &[(5, "DOSONLY.TXT", NS_DOS)],
+                size: Some((10, 0)),
+                ..RecordSpec::default()
+            },
+            // A DOS name in the base record, the long one in an extension record: replaced in the merge.
+            17 => RecordSpec {
+                names: &[(5, "LONGNA~1.TXT", NS_DOS)],
+                ..RecordSpec::default()
+            },
+            30 => RecordSpec {
+                base: 17,
+                names: &[(5, "long name.txt", NS_WIN32)],
+                ..RecordSpec::default()
+            },
+            // The slot keeps a DOS name in one folder, the long name in another becomes an extra link.
+            18 => RecordSpec {
+                dir: true,
+                names: &[(5, "Folder", NS_WIN32)],
+                ..RecordSpec::default()
+            },
+            19 => RecordSpec {
+                names: &[(18, "B~1.TXT", NS_DOS), (5, "b.txt", NS_WIN32)],
+                size: Some((5, 0)),
+                ..RecordSpec::default()
+            },
+            // Not in use.
+            20 => RecordSpec {
+                in_use: false,
+                names: &[(5, "gone", NS_WIN32)],
+                ..RecordSpec::default()
+            },
+            _ => return,
+        };
+        write_record(rec, r, &spec);
+    });
+    let (tree, report) = scan(&src, &small_options()).expect("scan");
+    assert_eq!(tree.name(16), "DOSONLY.TXT");
+    assert_ne!(
+        tree.flags[16] & flag::PRESENT,
+        0,
+        "a DOS-only name is an entry"
+    );
+    assert_eq!(tree.name(17), "long name.txt");
+    assert_eq!(tree.name(19), "B~1.TXT");
+    assert_eq!(report.extra_links, 1, "b.txt in the root");
+    for (i, f) in tree.flags.iter().enumerate() {
+        assert_eq!(
+            f & (flag::SCAN_SCRATCH | flag::UNREADABLE),
+            0,
+            "entry {i}: {f:#010b}"
+        );
+    }
+}
