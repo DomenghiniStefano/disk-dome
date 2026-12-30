@@ -23,7 +23,7 @@ use std::thread::JoinHandle;
 
 use diskdome_core::stats::Stats;
 use diskdome_core::{
-    FilterErrorKind, FilterKey, FilteredTotals, MatchMode, NameQuery, NameQueryErrorKind,
+    Case, FilterErrorKind, FilterKey, FilteredTotals, MatchMode, NameQuery, NameQueryErrorKind,
     SharedTree, Suggestion, SuggestionKind, Tree, filter_key, parse_search, search_words, suggest,
 };
 use diskdome_platform::clock::offset_at;
@@ -752,7 +752,12 @@ fn understand(search: &Search) -> Understood {
         } else {
             MatchMode::Words
         };
-        match NameQuery::new(&parsed.text, mode, search.match_case) {
+        let case = if search.match_case {
+            Case::Match
+        } else {
+            Case::Ignore
+        };
+        match NameQuery::new(&parsed.text, mode, case) {
             Ok(query) => filter.name = Some(query),
             Err(error) => {
                 let kind = match error.kind {

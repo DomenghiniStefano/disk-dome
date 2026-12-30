@@ -9,7 +9,7 @@ pub const SPARSE: u16 = 1 << 5;
 pub const REPARSE_POINT: u16 = 1 << 6;
 pub const COMPRESSED: u16 = 1 << 7;
 pub const OFFLINE: u16 = 1 << 8;
-pub const NOT_INDEXED: u16 = 1 << 9;
+const NOT_INDEXED: u16 = 1 << 9;
 pub const ENCRYPTED: u16 = 1 << 10;
 /// Cloud files (OneDrive): kept on this device.
 pub const PINNED: u16 = 1 << 11;

@@ -5,7 +5,7 @@
 
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use diskdome_core::{FilteredTotals, MatchMode, NameQuery, Tree, parse_search};
+use diskdome_core::{Case, FilteredTotals, MatchMode, NameQuery, Tree, parse_search};
 
 /// Touches every part of the recompute: a type, a size, an attribute folders pass down and an excluded folder.
 pub const DEFAULT: &str = "type:video,image,document size:>1MB -attr:system -path:Windows";
@@ -25,7 +25,7 @@ pub fn run(tree: &Tree, entries: u32, text: &str) -> Result<(), String> {
         return Err(format!("filter {text:?}: {:?}", parsed.errors));
     }
     if !parsed.text.is_empty() {
-        let name = NameQuery::new(&parsed.text, MatchMode::Words, false)
+        let name = NameQuery::new(&parsed.text, MatchMode::Words, Case::Ignore)
             .map_err(|e| format!("name {:?}: {e:?}", parsed.text))?;
         parsed.filter.name = Some(name);
     }

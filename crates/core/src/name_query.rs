@@ -21,6 +21,15 @@ pub enum MatchMode {
     Regex,
 }
 
+/// Whether letter case counts: the search field's «Match case» toggle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Case {
+    /// Case ignored, Unicode-aware (`città` finds `CITTÀ`).
+    Ignore,
+    /// Case must match.
+    Match,
+}
+
 /// Why a regular expression cannot be used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameQueryErrorKind {
@@ -42,7 +51,7 @@ pub struct NameQueryError {
 pub struct NameQuery {
     text: String,
     mode: MatchMode,
-    case: bool,
+    case: Case,
     /// One per word (all must match), or the one regular expression.
     patterns: Vec<Pattern>,
 }
@@ -61,7 +70,7 @@ struct Pattern {
 #[derive(Debug, Clone)]
 struct Suffix {
     text: Box<[u8]>,
-    case: bool,
+    case: Case,
 }
 
 /// Two queries are the same search when written the same way: the compiled patterns follow from it.
@@ -74,9 +83,8 @@ impl PartialEq for NameQuery {
 impl Eq for NameQuery {}
 
 impl NameQuery {
-    /// The search for `text` read in `mode`; `case`: match case (otherwise ignored, Unicode-aware). Empty text matches
-    /// every name.
-    pub fn new(text: &str, mode: MatchMode, case: bool) -> Result<Self, NameQueryError> {
+    /// The search for `text` read in `mode`, letter case counted as `case` says. Empty text matches every name.
+    pub fn new(text: &str, mode: MatchMode, case: Case) -> Result<Self, NameQueryError> {
         let sources: Vec<(String, Option<Suffix>)> = match mode {
             MatchMode::Words => words(text)
                 .into_iter()
@@ -93,7 +101,9 @@ impl NameQuery {
         let patterns = sources
             .into_iter()
             .map(|(source, suffix)| {
-                let regex = RegexBuilder::new(&source).case_insensitive(!case).build()?;
+                let regex = RegexBuilder::new(&source)
+                    .case_insensitive(case == Case::Ignore)
+                    .build()?;
                 Ok(Pattern { regex, suffix })
             })
             .collect::<Result<Vec<_>, regex::Error>>()
@@ -119,7 +129,7 @@ impl NameQuery {
         self.mode
     }
 
-    pub fn case(&self) -> bool {
+    pub fn case(&self) -> Case {
         self.case
     }
 
@@ -141,9 +151,9 @@ impl NameQuery {
 
 impl Suffix {
     /// The plain test of `word`, if it has one: `*` and text without wildcards; ignoring case, ASCII text only.
-    fn of_word(word: &str, case: bool) -> Option<Self> {
+    fn of_word(word: &str, case: Case) -> Option<Self> {
         let text = word.strip_prefix('*')?;
-        (!text.contains(['*', '?']) && (case || text.is_ascii())).then(|| Self {
+        (!text.contains(['*', '?']) && (case == Case::Match || text.is_ascii())).then(|| Self {
             text: text.as_bytes().into(),
             case,
         })
@@ -157,10 +167,9 @@ impl Suffix {
             return Some(false);
         };
         let end = &name[start..];
-        if self.case {
-            Some(end == text)
-        } else {
-            end.is_ascii().then(|| end.eq_ignore_ascii_case(text))
+        match self.case {
+            Case::Match => Some(end == text),
+            Case::Ignore => end.is_ascii().then(|| end.eq_ignore_ascii_case(text)),
         }
     }
 }
@@ -183,7 +192,7 @@ fn word_pattern(word: &str) -> String {
 }
 
 /// Parses `text` as the regular expression engine will, to say where it is wrong: the engine's own error has no span.
-fn check_syntax(text: &str, case: bool) -> Result<(), NameQueryError> {
+fn check_syntax(text: &str, case: Case) -> Result<(), NameQueryError> {
     let syntax = |span: &Span| NameQueryError {
         kind: NameQueryErrorKind::Syntax,
         span: span.start.offset..span.end.offset,
@@ -191,7 +200,7 @@ fn check_syntax(text: &str, case: bool) -> Result<(), NameQueryError> {
     let ast = Parser::new().parse(text).map_err(|e| syntax(e.span()))?;
     // Not UTF-8 only: names are matched as bytes, as `regex::bytes` reads them.
     TranslatorBuilder::new()
-        .case_insensitive(!case)
+        .case_insensitive(case == Case::Ignore)
         .utf8(false)
         .build()
         .translate(text, &ast)
@@ -201,11 +210,8 @@ fn check_syntax(text: &str, case: bool) -> Result<(), NameQueryError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MatchMode, NameQuery, NameQueryError, NameQueryErrorKind};
-
-    fn words(text: &str) -> NameQuery {
-        NameQuery::new(text, MatchMode::Words, false).expect("words always compile")
-    }
+    use super::{Case, MatchMode, NameQuery, NameQueryError, NameQueryErrorKind};
+    use crate::testing::words;
 
     #[test]
     fn every_word_must_be_in_the_name_case_ignored() {
@@ -242,7 +248,7 @@ mod tests {
 
     #[test]
     fn match_case_and_non_ascii_case() {
-        let exact = NameQuery::new("Città", MatchMode::Words, true).expect("words");
+        let exact = NameQuery::new("Città", MatchMode::Words, Case::Match).expect("words");
         assert!(exact.matches("Città.txt"));
         assert!(!exact.matches("CITTÀ.txt"));
         assert!(words("città").matches("CITTÀ.txt"), "Unicode case folding");
@@ -254,7 +260,7 @@ mod tests {
         assert!(q.matches("x.mp4") && q.matches(".mp4"));
         assert!(!q.matches("x.mp4.bak") && !q.matches("mp4"));
         assert!(words("*").matches("anything"));
-        let cased = NameQuery::new("*.MP4", MatchMode::Words, true).expect("words");
+        let cased = NameQuery::new("*.MP4", MatchMode::Words, Case::Match).expect("words");
         assert!(cased.matches("x.MP4") && !cased.matches("x.mp4"));
     }
 
@@ -268,36 +274,36 @@ mod tests {
             words("*\u{212A}").matches("book"),
             "non-ASCII text on an ASCII end"
         );
-        let cased = NameQuery::new("*à", MatchMode::Words, true).expect("words");
+        let cased = NameQuery::new("*à", MatchMode::Words, Case::Match).expect("words");
         assert!(cased.matches("città") && !cased.matches("CITTÀ"));
     }
 
     #[test]
     fn a_regular_expression_is_found_anywhere() {
-        let q =
-            NameQuery::new(r"^IMG_\d{4}\.(jpe?g|png)$", MatchMode::Regex, false).expect("valid");
+        let q = NameQuery::new(r"^IMG_\d{4}\.(jpe?g|png)$", MatchMode::Regex, Case::Ignore)
+            .expect("valid");
         assert!(q.matches("img_2025.JPEG"));
         assert!(!q.matches("img_25.jpg"));
-        let cased = NameQuery::new("Rep", MatchMode::Regex, true).expect("valid");
+        let cased = NameQuery::new("Rep", MatchMode::Regex, Case::Match).expect("valid");
         assert!(cased.matches("Report.pdf") && !cased.matches("report.pdf"));
     }
 
     #[test]
     fn an_invalid_regular_expression_is_a_code_with_a_span() {
         assert_eq!(
-            NameQuery::new("a(b", MatchMode::Regex, false),
+            NameQuery::new("a(b", MatchMode::Regex, Case::Ignore),
             Err(NameQueryError {
                 kind: NameQueryErrorKind::Syntax,
                 span: 1..2
             }),
             "the unclosed parenthesis"
         );
-        let err =
-            NameQuery::new(r"ok\p{Nope}", MatchMode::Regex, false).expect_err("unknown class");
+        let err = NameQuery::new(r"ok\p{Nope}", MatchMode::Regex, Case::Ignore)
+            .expect_err("unknown class");
         assert_eq!(err.kind, NameQueryErrorKind::Syntax);
         assert!(err.span.start >= 2, "inside the class, not the valid start");
         assert!(
-            NameQuery::new("a(b", MatchMode::Words, false).is_ok(),
+            NameQuery::new("a(b", MatchMode::Words, Case::Ignore).is_ok(),
             "words never fail"
         );
     }
@@ -307,11 +313,11 @@ mod tests {
         assert_eq!(words("a b"), words("a b"));
         assert_ne!(
             words("a"),
-            NameQuery::new("a", MatchMode::Regex, false).expect("valid")
+            NameQuery::new("a", MatchMode::Regex, Case::Ignore).expect("valid")
         );
         assert_ne!(
             words("a"),
-            NameQuery::new("a", MatchMode::Words, true).expect("valid")
+            NameQuery::new("a", MatchMode::Words, Case::Match).expect("valid")
         );
     }
 }

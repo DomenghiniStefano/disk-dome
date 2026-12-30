@@ -567,15 +567,16 @@ fn show_kept(window: &MainWindow, at: usize) {
             .bands
             .iter()
             .enumerate()
-            .map(|(band, &(n, b))| {
-                Row::new(words.invoke_band(to_int(band)), bytes(b))
-                    .detail(files(n))
-                    .opens(size_chip(band_sizes(band)), n > 0)
+            .map(|(band, totals)| {
+                Row::new(words.invoke_band(to_int(band)), bytes(totals.size))
+                    .detail(files(totals.files))
+                    .opens(size_chip(band_sizes(band)), totals.files > 0)
             })
             .collect();
 
         let sp = &st.space;
         let a = &st.attributes;
+        let (sparse, online_only) = (a.of(Attribute::Sparse), a.of(Attribute::Online));
         let space = vec![
             Row::new(label(StatRow::Size), bytes(sp.size)),
             Row::new(label(StatRow::Allocated), bytes(sp.allocated)),
@@ -584,29 +585,33 @@ fn show_kept(window: &MainWindow, at: usize) {
                 label(StatRow::SavedByCompression),
                 bytes(sp.saved_by_compression),
             )
-            .opens(attr_chip(Attribute::Compressed), a.compressed.files > 0),
-            Row::new(label(StatRow::Sparse), bytes(sp.sparse.alloc))
-                .detail(words.invoke_of(bytes(sp.sparse.size)))
-                .opens(attr_chip(Attribute::Sparse), sp.sparse.files > 0),
+            .opens(
+                attr_chip(Attribute::Compressed),
+                a.of(Attribute::Compressed).files > 0,
+            ),
+            Row::new(label(StatRow::Sparse), bytes(sparse.alloc))
+                .detail(words.invoke_of(bytes(sparse.size)))
+                .opens(attr_chip(Attribute::Sparse), sparse.files > 0),
             Row::new(label(StatRow::HardLinks), bytes(sp.extra_links.size)).detail(
                 words.invoke_names(plural(sp.extra_links.files), whole(sp.extra_links.files)),
             ),
-            Row::new(label(StatRow::OnlineOnly), bytes(sp.online_only.size))
-                .detail(files(sp.online_only.files))
+            Row::new(label(StatRow::OnlineOnly), bytes(online_only.size))
+                .detail(files(online_only.files))
                 .kind(TableEntryKind::OnlineFile)
-                .opens(attr_chip(Attribute::Online), sp.online_only.files > 0),
+                .opens(attr_chip(Attribute::Online), online_only.files > 0),
         ];
 
         let attributes = [
-            (StatRow::Hidden, a.hidden, Attribute::Hidden),
-            (StatRow::System, a.system, Attribute::System),
-            (StatRow::Compressed, a.compressed, Attribute::Compressed),
-            (StatRow::Encrypted, a.encrypted, Attribute::Encrypted),
-            (StatRow::ReadOnly, a.read_only, Attribute::ReadOnly),
-            (StatRow::Temporary, a.temporary, Attribute::Temporary),
+            (StatRow::Hidden, Attribute::Hidden),
+            (StatRow::System, Attribute::System),
+            (StatRow::Compressed, Attribute::Compressed),
+            (StatRow::Encrypted, Attribute::Encrypted),
+            (StatRow::ReadOnly, Attribute::ReadOnly),
+            (StatRow::Temporary, Attribute::Temporary),
         ]
         .into_iter()
-        .map(|(row, totals, attribute)| {
+        .map(|(row, attribute)| {
+            let totals = a.of(attribute);
             Row::new(label(row), bytes(totals.size))
                 .detail(files(totals.files))
                 .opens(attr_chip(attribute), totals.files > 0)

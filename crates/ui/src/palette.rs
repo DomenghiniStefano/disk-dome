@@ -13,7 +13,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use diskdome_core::views::{Scope, Walk};
-use diskdome_core::{MatchMode, NameQuery, SharedTree, Tree};
+use diskdome_core::{Case, MatchMode, NameQuery, SharedTree, Tree};
 use dome_ui::menu::fold;
 use slint::{ComponentHandle, Model, SharedString, Weak};
 
@@ -134,7 +134,7 @@ fn letters(query: &str) -> usize {
 /// The name search for `text`: its words folded (no case, no accents), as [`largest_named`] folds the names; none for a
 /// text the engine's search refuses.
 pub fn name_query(text: &str) -> Option<NameQuery> {
-    NameQuery::new(&fold(text.trim()), MatchMode::Words, false).ok()
+    NameQuery::new(&fold(text.trim()), MatchMode::Words, Case::Ignore).ok()
 }
 
 /// The `FOUND` largest entries of `tree` whose name `query` ([`name_query`]) matches, folders and files, the largest

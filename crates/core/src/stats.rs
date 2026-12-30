@@ -9,6 +9,9 @@ use std::hash::{BuildHasherDefault, Hasher};
 use crate::category::{FileCategory, category_of_extension, is_system_name};
 use crate::{Tree, flag};
 
+/// How many file categories there are: the length of every array indexed by `FileCategory as usize`.
+pub const CATEGORIES: usize = FileCategory::ALL.len();
+
 /// The longest extension kept as its own row; a longer one counts as no extension.
 pub const MAX_EXTENSION: usize = 16;
 
@@ -89,7 +92,7 @@ pub struct Stats {
     /// One row per extension, the largest on disk first (ties by name).
     pub extensions: Vec<ExtensionRow>,
     /// Indexed by `FileCategory as usize`, in [`FileCategory::ALL`]'s order.
-    pub categories: [Totals; 12],
+    pub categories: [Totals; CATEGORIES],
 }
 
 impl Stats {
@@ -167,7 +170,7 @@ pub(crate) fn stats_where(tree: &Tree, keep: impl Fn(usize) -> bool) -> Stats {
             totals,
         })
         .collect();
-    let mut categories = [Totals::default(); 12];
+    let mut categories = [Totals::default(); CATEGORIES];
     for row in &rows {
         categories[row.category as usize].merge(row.totals);
     }

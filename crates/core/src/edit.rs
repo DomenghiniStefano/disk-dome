@@ -376,20 +376,8 @@ impl Tree {
 #[cfg(test)]
 mod tests {
     use super::{GROWTH_SHARE, grow};
-    use crate::testing::add;
+    use crate::testing::{Rng, add};
     use crate::{Entry, FileCategory, Filter, FilteredTotals, NONE, Totals, Tree, flag, stats};
-
-    /// A small deterministic generator (xorshift64): the sequence of edits is random but the same on every run.
-    struct Rng(u64);
-
-    impl Rng {
-        fn below(&mut self, n: usize) -> usize {
-            self.0 ^= self.0 << 13;
-            self.0 ^= self.0 >> 7;
-            self.0 ^= self.0 << 17;
-            (self.0 % n as u64) as usize
-        }
-    }
 
     const EXTENSIONS: [&str; 5] = ["mp4", "txt", "dll", "zip", ""];
 

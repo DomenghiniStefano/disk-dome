@@ -41,7 +41,7 @@ use crate::navigation::{self, Drill};
 use crate::table_cells::{percent_text, size_text};
 use crate::{explore, model};
 
-/// Clean-up's groups in `CleanupGroups::totals`' order.
+/// Clean-up's groups, in the order the Overview shows them; the group rows' totals and `Shown::groups` follow it.
 const GROUPS: [OverviewGroup; 3] = [
     OverviewGroup::Rebuildable,
     OverviewGroup::Temporary,
@@ -584,11 +584,12 @@ fn show_kept(window: &MainWindow, at: usize) {
         api.set_places_text(size_text(sum(&counted.places) as f64).into());
         api.set_files(model(counted.files.iter().map(item_row).collect()));
         api.set_files_text(size_text(sum(&counted.files) as f64).into());
+        let totals = &counted.groups.totals;
         api.set_groups(model(
             GROUPS
-                .iter()
-                .zip(counted.groups.totals.iter())
-                .map(|(&group, totals)| OverviewGroupRow {
+                .into_iter()
+                .zip([totals.rebuildable, totals.temp, totals.old_downloads])
+                .map(|(group, totals)| OverviewGroupRow {
                     group,
                     count: i32::try_from(totals.files).unwrap_or(i32::MAX),
                     size_text: size_text(totals.alloc as f64).into(),

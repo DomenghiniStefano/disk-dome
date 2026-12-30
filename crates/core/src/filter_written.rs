@@ -162,10 +162,10 @@ mod tests {
     use std::ops::RangeInclusive;
 
     use crate::DAY;
-    use crate::testing::{NOW, rome, utc};
+    use crate::testing::{NOW, Rng, rome, utc, words};
     use crate::{
-        AttrState, Attribute, Extension, FileCategory, Filter, MatchMode, NameQuery, OffsetAt,
-        day_start, parse_search,
+        AttrState, Attribute, Extension, FileCategory, Filter, NameQuery, OffsetAt, day_start,
+        parse_search,
     };
 
     const GB: u64 = 1 << 30;
@@ -185,7 +185,7 @@ mod tests {
         let f = Filter {
             extensions: vec![Extension::of("x.mp4"), Extension::of("x.mkv")],
             size: GB + 1..=u64::MAX,
-            name: Some(NameQuery::new("vacanze", MatchMode::Words, false).expect("words")),
+            name: Some(words("vacanze")),
             ..Filter::default()
         };
         assert_eq!(f.written(&[], utc), "ext:mp4,mkv size:>1GB vacanze");
@@ -255,33 +255,6 @@ mod tests {
         );
     }
 
-    /// A small seeded generator (xorshift64*): the same filters on every run, no dependency.
-    struct Rng(u64);
-
-    impl Rng {
-        fn next(&mut self) -> u64 {
-            self.0 ^= self.0 >> 12;
-            self.0 ^= self.0 << 25;
-            self.0 ^= self.0 >> 27;
-            self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
-        }
-
-        fn below(&mut self, n: usize) -> usize {
-            (self.next() % n as u64) as usize
-        }
-
-        fn chance(&mut self) -> bool {
-            self.next() & 1 == 0
-        }
-
-        /// Up to three items of `from`, repeats allowed.
-        fn some<T: Clone>(&mut self, from: &[T]) -> Vec<T> {
-            (0..self.below(4))
-                .map(|_| from[self.below(from.len())].clone())
-                .collect()
-        }
-    }
-
     const PATHS: [&str; 5] = ["Downloads", r"Users\stefa", "Program Files", "a,b", "Città"];
     const OWNERS: [&str; 3] = ["stefa", "SYSTEM", r"NT AUTHORITY\SYSTEM"];
     const NAMES: [&str; 5] = [
@@ -333,7 +306,7 @@ mod tests {
         }
         if rng.chance() {
             let text = NAMES[rng.below(NAMES.len())];
-            f.name = Some(NameQuery::new(text, MatchMode::Words, false).expect("words"));
+            f.name = Some(words(text));
         }
         (f, rng.some(&OWNERS.map(str::to_owned)))
     }

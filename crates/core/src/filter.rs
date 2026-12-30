@@ -293,8 +293,8 @@ impl Filter {
 mod tests {
     use super::{AttrState, Attribute, Filter, Inherited};
     use crate::side::Keyed;
-    use crate::testing::add;
-    use crate::{Extension, FileCategory, MatchMode, NameQuery, Tree, attr};
+    use crate::testing::{add, named};
+    use crate::{Extension, FileCategory, Tree, attr};
 
     /// The files of `tree` that pass `filter`, by name.
     fn passing(tree: &Tree, filter: &Filter) -> Vec<String> {
@@ -456,13 +456,6 @@ mod tests {
             let mut only = Filter::default();
             only.attributes[attribute as usize] = AttrState::Only;
             assert_eq!(passing(&t, &only), [file], "{attribute:?}");
-        }
-    }
-
-    fn named(text: &str) -> Filter {
-        Filter {
-            name: Some(NameQuery::new(text, MatchMode::Words, false).expect("words")),
-            ..Filter::default()
         }
     }
 

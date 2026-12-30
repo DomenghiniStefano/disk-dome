@@ -7,7 +7,7 @@
 use crate::{Stats, Totals, Tree};
 
 /// Levels below the root a summary goes down to.
-pub const MAX_DEPTH: u32 = 6;
+const MAX_DEPTH: u32 = 6;
 /// A folder is kept when it holds at least the root's size on disk divided by this: 0.01 %.
 const SHARE_DIVISOR: u64 = 10_000;
 
@@ -111,7 +111,7 @@ impl Summary {
 }
 
 /// A summary file's extension.
-pub const EXTENSION: &str = "ddsum";
+const EXTENSION: &str = "ddsum";
 
 fn folder(tree: &Tree, entry: u32, parent: u32) -> SummaryFolder {
     SummaryFolder {

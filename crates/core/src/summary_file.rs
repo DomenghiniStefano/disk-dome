@@ -8,7 +8,7 @@ use std::hash::Hasher;
 use std::io::{ErrorKind, Read, Write};
 
 use crate::category::FileCategory;
-use crate::stats::{Fnv, MAX_EXTENSION};
+use crate::stats::{CATEGORIES, Fnv, MAX_EXTENSION};
 use crate::{Extension, ExtensionRow, Stats, Summary, SummaryFolder, Totals};
 
 /// The first bytes of every summary file.
@@ -173,7 +173,7 @@ fn read_summary(r: &mut Reader, version: u16) -> Result<Summary, SummaryError> {
             totals: r.totals()?,
         });
     }
-    let mut categories = [Totals::default(); 12];
+    let mut categories = [Totals::default(); CATEGORIES];
     for totals in &mut categories {
         *totals = r.totals()?;
     }
@@ -254,6 +254,7 @@ impl<'a> Reader<'a> {
 mod tests {
     use super::{CHECK, HEADER, MAGIC, SummaryError, VERSION, checksum};
     use crate::category::FileCategory;
+    use crate::stats::CATEGORIES;
     use crate::summary::tests::{empty, summary_of};
     use crate::testing::add;
     use crate::{Extension, ExtensionRow, Stats, Summary, SummaryFolder, Totals};
@@ -332,7 +333,7 @@ mod tests {
                     category: FileCategory::Video,
                     totals: MP4,
                 }],
-                categories: [Totals::default(); 12],
+                categories: [Totals::default(); CATEGORIES],
             },
         }
     }

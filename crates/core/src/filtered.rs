@@ -117,8 +117,8 @@ impl FilteredTotals {
 #[cfg(test)]
 mod tests {
     use super::{FilteredTotals, Passed};
-    use crate::testing::add;
-    use crate::{FileCategory, Filter, MatchMode, NameQuery, Tree, flag};
+    use crate::testing::{add, named};
+    use crate::{FileCategory, Filter, Tree, flag};
 
     /// `.` holding `Videos\{a.mp4 (100), b.mp4 (50)}`, `Docs\{c.txt (5)}` and `d.mkv (30)`.
     fn drive() -> (Tree, [u32; 3]) {
@@ -165,11 +165,7 @@ mod tests {
     fn a_folder_kept_for_the_path_is_no_match() {
         let (t, [root, videos, docs]) = drive();
         let mut totals = FilteredTotals::default();
-        let search = |text: &str| Filter {
-            name: Some(NameQuery::new(text, MatchMode::Words, false).expect("words")),
-            ..Filter::default()
-        };
-        totals.compute(&t, &search("a.mp4"));
+        totals.compute(&t, &named("a.mp4"));
         assert!(
             totals.passes(videos) && !totals.matched(videos),
             "on the way"
@@ -177,7 +173,7 @@ mod tests {
         assert!(totals.passes(root) && !totals.matched(root));
         let file = (0..t.len() as u32).find(|&i| t.name(i) == "a.mp4");
         assert!(file.is_some_and(|f| totals.matched(f)));
-        totals.compute(&t, &search("videos"));
+        totals.compute(&t, &named("videos"));
         assert!(totals.matched(videos), "its own name");
         assert!(t.children(videos).iter().all(|&f| totals.matched(f)));
         assert!(!totals.passes(docs) && !totals.matched(docs));

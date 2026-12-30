@@ -10,9 +10,9 @@ use crate::views::Scope;
 use crate::{FilteredTotals, Totals, Tree, attr, flag};
 
 /// Temporary files modified more recently than this are left out (§ 6.8: «modified in the last 24 hours»).
-pub const TEMP_MIN_AGE: u32 = DAY;
+const TEMP_MIN_AGE: u32 = DAY;
 /// Downloads are listed only when nothing in them changed for longer than this (§ 6.8: «over a year»).
-pub const DOWNLOAD_MIN_AGE: u32 = YEAR_DAYS * DAY;
+const DOWNLOAD_MIN_AGE: u32 = YEAR_DAYS * DAY;
 
 /// Folders whose content belongs to Windows or to installed programs: nothing inside them is rebuildable, and no user
 /// place lies in one.
@@ -116,14 +116,21 @@ pub struct CleanupGroups {
     /// The topmost rebuildable folders ([`is_rebuildable`]), outside the other two groups' items.
     pub rebuildable: Vec<u32>,
     /// What `%TEMP%` holds outside the rebuildable folders, each item with nothing in it modified or created in the
-    /// last [`TEMP_MIN_AGE`].
+    /// last `TEMP_MIN_AGE`.
     pub temp: Vec<u32>,
     /// What Downloads holds outside the rebuildable folders, each item with nothing in it modified or created for
-    /// over [`DOWNLOAD_MIN_AGE`].
+    /// over `DOWNLOAD_MIN_AGE`.
     pub old_downloads: Vec<u32>,
-    /// Per group, in that order: `files` counts its items (the header's «24 items»), `size` and `alloc` their bytes
-    /// under the filter.
-    pub totals: [Totals; 3],
+    pub totals: GroupTotals,
+}
+
+/// Per group of [`CleanupGroups`]: `files` counts its items (the header's «24 items»), `size` and `alloc` their bytes
+/// under the filter.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GroupTotals {
+    pub rebuildable: Totals,
+    pub temp: Totals,
+    pub old_downloads: Totals,
 }
 
 /// Whether folder `i` is rebuildable (§ 4.9 badge, § 6.8 group 1), each kind with its guard:
@@ -209,14 +216,14 @@ pub fn groups(
         rebuildable,
         temp,
         old_downloads,
-        totals: [Totals::default(); 3],
+        totals: GroupTotals::default(),
     };
     let lists = [
-        &mut groups.rebuildable,
-        &mut groups.temp,
-        &mut groups.old_downloads,
+        (&mut groups.rebuildable, &mut groups.totals.rebuildable),
+        (&mut groups.temp, &mut groups.totals.temp),
+        (&mut groups.old_downloads, &mut groups.totals.old_downloads),
     ];
-    for (list, totals) in lists.into_iter().zip(&mut groups.totals) {
+    for (list, totals) in lists {
         list.sort_by_key(|&i| (std::cmp::Reverse(bytes(tree, filtered, i).0), i));
         for &i in list.iter() {
             let (size, alloc) = bytes(tree, filtered, i);
@@ -230,7 +237,8 @@ pub fn groups(
 /// plus `verified_copies`, the bytes of the identical copies verified by comparing their content and not already in a
 /// group (the copies' card knows which those are).
 pub fn can_free_total(groups: &CleanupGroups, verified_copies: u64) -> u64 {
-    groups.totals.iter().map(|t| t.alloc).sum::<u64>() + verified_copies
+    let t = &groups.totals;
+    t.rebuildable.alloc + t.temp.alloc + t.old_downloads.alloc + verified_copies
 }
 
 /// Logical and on-disk bytes of entry `i` under the filter.
@@ -716,9 +724,12 @@ mod tests {
         let g = groups(&t, t.root, &me(), NOW, None);
         assert_eq!(g.rebuildable, [modules]);
         assert_eq!(g.old_downloads, [zip]);
-        assert_eq!(g.totals[0].files, 1);
-        assert_eq!(g.totals[0].alloc, 102, "x.js and the package's two files");
-        assert_eq!(g.totals[2].alloc, 52);
+        assert_eq!(g.totals.rebuildable.files, 1);
+        assert_eq!(
+            g.totals.rebuildable.alloc, 102,
+            "x.js and the package's two files"
+        );
+        assert_eq!(g.totals.old_downloads.alloc, 52);
         assert_eq!(can_free_total(&g, 1000), 102 + 52 + 1000);
     }
 
@@ -739,7 +750,7 @@ mod tests {
         );
         let g = groups(&t, t.root, &me(), NOW, Some(&filtered));
         assert_eq!(g.rebuildable, [big], "{small} holds nothing that passes");
-        assert_eq!(g.totals[0].size, 10_000);
+        assert_eq!(g.totals.rebuildable.size, 10_000);
     }
 
     #[test]
