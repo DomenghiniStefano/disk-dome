@@ -1,8 +1,10 @@
 //! The counts of a section that counts the drive shown off the interface's thread (the Overview, `crate::overview`; the
-//! Timeline, `crate::timeline`): one count at a time on a worker (`filters::Slot`), the latest wanted waiting; a poll
-//! every `scan::POLL` while one runs, which hears its end; each drive's last count kept, and a count of a scan replaced
-//! or closed meanwhile dropped. Each count carries its `Key`: what it was made of, held weakly, so a count kept never
-//! keeps a closed or replaced scan in memory. What a count holds and how it is shown are the section's.
+//! Timeline, `crate::timeline`; Statistics, `crate::statistics`): one count at a time on a worker (`filters::Slot`), the
+//! latest wanted waiting; a poll every `scan::POLL` while one runs, which hears its end; each drive's last count kept,
+//! and a count of a scan replaced or closed meanwhile dropped. Each count carries its `Key`: what it was made of, held
+//! weakly, so a count kept never keeps a closed or replaced scan in memory. What a count holds and how it is shown are
+//! the section's ([`CountedSection`]); [`refresh_shown`] is called wherever what they show may change: a section or a
+//! tab shown (`navigation`), a scan shown or a filter counted (`explore`).
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, RwLock, Weak as WeakArc};
@@ -13,9 +15,12 @@ use slint::{ComponentHandle, SharedString, Timer, TimerMode, Weak};
 
 use crate::explore_tree::read;
 use crate::filters::{self, Slot};
-use crate::generated::{MainWindow, NavApi, Section};
+use crate::generated::{Drive, MainWindow, NavApi, Section};
+use crate::overview::Overview;
 use crate::scan::POLL;
-use crate::{explore, navigation};
+use crate::statistics::Stats;
+use crate::timeline::Timeline;
+use crate::{explore, navigation, scan_time, timeline_changes};
 
 /// A scan's tree, held without keeping it.
 pub(crate) type WeakTree = WeakArc<RwLock<Tree>>;
@@ -253,6 +258,87 @@ pub(crate) fn show_ended(
     {
         show_kept(&window, at);
     }
+}
+
+/// What a section's worker is given (the whole job of the Timeline and Statistics, a part of the Overview's): the count's
+/// key, the scan's tree, the tab's filter, and the moment ages count back from.
+pub(crate) struct Job {
+    pub(crate) key: Key,
+    pub(crate) tree: SharedTree,
+    pub(crate) filtered: Option<Arc<FilteredTotals>>,
+    pub(crate) now: u32,
+}
+
+/// A section that counts the drive shown under the tab's filters: what [`show`] needs of it.
+pub(crate) trait CountedSection {
+    const SECTION: Section;
+    type Job: Send + 'static;
+    type Counted: Count;
+
+    /// `act` on the section's counts and the key of the count on screen; none before the section is installed.
+    fn with_counting<T>(
+        act: impl FnOnce(&mut Counting<Self::Job, Self::Counted>, Option<&Key>) -> T,
+    ) -> Option<T>;
+
+    /// What the section shows of `drive` at once, before any count.
+    fn show_at_once(
+        window: &MainWindow,
+        drive: &Drive,
+        tree: &SharedTree,
+        filtered: Option<&Arc<FilteredTotals>>,
+    );
+
+    /// The count kept at `at` on screen.
+    fn show_count(window: &MainWindow, at: usize);
+
+    /// Nothing kept of the drive's scan: the section says it counts.
+    fn uncounted(window: &MainWindow);
+
+    /// The worker's job for `drive`, made of `job`; none when the drive's scan is gone.
+    fn job(drive: &Drive, job: Job) -> Option<Self::Job>;
+}
+
+/// Section `S` of the drive shown, when it is the section shown: the drive's last count at once when it is of the scan
+/// as it is; else a count, the last figures of the same scan staying meanwhile.
+pub(crate) fn show<S: CountedSection>(window: &MainWindow) {
+    if window.global::<NavApi>().get_section() != S::SECTION {
+        return;
+    }
+    let Some(drive) = navigation::shown_drive(window) else {
+        return;
+    };
+    let Some(tree) = explore::with_scan(&drive.name, |tree, _| tree.clone()) else {
+        return;
+    };
+    let filtered = filters::totals(&drive.name);
+    S::show_at_once(window, &drive, &tree, filtered.as_ref());
+    let refresh = S::with_counting(|counting, shown| {
+        counting.refresh(shown, &drive.name, &tree, filtered.as_ref())
+    });
+    let wanted = refresh
+        .unwrap_or(Refresh::Uncounted)
+        .apply(|at| S::show_count(window, at), || S::uncounted(window));
+    if !wanted {
+        return;
+    }
+    let job = Job {
+        key: Key::new(&drive.name, &tree, filtered.as_ref()),
+        tree,
+        filtered,
+        now: scan_time::now_u32(),
+    };
+    if let Some(job) = S::job(&drive, job) {
+        S::with_counting(|counting, _| counting.want(job));
+    }
+}
+
+/// What the counted sections show may have changed: the section shown, What changed included
+/// (`crate::timeline_changes`, on the Overview and the Timeline), shows it again or counts.
+pub(crate) fn refresh_shown(window: &MainWindow) {
+    timeline_changes::show(window);
+    show::<Overview>(window);
+    show::<Timeline>(window);
+    show::<Stats>(window);
 }
 
 #[cfg(test)]

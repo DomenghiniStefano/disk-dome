@@ -15,9 +15,6 @@
 //! owners, which come after the count, are shown when they come (`owners_named`). «Copy the numbers» puts every row on
 //! the clipboard through the app's shell (`context_menu::shell`, silent outside the app's own run), the text built by
 //! [`numbers_text`]. Nothing here changes a file (rule 3).
-//!
-//! `show` is called where the Timeline's is: a section or a tab shown (`navigation`), a scan shown or a filter counted
-//! (`explore`).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -34,15 +31,17 @@ use diskdome_platform::clock::offset_at;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 
 use crate::context_menu::{self, CELL, LINE};
-use crate::counting::{self, Count, Counting, Key, Refresh};
+use crate::counting::{self, Count, CountedSection, Counting, Job, Key};
 use crate::explore_tree::read;
 use crate::generated::{
-    ChartBar, ChartPoint, ChartTick, ExploreApi, InkTone, MainWindow, NavApi, Section, StatCard,
-    StatRow, StatisticsApi, StatisticsWords, TableCell, TableEntryKind, TableKind, TableRow,
+    ChartBar, ChartPoint, ChartTick, Drive, ExploreApi, InkTone, MainWindow, NavApi, Section,
+    StatCard, StatRow, StatisticsApi, StatisticsWords, TableCell, TableEntryKind, TableKind,
+    TableRow,
 };
 use crate::navigation::{self, Drill};
+use crate::owners::Owner;
 use crate::table_cells::{MISSING, cell, flat_row, percent_text, size_text, whole_count_text};
-use crate::{explore, filters, model, owners, timeline, to_int};
+use crate::{model, owners, to_int};
 
 /// «Older than a year» among the downloads.
 const YEAR: u32 = 365 * DAY;
@@ -160,14 +159,6 @@ pub enum Target {
     Select(u32),
 }
 
-/// What a worker is given.
-struct Job {
-    key: Key,
-    tree: SharedTree,
-    filtered: Option<Arc<FilteredTotals>>,
-    now: u32,
-}
-
 /// The names a count's rows show, read from the tree on the worker.
 struct Names {
     most_files: String,
@@ -177,7 +168,7 @@ struct Names {
 }
 
 /// What a worker counted, at `now`.
-struct Counted {
+pub(crate) struct Counted {
     key: Key,
     now: u32,
     stats: Statistics,
@@ -209,7 +200,7 @@ struct Shown {
     headline: String,
 }
 
-struct Stats {
+pub(crate) struct Stats {
     window: Weak<MainWindow>,
     counting: Counting<Job, Counted>,
     shown: Option<Shown>,
@@ -285,30 +276,20 @@ fn open(window: &Weak<MainWindow>, target: Option<Target>) {
     };
     let kind = match target {
         Target::List(Some(chip)) => {
-            timeline::drill(window, Some(chip));
+            navigation::drill_with_chip(&shown, &chip);
             TableKind::List
         }
         Target::List(None) => {
-            navigation::drill(&shown, explore_with(None));
+            navigation::drill(&shown, Drill::explore(None));
             TableKind::List
         }
         Target::Select(entry) => {
-            navigation::drill(&shown, explore_with(Some(entry)));
+            navigation::drill(&shown, Drill::explore(Some(entry)));
             TableKind::Tree
         }
     };
     if shown.global::<NavApi>().get_section() == Section::Explore {
         shown.global::<ExploreApi>().set_table_kind(kind);
-    }
-}
-
-/// A drill into Explore, the filters as they are, `select` selected.
-fn explore_with(select: Option<u32>) -> Drill {
-    Drill {
-        section: Section::Explore,
-        filter: None,
-        select,
-        zoom: None,
     }
 }
 
@@ -366,43 +347,40 @@ pub fn numbers_text(title: &str, headline: &str, cards: &[CardText]) -> String {
     lines.join(LINE)
 }
 
-/// The Statistics of the drive shown, when it is the section shown: the drive's last count at once when it is of the
-/// scan as it is; else a count, the last figures of the same scan staying meanwhile.
-pub fn show(window: &MainWindow) {
-    if window.global::<NavApi>().get_section() != Section::Statistics {
-        return;
+impl CountedSection for Stats {
+    const SECTION: Section = Section::Statistics;
+    type Job = Job;
+    type Counted = Counted;
+
+    fn with_counting<T>(
+        act: impl FnOnce(&mut Counting<Job, Counted>, Option<&Key>) -> T,
+    ) -> Option<T> {
+        with(|s| act(&mut s.counting, s.shown.as_ref().map(|shown| &shown.key)))
     }
-    let Some(drive) = navigation::shown_drive(window) else {
-        return;
-    };
-    let Some(tree) = explore::with_scan(&drive.name, |tree, _| tree.clone()) else {
-        return;
-    };
-    let filtered = filters::totals(&drive.name);
-    let api = window.global::<StatisticsApi>();
-    api.set_drive(drive.name.clone());
-    let refresh = with(|s| {
-        let shown = s.shown.as_ref().map(|shown| &shown.key);
-        s.counting
-            .refresh(shown, &drive.name, &tree, filtered.as_ref())
-    });
-    let wanted = refresh.unwrap_or(Refresh::Uncounted).apply(
-        |at| show_kept(window, at),
-        || {
-            with(|s| s.shown = None);
-            api.set_counted(false);
-        },
-    );
-    if !wanted {
-        return;
+
+    fn show_at_once(
+        window: &MainWindow,
+        drive: &Drive,
+        _: &SharedTree,
+        _: Option<&Arc<FilteredTotals>>,
+    ) {
+        window
+            .global::<StatisticsApi>()
+            .set_drive(drive.name.clone());
     }
-    let job = Job {
-        key: Key::new(&drive.name, &tree, filtered.as_ref()),
-        tree,
-        filtered,
-        now: u32::try_from(crate::scan_time::now()).unwrap_or(0),
-    };
-    with(|s| s.counting.want(job));
+
+    fn show_count(window: &MainWindow, at: usize) {
+        show_kept(window, at);
+    }
+
+    fn uncounted(window: &MainWindow) {
+        with(|s| s.shown = None);
+        window.global::<StatisticsApi>().set_counted(false);
+    }
+
+    fn job(_: &Drive, job: Job) -> Option<Job> {
+        Some(job)
+    }
 }
 
 /// The numbers of `job`, on a worker.
@@ -529,6 +507,20 @@ fn plural(count: u64) -> i32 {
     to_int(usize::try_from(count).unwrap_or(usize::MAX))
 }
 
+/// A row's label.
+fn label(words: &StatisticsWords, row: StatRow) -> SharedString {
+    words.invoke_label(row)
+}
+
+/// «1,234 files».
+fn files(words: &StatisticsWords, count: u64) -> SharedString {
+    words.invoke_files(plural(count), whole(count))
+}
+
+fn missing() -> SharedString {
+    SharedString::from(MISSING)
+}
+
 /// The count kept at `at` on screen: its rows, its curve and its bars.
 fn show_kept(window: &MainWindow, at: usize) {
     let api = window.global::<StatisticsApi>();
@@ -536,333 +528,413 @@ fn show_kept(window: &MainWindow, at: usize) {
     let named = owners::of(&api.get_drive());
     with(|s| {
         let counted = &s.counting.counts[at];
-        let (st, side) = (&counted.stats, &counted.side);
         let indexed = counted.volume.is_some();
-        let files = |n: u64| words.invoke_files(plural(n), whole(n));
-        let label = |row: StatRow| words.invoke_label(row);
-        let missing = || SharedString::from(MISSING);
-        let c = &st.content;
-
-        let content = vec![
-            Row::new(label(StatRow::Files), whole(c.files)).opens(Target::List(None), true),
-            Row::new(label(StatRow::Folders), whole(c.folders)).kind(TableEntryKind::Folder),
-            Row::new(label(StatRow::MeanSize), bytes(c.mean_size)),
-            Row::new(label(StatRow::MedianSize), bytes(c.median_size)),
-            Row::new(label(StatRow::EmptyFiles), whole(c.empty_files))
-                .opens(size_chip(0..=0), c.empty_files > 0),
-            Row::new(label(StatRow::EmptyFolders), whole(c.empty_folders))
-                .kind(TableEntryKind::Folder),
-            match c.most_files {
-                Some((folder, n)) => Row::new(label(StatRow::MostFiles), whole(n))
-                    .detail(counted.names.most_files.as_str())
-                    .opens(Target::Select(folder), true),
-                None => Row::new(label(StatRow::MostFiles), missing()),
-            }
-            .kind(TableEntryKind::Folder),
-            Row::new(label(StatRow::Extensions), whole(c.extensions)),
-            Row::new(label(StatRow::WithoutExtension), whole(c.without_extension)),
-        ];
-
-        let sizes = st
-            .bands
-            .iter()
-            .enumerate()
-            .map(|(band, totals)| {
-                Row::new(words.invoke_band(to_int(band)), bytes(totals.size))
-                    .detail(files(totals.files))
-                    .opens(size_chip(band_sizes(band)), totals.files > 0)
-            })
-            .collect();
-
-        let sp = &st.space;
-        let a = &st.attributes;
-        let (sparse, online_only) = (a.of(Attribute::Sparse), a.of(Attribute::Online));
-        let space = vec![
-            Row::new(label(StatRow::Size), bytes(sp.size)),
-            Row::new(label(StatRow::Allocated), bytes(sp.allocated)),
-            Row::new(label(StatRow::LostToRounding), bytes(sp.lost_to_rounding)),
-            Row::new(
-                label(StatRow::SavedByCompression),
-                bytes(sp.saved_by_compression),
-            )
-            .opens(
-                attr_chip(Attribute::Compressed),
-                a.of(Attribute::Compressed).files > 0,
-            ),
-            Row::new(label(StatRow::Sparse), bytes(sparse.alloc))
-                .detail(words.invoke_of(bytes(sparse.size)))
-                .opens(attr_chip(Attribute::Sparse), sparse.files > 0),
-            Row::new(label(StatRow::HardLinks), bytes(sp.extra_links.size)).detail(
-                words.invoke_names(plural(sp.extra_links.files), whole(sp.extra_links.files)),
-            ),
-            Row::new(label(StatRow::OnlineOnly), bytes(online_only.size))
-                .detail(files(online_only.files))
-                .kind(TableEntryKind::OnlineFile)
-                .opens(attr_chip(Attribute::Online), online_only.files > 0),
-        ];
-
-        let attributes = [
-            (StatRow::Hidden, Attribute::Hidden),
-            (StatRow::System, Attribute::System),
-            (StatRow::Compressed, Attribute::Compressed),
-            (StatRow::Encrypted, Attribute::Encrypted),
-            (StatRow::ReadOnly, Attribute::ReadOnly),
-            (StatRow::Temporary, Attribute::Temporary),
-        ]
-        .into_iter()
-        .map(|(row, attribute)| {
-            let totals = a.of(attribute);
-            Row::new(label(row), bytes(totals.size))
-                .detail(files(totals.files))
-                .opens(attr_chip(attribute), totals.files > 0)
-        })
-        .collect();
-
-        // A fact known only from the drive's index: on a walk, «Not available folder by folder».
-        let indexed_count = |row: StatRow, n: u64| {
-            if indexed {
-                Row::new(label(row), whole(n))
-            } else {
-                Row::new(label(row), missing()).detail(words.get_not_available())
-            }
-        };
-        let link = |row: StatRow, kind: LinkKind, entry: TableEntryKind| {
-            indexed_count(row, side.links[usize::from(kind.code())]).kind(entry)
-        };
-        let links = vec![
-            link(
-                StatRow::SymbolicLinks,
-                LinkKind::SymbolicLink,
-                TableEntryKind::FileLink,
-            ),
-            link(
-                StatRow::Junctions,
-                LinkKind::Junction,
-                TableEntryKind::FolderLink,
-            ),
-            link(
-                StatRow::AppAliases,
-                LinkKind::AppAlias,
-                TableEntryKind::FileLink,
-            ),
-            Row::new(label(StatRow::Placeholders), whole(st.links.cloud))
-                .kind(TableEntryKind::OnlineFile),
-            indexed_count(StatRow::Streams, side.streams),
-        ];
-
-        let nm = &st.names;
-        let names = vec![
-            match nm.longest_path {
-                Some((entry, length)) => Row::new(
-                    label(StatRow::LongestPath),
-                    words.invoke_characters(plural(u64::from(length)), whole(u64::from(length))),
-                )
-                .detail(counted.names.longest_path.as_str())
-                .opens(Target::Select(entry), true),
-                None => Row::new(label(StatRow::LongestPath), missing()),
-            },
-            Row::new(label(StatRow::LongPaths), whole(nm.long_paths)),
-            match nm.deepest_folder {
-                Some((folder, depth)) => Row::new(
-                    label(StatRow::DeepestFolder),
-                    words.invoke_levels(plural(u64::from(depth)), whole(u64::from(depth))),
-                )
-                .detail(counted.names.deepest_folder.as_str())
-                .opens(Target::Select(folder), true),
-                None => Row::new(label(StatRow::DeepestFolder), missing()),
-            }
-            .kind(TableEntryKind::Folder),
-            Row::new(label(StatRow::NonLatin), whole(nm.non_latin)),
-            match nm.most_common_name {
-                Some((_, n)) => Row::new(label(StatRow::CommonName), whole(n))
-                    .detail(counted.names.common_name.as_str()),
-                None => Row::new(label(StatRow::CommonName), missing()),
-            },
-        ];
-
-        let internet = vec![
-            Row::new(label(StatRow::Downloaded), bytes(side.downloads.1))
-                .detail(files(side.downloads.0)),
-            Row::new(label(StatRow::OldDownloads), bytes(side.old_downloads.1))
-                .detail(files(side.old_downloads.0)),
-            match &side.source {
-                Some((host, n)) => {
-                    Row::new(label(StatRow::MainSource), files(*n)).detail(host.as_str())
-                }
-                None => Row::new(label(StatRow::MainSource), missing()),
-            },
-        ];
-
-        let volume = counted.volume.unwrap_or_default();
-        let usn_days = (volume.usn_first_time > 0)
-            .then(|| u64::from(counted.now.saturating_sub(volume.usn_first_time) / DAY));
-        let ntfs = vec![
-            Row::new(label(StatRow::Cluster), bytes(u64::from(volume.cluster))),
-            Row::new(label(StatRow::Mft), bytes(volume.mft_bytes)).detail(words.invoke_records(
-                plural(volume.mft_records_in_use),
-                whole(volume.mft_records_in_use),
-            )),
-            Row::new(label(StatRow::Usn), bytes(volume.usn_bytes)).detail(
-                usn_days.map_or_else(SharedString::default, |days| {
-                    words.invoke_days(plural(days), whole(days))
-                }),
-            ),
-        ]
-        .into_iter()
-        .map(|row| row.kind(TableEntryKind::Swatch))
-        .collect();
-
-        let cards: [(StatCard, Vec<Row>); 8] = [
-            (StatCard::Content, content),
-            (StatCard::Sizes, sizes),
-            (StatCard::Space, space),
-            (StatCard::Attributes, attributes),
-            (StatCard::Links, links),
-            (StatCard::Names, names),
-            (StatCard::Internet, internet),
-            (StatCard::Ntfs, ntfs),
-        ];
-        // A walk's From the internet and NTFS say they are not available instead of rows.
-        let tables: Vec<Table> = cards
-            .into_iter()
-            .filter(|(card, _)| indexed || !matches!(card, StatCard::Internet | StatCard::Ntfs))
-            .map(|(card, rows)| table(card, rows))
-            .collect();
-        for table in &tables {
-            let rows = ModelRc::from(table.model.clone());
-            match table.card {
-                StatCard::Content => api.set_content_rows(rows),
-                StatCard::Sizes => api.set_sizes_rows(rows),
-                StatCard::Space => api.set_space_rows(rows),
-                StatCard::Attributes => api.set_attribute_rows(rows),
-                StatCard::Links => api.set_link_rows(rows),
-                StatCard::Names => api.set_name_rows(rows),
-                StatCard::Internet => api.set_internet_rows(rows),
-                StatCard::Ntfs => api.set_ntfs_rows(rows),
-            }
-        }
-
-        api.set_content_text(files(c.files));
-        api.set_space_text(bytes(sp.allocated));
-        api.set_links_text(whole(st.links.reparse_points));
-        // A walk's card says it cannot know: no zero as if counted.
-        api.set_internet_text(if indexed {
-            files(side.downloads.0)
-        } else {
-            SharedString::default()
-        });
-
-        // Sizes: the key point and the curve (§ 4.7), from 1,000 files.
-        let key_point = words.invoke_key_point(
-            share_text(st.key_point.0).into(),
-            share_text(st.key_point.1).into(),
-        );
-        let shown_curve = c.files >= CONCENTRATION_FILES;
-        api.set_concentration_shown(shown_curve);
-        api.set_sizes_text(if shown_curve {
-            key_point.clone()
-        } else {
-            bytes(sp.size)
-        });
-        let curve: Vec<ChartPoint> = st
-            .concentration
-            .iter()
-            .map(|&(f, b)| point(f * PERCENT, b * PERCENT, SharedString::default()))
-            .collect();
-        let lowest = curve
-            .iter()
-            .map(|p| p.x)
-            .filter(|&x| x > 0.0)
-            .fold(PERCENT, f32::min);
-        let lowest = lowest_decade(lowest);
-        api.set_x_min(DECADE.powi(lowest));
-        api.set_share_max(PERCENT);
-        api.set_curve(model(curve));
-        api.set_key_points(model(vec![point(
-            st.key_point.0 * PERCENT,
-            st.key_point.1 * PERCENT,
-            key_point,
-        )]));
-        api.set_x_ticks(model(decades(lowest)));
-        api.set_y_ticks(model(
-            (0..=QUARTERS)
-                .map(|q| ChartTick {
-                    value: q as f32 * PERCENT / QUARTERS as f32,
-                    label: percent_text(q, QUARTERS).into(),
-                })
-                .collect(),
-        ));
-
-        // Owners: the largest first, those past `OWNER_BARS` as one bar «Others».
-        let mut ranked: Vec<(usize, (u64, u64))> = side
-            .owners
-            .iter()
-            .copied()
-            .enumerate()
-            .filter(|(_, (n, _))| *n > 0)
-            .collect();
-        ranked.sort_by(|a, b| b.1.1.cmp(&a.1.1).then(a.0.cmp(&b.0)));
-        let others = ranked
-            .get(OWNER_BARS..)
-            .unwrap_or_default()
-            .iter()
-            .fold((0, 0), |sum, (_, (n, b))| (sum.0 + n, sum.1 + b));
-        let mut bars: Vec<(SharedString, Option<String>, (u64, u64))> = ranked
-            .iter()
-            .take(OWNER_BARS)
-            .map(|&(owner, totals)| {
-                let name = named
-                    .get(owner)
-                    .map_or_else(String::new, |o| o.short.clone());
-                let chip = (!name.is_empty())
-                    .then(|| Filter::default().written(std::slice::from_ref(&name), offset_at));
-                (name.into(), chip, totals)
-            })
-            .collect();
-        if others.0 > 0 {
-            bars.push((words.get_others(), None, others));
-        }
-        api.set_owners_text(if indexed {
-            bytes(side.owners.iter().map(|o| o.1).sum())
-        } else {
-            SharedString::default()
-        });
-        api.set_owners(model(
-            bars.iter()
-                .map(|(name, _, (n, b))| ChartBar {
-                    value: *b as f32,
-                    label: name.clone(),
-                    tooltip: words.invoke_owner_tip(name.clone(), bytes(*b), files(*n)),
-                    color: Color::default(),
-                })
-                .collect(),
-        ));
-
-        let headline = words.invoke_headline(
-            files(c.files),
-            words.invoke_folders(plural(c.folders), whole(c.folders)),
-            bytes(sp.size),
-        );
-        api.set_headline(headline.clone());
+        let tables = show_tables(&api, card_rows(&words, counted), indexed);
+        show_card_texts(&api, &words, counted);
+        show_curve(&api, &words, &counted.stats);
+        let owners = show_owners(&api, &words, counted, &named);
+        let headline = show_headline(&api, &words, &counted.stats);
         api.set_indexed(indexed);
-        api.set_has_files(c.files > 0);
-
+        api.set_has_files(counted.stats.content.files > 0);
         s.shown = Some(Shown {
             key: counted.key.clone(),
             tables,
-            owners: bars
-                .into_iter()
-                .map(|(name, chip, (n, b))| {
-                    (
-                        chip,
-                        [name.to_string(), files(n).to_string(), size_text(b as f64)],
-                    )
-                })
-                .collect(),
+            owners,
             headline: headline.to_string(),
         });
     });
     api.set_counted(true);
+}
+
+/// Every card's rows, in the screen's order.
+fn card_rows(words: &StatisticsWords, counted: &Counted) -> [(StatCard, Vec<Row>); 8] {
+    let st = &counted.stats;
+    [
+        (StatCard::Content, content_rows(words, counted)),
+        (StatCard::Sizes, size_rows(words, st)),
+        (StatCard::Space, space_rows(words, st)),
+        (StatCard::Attributes, attribute_rows(words, st)),
+        (StatCard::Links, link_rows(words, counted)),
+        (StatCard::Names, name_rows(words, counted)),
+        (StatCard::Internet, internet_rows(words, &counted.side)),
+        (StatCard::Ntfs, ntfs_rows(words, counted)),
+    ]
+}
+
+/// The cards' tables on screen. A walk's From the internet and NTFS say they are not available instead of rows.
+fn show_tables(api: &StatisticsApi, cards: [(StatCard, Vec<Row>); 8], indexed: bool) -> Vec<Table> {
+    let tables: Vec<Table> = cards
+        .into_iter()
+        .filter(|(card, _)| indexed || !matches!(card, StatCard::Internet | StatCard::Ntfs))
+        .map(|(card, rows)| table(card, rows))
+        .collect();
+    for table in &tables {
+        let rows = ModelRc::from(table.model.clone());
+        match table.card {
+            StatCard::Content => api.set_content_rows(rows),
+            StatCard::Sizes => api.set_sizes_rows(rows),
+            StatCard::Space => api.set_space_rows(rows),
+            StatCard::Attributes => api.set_attribute_rows(rows),
+            StatCard::Links => api.set_link_rows(rows),
+            StatCard::Names => api.set_name_rows(rows),
+            StatCard::Internet => api.set_internet_rows(rows),
+            StatCard::Ntfs => api.set_ntfs_rows(rows),
+        }
+    }
+    tables
+}
+
+/// Content: the files and folders, their sizes, the empty ones, the fullest folder, the extensions.
+fn content_rows(words: &StatisticsWords, counted: &Counted) -> Vec<Row> {
+    let c = &counted.stats.content;
+    vec![
+        Row::new(label(words, StatRow::Files), whole(c.files)).opens(Target::List(None), true),
+        Row::new(label(words, StatRow::Folders), whole(c.folders)).kind(TableEntryKind::Folder),
+        Row::new(label(words, StatRow::MeanSize), bytes(c.mean_size)),
+        Row::new(label(words, StatRow::MedianSize), bytes(c.median_size)),
+        Row::new(label(words, StatRow::EmptyFiles), whole(c.empty_files))
+            .opens(size_chip(0..=0), c.empty_files > 0),
+        Row::new(label(words, StatRow::EmptyFolders), whole(c.empty_folders))
+            .kind(TableEntryKind::Folder),
+        match c.most_files {
+            Some((folder, n)) => Row::new(label(words, StatRow::MostFiles), whole(n))
+                .detail(counted.names.most_files.as_str())
+                .opens(Target::Select(folder), true),
+            None => Row::new(label(words, StatRow::MostFiles), missing()),
+        }
+        .kind(TableEntryKind::Folder),
+        Row::new(label(words, StatRow::Extensions), whole(c.extensions)),
+        Row::new(
+            label(words, StatRow::WithoutExtension),
+            whole(c.without_extension),
+        ),
+    ]
+}
+
+/// File sizes: one row per size band.
+fn size_rows(words: &StatisticsWords, st: &Statistics) -> Vec<Row> {
+    st.bands
+        .iter()
+        .enumerate()
+        .map(|(band, totals)| {
+            Row::new(words.invoke_band(to_int(band)), bytes(totals.size))
+                .detail(files(words, totals.files))
+                .opens(size_chip(band_sizes(band)), totals.files > 0)
+        })
+        .collect()
+}
+
+/// Space: size against allocation, and what rounding, compression, sparse files, hard links and the cloud make of it.
+fn space_rows(words: &StatisticsWords, st: &Statistics) -> Vec<Row> {
+    let (sp, a) = (&st.space, &st.attributes);
+    let (sparse, online_only) = (a.of(Attribute::Sparse), a.of(Attribute::Online));
+    vec![
+        Row::new(label(words, StatRow::Size), bytes(sp.size)),
+        Row::new(label(words, StatRow::Allocated), bytes(sp.allocated)),
+        Row::new(
+            label(words, StatRow::LostToRounding),
+            bytes(sp.lost_to_rounding),
+        ),
+        Row::new(
+            label(words, StatRow::SavedByCompression),
+            bytes(sp.saved_by_compression),
+        )
+        .opens(
+            attr_chip(Attribute::Compressed),
+            a.of(Attribute::Compressed).files > 0,
+        ),
+        Row::new(label(words, StatRow::Sparse), bytes(sparse.alloc))
+            .detail(words.invoke_of(bytes(sparse.size)))
+            .opens(attr_chip(Attribute::Sparse), sparse.files > 0),
+        Row::new(label(words, StatRow::HardLinks), bytes(sp.extra_links.size))
+            .detail(words.invoke_names(plural(sp.extra_links.files), whole(sp.extra_links.files))),
+        Row::new(label(words, StatRow::OnlineOnly), bytes(online_only.size))
+            .detail(files(words, online_only.files))
+            .kind(TableEntryKind::OnlineFile)
+            .opens(attr_chip(Attribute::Online), online_only.files > 0),
+    ]
+}
+
+/// Attributes: one row per attribute, its files and their bytes.
+fn attribute_rows(words: &StatisticsWords, st: &Statistics) -> Vec<Row> {
+    let a = &st.attributes;
+    [
+        (StatRow::Hidden, Attribute::Hidden),
+        (StatRow::System, Attribute::System),
+        (StatRow::Compressed, Attribute::Compressed),
+        (StatRow::Encrypted, Attribute::Encrypted),
+        (StatRow::ReadOnly, Attribute::ReadOnly),
+        (StatRow::Temporary, Attribute::Temporary),
+    ]
+    .into_iter()
+    .map(|(row, attribute)| {
+        let totals = a.of(attribute);
+        Row::new(label(words, row), bytes(totals.size))
+            .detail(files(words, totals.files))
+            .opens(attr_chip(attribute), totals.files > 0)
+    })
+    .collect()
+}
+
+/// Links: each kind of link, the cloud's placeholders, the alternate streams.
+fn link_rows(words: &StatisticsWords, counted: &Counted) -> Vec<Row> {
+    let side = &counted.side;
+    let indexed = counted.volume.is_some();
+    // A fact known only from the drive's index: on a walk, «Not available folder by folder».
+    let indexed_count = |row: StatRow, n: u64| {
+        if indexed {
+            Row::new(label(words, row), whole(n))
+        } else {
+            Row::new(label(words, row), missing()).detail(words.get_not_available())
+        }
+    };
+    let link = |row: StatRow, kind: LinkKind, entry: TableEntryKind| {
+        indexed_count(row, side.links[usize::from(kind.code())]).kind(entry)
+    };
+    vec![
+        link(
+            StatRow::SymbolicLinks,
+            LinkKind::SymbolicLink,
+            TableEntryKind::FileLink,
+        ),
+        link(
+            StatRow::Junctions,
+            LinkKind::Junction,
+            TableEntryKind::FolderLink,
+        ),
+        link(
+            StatRow::AppAliases,
+            LinkKind::AppAlias,
+            TableEntryKind::FileLink,
+        ),
+        Row::new(
+            label(words, StatRow::Placeholders),
+            whole(counted.stats.links.cloud),
+        )
+        .kind(TableEntryKind::OnlineFile),
+        indexed_count(StatRow::Streams, side.streams),
+    ]
+}
+
+/// Names and paths: the longest path, the long ones, the deepest folder, the names outside Latin, the most common name.
+fn name_rows(words: &StatisticsWords, counted: &Counted) -> Vec<Row> {
+    let nm = &counted.stats.names;
+    vec![
+        match nm.longest_path {
+            Some((entry, length)) => Row::new(
+                label(words, StatRow::LongestPath),
+                words.invoke_characters(plural(u64::from(length)), whole(u64::from(length))),
+            )
+            .detail(counted.names.longest_path.as_str())
+            .opens(Target::Select(entry), true),
+            None => Row::new(label(words, StatRow::LongestPath), missing()),
+        },
+        Row::new(label(words, StatRow::LongPaths), whole(nm.long_paths)),
+        match nm.deepest_folder {
+            Some((folder, depth)) => Row::new(
+                label(words, StatRow::DeepestFolder),
+                words.invoke_levels(plural(u64::from(depth)), whole(u64::from(depth))),
+            )
+            .detail(counted.names.deepest_folder.as_str())
+            .opens(Target::Select(folder), true),
+            None => Row::new(label(words, StatRow::DeepestFolder), missing()),
+        }
+        .kind(TableEntryKind::Folder),
+        Row::new(label(words, StatRow::NonLatin), whole(nm.non_latin)),
+        match nm.most_common_name {
+            Some((_, n)) => Row::new(label(words, StatRow::CommonName), whole(n))
+                .detail(counted.names.common_name.as_str()),
+            None => Row::new(label(words, StatRow::CommonName), missing()),
+        },
+    ]
+}
+
+/// From the internet: the downloads, the old ones, the host most of them came from.
+fn internet_rows(words: &StatisticsWords, side: &SideFacts) -> Vec<Row> {
+    vec![
+        Row::new(label(words, StatRow::Downloaded), bytes(side.downloads.1))
+            .detail(files(words, side.downloads.0)),
+        Row::new(
+            label(words, StatRow::OldDownloads),
+            bytes(side.old_downloads.1),
+        )
+        .detail(files(words, side.old_downloads.0)),
+        match &side.source {
+            Some((host, n)) => {
+                Row::new(label(words, StatRow::MainSource), files(words, *n)).detail(host.as_str())
+            }
+            None => Row::new(label(words, StatRow::MainSource), missing()),
+        },
+    ]
+}
+
+/// NTFS: the volume's cluster, its `$MFT` and its USN journal with the days it reaches back.
+fn ntfs_rows(words: &StatisticsWords, counted: &Counted) -> Vec<Row> {
+    let volume = counted.volume.unwrap_or_default();
+    let usn_days = (volume.usn_first_time > 0)
+        .then(|| u64::from(counted.now.saturating_sub(volume.usn_first_time) / DAY));
+    vec![
+        Row::new(
+            label(words, StatRow::Cluster),
+            bytes(u64::from(volume.cluster)),
+        ),
+        Row::new(label(words, StatRow::Mft), bytes(volume.mft_bytes)).detail(words.invoke_records(
+            plural(volume.mft_records_in_use),
+            whole(volume.mft_records_in_use),
+        )),
+        Row::new(label(words, StatRow::Usn), bytes(volume.usn_bytes)).detail(
+            usn_days.map_or_else(SharedString::default, |days| {
+                words.invoke_days(plural(days), whole(days))
+            }),
+        ),
+    ]
+    .into_iter()
+    .map(|row| row.kind(TableEntryKind::Swatch))
+    .collect()
+}
+
+/// The figures the cards' headers sum up with.
+fn show_card_texts(api: &StatisticsApi, words: &StatisticsWords, counted: &Counted) {
+    let st = &counted.stats;
+    api.set_content_text(files(words, st.content.files));
+    api.set_space_text(bytes(st.space.allocated));
+    api.set_links_text(whole(st.links.reparse_points));
+    // A walk's card says it cannot know: no zero as if counted.
+    api.set_internet_text(if counted.volume.is_some() {
+        files(words, counted.side.downloads.0)
+    } else {
+        SharedString::default()
+    });
+}
+
+/// Sizes: the key point and the curve (§ 4.7), from 1,000 files.
+fn show_curve(api: &StatisticsApi, words: &StatisticsWords, st: &Statistics) {
+    let key_point = words.invoke_key_point(
+        share_text(st.key_point.0).into(),
+        share_text(st.key_point.1).into(),
+    );
+    let shown_curve = st.content.files >= CONCENTRATION_FILES;
+    api.set_concentration_shown(shown_curve);
+    api.set_sizes_text(if shown_curve {
+        key_point.clone()
+    } else {
+        bytes(st.space.size)
+    });
+    let curve: Vec<ChartPoint> = st
+        .concentration
+        .iter()
+        .map(|&(f, b)| point(f * PERCENT, b * PERCENT, SharedString::default()))
+        .collect();
+    let lowest = curve
+        .iter()
+        .map(|p| p.x)
+        .filter(|&x| x > 0.0)
+        .fold(PERCENT, f32::min);
+    let lowest = lowest_decade(lowest);
+    api.set_x_min(DECADE.powi(lowest));
+    api.set_share_max(PERCENT);
+    api.set_curve(model(curve));
+    api.set_key_points(model(vec![point(
+        st.key_point.0 * PERCENT,
+        st.key_point.1 * PERCENT,
+        key_point,
+    )]));
+    api.set_x_ticks(model(decades(lowest)));
+    api.set_y_ticks(model(
+        (0..=QUARTERS)
+            .map(|q| ChartTick {
+                value: q as f32 * PERCENT / QUARTERS as f32,
+                label: percent_text(q, QUARTERS).into(),
+            })
+            .collect(),
+    ));
+}
+
+/// An owner's bar: its name, its chip (none for «Others» or an owner not named yet), its files and bytes.
+type OwnerBar = (SharedString, Option<String>, (u64, u64));
+
+/// Owners: the largest first, those past `OWNER_BARS` as one bar «Others», named with Windows' names at hand.
+fn owner_bars(words: &StatisticsWords, side: &SideFacts, named: &[Owner]) -> Vec<OwnerBar> {
+    let mut ranked: Vec<(usize, (u64, u64))> = side
+        .owners
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, (n, _))| *n > 0)
+        .collect();
+    ranked.sort_by(|a, b| b.1.1.cmp(&a.1.1).then(a.0.cmp(&b.0)));
+    let others = ranked
+        .get(OWNER_BARS..)
+        .unwrap_or_default()
+        .iter()
+        .fold((0, 0), |sum, (_, (n, b))| (sum.0 + n, sum.1 + b));
+    let mut bars: Vec<OwnerBar> = ranked
+        .iter()
+        .take(OWNER_BARS)
+        .map(|&(owner, totals)| {
+            let name = named
+                .get(owner)
+                .map_or_else(String::new, |o| o.short.clone());
+            let chip = (!name.is_empty())
+                .then(|| Filter::default().written(std::slice::from_ref(&name), offset_at));
+            (name.into(), chip, totals)
+        })
+        .collect();
+    if others.0 > 0 {
+        bars.push((words.get_others(), None, others));
+    }
+    bars
+}
+
+/// The owners' bars on screen, with their total on a drive's index. Gives each bar's chip and its texts for the
+/// clipboard.
+fn show_owners(
+    api: &StatisticsApi,
+    words: &StatisticsWords,
+    counted: &Counted,
+    named: &[Owner],
+) -> Vec<(Option<String>, [String; 3])> {
+    let side = &counted.side;
+    let bars = owner_bars(words, side, named);
+    api.set_owners_text(if counted.volume.is_some() {
+        bytes(side.owners.iter().map(|o| o.1).sum())
+    } else {
+        SharedString::default()
+    });
+    api.set_owners(model(
+        bars.iter()
+            .map(|(name, _, (n, b))| ChartBar {
+                value: *b as f32,
+                label: name.clone(),
+                tooltip: words.invoke_owner_tip(name.clone(), bytes(*b), files(words, *n)),
+                color: Color::default(),
+            })
+            .collect(),
+    ));
+    bars.into_iter()
+        .map(|(name, chip, (n, b))| {
+            (
+                chip,
+                [
+                    name.to_string(),
+                    files(words, n).to_string(),
+                    size_text(b as f64),
+                ],
+            )
+        })
+        .collect()
+}
+
+/// The headline: files, folders and bytes counted.
+fn show_headline(api: &StatisticsApi, words: &StatisticsWords, st: &Statistics) -> SharedString {
+    let (c, sp) = (&st.content, &st.space);
+    let headline = words.invoke_headline(
+        files(words, c.files),
+        words.invoke_folders(plural(c.folders), whole(c.folders)),
+        bytes(sp.size),
+    );
+    api.set_headline(headline.clone());
+    headline
 }
 
 fn point(x: f32, y: f32, tip: SharedString) -> ChartPoint {

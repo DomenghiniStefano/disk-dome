@@ -9,7 +9,7 @@
 //! trend over the last `TREND_WEEKS` weeks, the forecast. A row opens its folder in Explore; a point, or «compared with…»'s menu,
 //! compares with that scan. Nothing here changes a file (rule 3); deleting a summary is Settings' (§ 6.10).
 //!
-//! `show` is called where the Overview's and the Timeline's are, and when the saved summaries change.
+//! `counting::refresh_shown` calls `show`, and so does a change of the saved summaries.
 
 use std::cell::RefCell;
 use std::cmp::Reverse;
@@ -217,15 +217,7 @@ fn open_folder(window: &MainWindow, path: &str) {
     let names: Vec<String> = path.split(MAIN_SEPARATOR).map(str::to_owned).collect();
     let entry = explore::with_scan(&drive.name, |tree, _| find(&read(tree), &names)).flatten();
     if let Some(entry) = entry {
-        navigation::drill(
-            window,
-            Drill {
-                section: Section::Explore,
-                filter: None,
-                select: Some(entry),
-                zoom: None,
-            },
-        );
+        navigation::drill(window, Drill::explore(Some(entry)));
     }
 }
 
