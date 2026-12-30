@@ -311,7 +311,10 @@ fn refresh(
         {
             Refresh::KeptStale(at)
         }
-        refresh => refresh,
+        refresh @ (Refresh::OnScreen
+        | Refresh::Kept(_)
+        | Refresh::KeptStale(_)
+        | Refresh::Uncounted) => refresh,
     }
 }
 

@@ -85,8 +85,8 @@ type Ended = (i32, Result<Done, Failure>);
 
 /// What a worker read: a drive (or a folder's tab), ready for Explore, or a folder of a scan read again (F5).
 enum Done {
-    Drive(Walked),
-    // Boxed: a walk's tree is held inline, a drive's behind its `Arc`.
+    // Both boxed: a walk's tree is held inline, and the message stays one pointer wide.
+    Drive(Box<Walked>),
     Folder(Box<FolderScan>),
 }
 
@@ -508,7 +508,10 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
             }
             Ok(_) | Err(_) => None,
         };
-        if sender.send((id, result.map(Done::Drive))).is_err() {
+        if sender
+            .send((id, result.map(|walked| Done::Drive(Box::new(walked)))))
+            .is_err()
+        {
             eprintln!(
                 "scan: the window closed before the scan of {} ended",
                 root.display()
@@ -862,7 +865,7 @@ fn end(
                 .err()
                 .map(|scan| (id, Ok(Done::Folder(scan))));
         }
-        Ok(Done::Drive(walked)) => Ok(walked),
+        Ok(Done::Drive(walked)) => Ok(*walked),
         Err(error) => Err(error),
     };
     let running = {
