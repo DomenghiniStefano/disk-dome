@@ -58,6 +58,12 @@ pub fn now() -> i64 {
         .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(0))
 }
 
+/// Now as the tree keeps its dates (`u32` Unix seconds), the moment the counted sections count ages back from; 0 past
+/// 2106, as before 1970: a clock out of range counts every file as new rather than as old.
+pub fn now_u32() -> u32 {
+    u32::try_from(now()).unwrap_or(0)
+}
+
 /// `unix` seconds as this PC's clock read them then, with that moment's daylight saving (a July date stays at its
 /// summer hour in January).
 pub fn local_at(unix: i64) -> LocalTime {

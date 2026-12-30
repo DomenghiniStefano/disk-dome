@@ -33,6 +33,18 @@ pub struct Drill {
     pub zoom: Option<u32>,
 }
 
+impl Drill {
+    /// Explore, the filters as they are, `select` selected.
+    pub fn explore(select: Option<u32>) -> Self {
+        Self {
+            section: Section::Explore,
+            filter: None,
+            select,
+            zoom: None,
+        }
+    }
+}
+
 /// How a scan ended, for [`scan_ended`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScanEnd {
@@ -232,6 +244,27 @@ pub fn drill(window: &MainWindow, drill: Drill) {
     show(window);
 }
 
+/// Explore with `chip` added to the tab's filters (§ 6.6 «Where filters come from»), once: a drill-down, so Back returns
+/// with the filters of before (§ 6.11). The Timeline's bars and Statistics' rows drill so.
+pub(crate) fn drill_with_chip(window: &MainWindow, chip: &str) {
+    let Some(drive) = shown_drive(window) else {
+        return;
+    };
+    let before = filters::written(&drive.name).text;
+    let text = if before.split(' ').any(|word| word == chip) {
+        before
+    } else {
+        format!("{before} {chip}").trim().to_owned()
+    };
+    drill(
+        window,
+        Drill {
+            filter: Some(text),
+            ..Drill::explore(None)
+        },
+    );
+}
+
 /// Back (`forward` false) or Forward on the current tab: its section, Explore's place and its filters as they were.
 fn step(window: &MainWindow, forward: bool) {
     let went = NAVIGATION.with_borrow_mut(|navigation| {
@@ -311,7 +344,7 @@ pub(crate) fn drive_row(window: &MainWindow, drive: &str) -> Option<Drive> {
 }
 
 /// The shown tab's section, whether Back and Forward can go, and its drive's summary; with no scan shown, nothing to go
-/// back to. The Overview counts its figures when it is the section shown (`crate::overview`).
+/// back to. The counted sections count when shown (`counting::refresh_shown`).
 fn show(window: &MainWindow) {
     let (drive, section, back, forward) = NAVIGATION.with_borrow(|navigation| {
         navigation.shown_tab().map_or_else(
@@ -340,9 +373,7 @@ fn show(window: &MainWindow) {
         });
     api.set_used_text(used);
     api.set_free_text(free);
-    crate::overview::show(window);
-    crate::timeline::show(window);
-    crate::statistics::show(window);
+    crate::counting::refresh_shown(window);
 }
 
 #[cfg(test)]

@@ -138,7 +138,7 @@ impl TreeDrive {
     /// `tree`'s colours: every file in its category, the three largest extensions of each category (`stats`, the side
     /// panel's totals) in their shades (§ 2.1 «the exact shade»); and its age buckets, counted from now.
     pub fn new(tree: SharedTree, stats: &Stats) -> Self {
-        let now = u32::try_from(crate::scan_time::now()).unwrap_or(0);
+        let now = crate::scan_time::now_u32();
         Self::at(tree, stats, now)
     }
 

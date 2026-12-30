@@ -8,9 +8,9 @@
 //! file type is highlighted in Explore's map (`explore::highlight`). A row of Windows' space opens Windows' own tool,
 //! never elevated (rule 4, `diskdome_platform::windows_tools`). Nothing here deletes, moves or renames anything (rule 3).
 //!
-//! `show` is called wherever what the Overview shows may change: a section or a tab shown (`navigation`), a scan shown
-//! or a filter counted (`explore`). Each drive keeps its last count, shown at once while its scan, the scan's edits and
-//! the filter are the same (§ 2.1: switching tabs is instant); otherwise one count runs at a time, the latest wanted
+//! `counting::refresh_shown` shows it wherever what it shows may change: a section or a tab shown (`navigation`), a scan
+//! shown or a filter counted (`explore`). Each drive keeps its last count, shown at once while its scan, the scan's edits
+//! and the filter are the same (§ 2.1: switching tabs is instant); otherwise one count runs at a time, the latest wanted
 //! waiting (`crate::counting`). A count takes passes over every entry (places, Clean-up's groups and, under a filter,
 //! the file types): hundreds of milliseconds on 14 million entries, so off the interface's thread. `forget` lets a
 //! closed or rescanned drive's tree go.
@@ -26,11 +26,10 @@ use diskdome_platform::windows_tools::WindowsTool;
 use diskdome_treemap::NamesMode;
 use slint::{ComponentHandle, Image, ModelRc, SharedString, Weak};
 
-use crate::counting::{self, Count, Counting, Key, Refresh, WeakTree};
+use crate::counting::{self, Count, CountedSection, Counting, Key, WeakTree};
 use crate::explore_map::{self, map_colours};
 use crate::explore_tree::read;
 use crate::file_types::{FileTypes, Highlight, Look, WindowLook, ui_category};
-use crate::filters;
 use crate::generated::{
     ChartSegment, DataShade, Drive, ExploreApi, ExploreView, FileTypesMode, MainWindow, NavApi,
     OverviewApi, OverviewCategory, OverviewGroup, OverviewGroupRow, OverviewItem, OverviewPartRow,
@@ -84,19 +83,16 @@ struct Item {
 }
 
 /// What a worker is given.
-struct Job {
-    key: Key,
-    tree: SharedTree,
-    filtered: Option<Arc<FilteredTotals>>,
+pub(crate) struct Job {
+    base: counting::Job,
     /// The whole scan's totals per file type, which a filter replaces with its own.
     stats: Stats,
     /// The scanned root as Windows names it (`C:\`), where Clean-up finds the user's Temp and Downloads.
     scanned: String,
-    now: u32,
 }
 
 /// What a worker counted.
-struct Counted {
+pub(crate) struct Counted {
     key: Key,
     /// The bytes counted below the root.
     total: u64,
@@ -135,7 +131,7 @@ struct Shown {
     groups: [Option<u32>; 3],
 }
 
-struct Overview {
+pub(crate) struct Overview {
     window: Weak<MainWindow>,
     counting: Counting<Job, Counted>,
     shown: Option<Shown>,
@@ -266,18 +262,9 @@ fn at<T: Copy>(list: &[T], index: i32) -> Option<T> {
 
 /// Explore with `select` selected, a step of the tab's history (§ 6.11).
 fn drill(window: &MainWindow, select: Option<u32>) {
-    if select.is_none() {
-        return;
+    if select.is_some() {
+        navigation::drill(window, Drill::explore(select));
     }
-    navigation::drill(
-        window,
-        Drill {
-            section: Section::Explore,
-            filter: None,
-            select,
-            zoom: None,
-        },
-    );
 }
 
 /// A file type of the bar or the legend: Explore's map with it highlighted, as the side panel's click does (§ 4.5,
@@ -300,7 +287,7 @@ fn tool(part: WindowsPart) -> WindowsTool {
 }
 
 /// `drive`'s tab closed or its scan replaced: its count, its rows and its small map go, and with them every hold on its
-/// tree. The figures on screen stay until the next `show`.
+/// tree. The figures on screen stay until the Overview is shown again (`counting::show`).
 pub fn forget(drive: &str) {
     with(|o| {
         o.counting.forget(drive);
@@ -316,45 +303,45 @@ pub fn forget(drive: &str) {
     });
 }
 
-/// The Overview of the drive shown, when it is the section shown: Windows' figures of the drive at once; the drive's
-/// last count at once when it is of the scan as it is; else a count, the last figures of the same scan staying meanwhile.
-pub fn show(window: &MainWindow) {
-    crate::timeline_changes::show(window);
-    if window.global::<NavApi>().get_section() != Section::Overview {
-        return;
+/// The Overview of the drive shown (`counting::show`): Windows' figures of the drive and the small map at once, then its
+/// count.
+impl CountedSection for Overview {
+    const SECTION: Section = Section::Overview;
+    type Job = Job;
+    type Counted = Counted;
+
+    fn with_counting<T>(
+        act: impl FnOnce(&mut Counting<Job, Counted>, Option<&Key>) -> T,
+    ) -> Option<T> {
+        with(|o| act(&mut o.counting, o.shown.as_ref().map(|s| &s.key)))
     }
-    let Some(drive) = navigation::shown_drive(window) else {
-        return;
-    };
-    let Some((tree, stats)) =
-        explore::with_scan(&drive.name, |tree, stats| (tree.clone(), stats.clone()))
-    else {
-        return;
-    };
-    let filtered = filters::totals(&drive.name);
-    show_drive(window, &drive);
-    small_map(window, &drive.name, &tree, filtered.clone());
-    let refresh = with(|o| {
-        let shown = o.shown.as_ref().map(|s| &s.key);
-        o.counting
-            .refresh(shown, &drive.name, &tree, filtered.as_ref())
-    });
-    let wanted = refresh.unwrap_or(Refresh::Uncounted).apply(
-        |at| show_kept(window, at),
-        || window.global::<OverviewApi>().set_counted(false),
-    );
-    if !wanted {
-        return;
+
+    fn show_at_once(
+        window: &MainWindow,
+        drive: &Drive,
+        tree: &SharedTree,
+        filtered: Option<&Arc<FilteredTotals>>,
+    ) {
+        show_drive(window, drive);
+        small_map(window, &drive.name, tree, filtered.cloned());
     }
-    let job = Job {
-        key: Key::new(&drive.name, &tree, filtered.as_ref()),
-        tree,
-        filtered,
-        stats,
-        scanned: drive.path.to_string(),
-        now: u32::try_from(crate::scan_time::now()).unwrap_or(0),
-    };
-    with(|o| o.counting.want(job));
+
+    fn show_count(window: &MainWindow, at: usize) {
+        show_kept(window, at);
+    }
+
+    fn uncounted(window: &MainWindow) {
+        window.global::<OverviewApi>().set_counted(false);
+    }
+
+    fn job(drive: &Drive, base: counting::Job) -> Option<Job> {
+        let stats = explore::with_scan(&drive.name, |_, stats| stats.clone())?;
+        Some(Job {
+            base,
+            stats,
+            scanned: drive.path.to_string(),
+        })
+    }
 }
 
 /// The headline's figures of the drive, Windows' (used and free are the section bar's, `NavApi`).
@@ -478,8 +465,8 @@ fn few_names(names: NamesMode) -> NamesMode {
 
 /// The counts of `job`, on a worker.
 fn count(job: Job) -> Counted {
-    let tree = read(&job.tree);
-    let filtered = job.filtered.as_deref();
+    let tree = read(&job.base.tree);
+    let filtered = job.base.filtered.as_deref();
     let root = tree.root;
     let scope = Scope::new(&tree, root, filtered);
     let found = places(&tree, root, filtered);
@@ -490,7 +477,7 @@ fn count(job: Job) -> Counted {
         size: scope.size(entry as usize),
     };
     let user = diskdome_platform::places::user_places(&job.scanned);
-    let groups = cleanup::groups(&tree, root, &user, job.now, filtered);
+    let groups = cleanup::groups(&tree, root, &user, job.base.now, filtered);
     Counted {
         total: scope.size(root as usize),
         stats: filtered.map_or(job.stats, |f| f.stats(&tree)),
@@ -499,7 +486,7 @@ fn count(job: Job) -> Counted {
         can_free: cleanup::can_free_total(&groups, 0),
         groups,
         parts: windows_parts(&tree),
-        key: job.key,
+        key: job.base.key,
     }
 }
 
@@ -538,84 +525,20 @@ fn poll() {
 /// The count kept at `at` on screen, and the entries behind its rows kept for the clicks.
 fn show_kept(window: &MainWindow, at: usize) {
     let api = window.global::<OverviewApi>();
-    let join = window.global::<TextJoin>();
-    let look = WindowLook(window.as_weak());
     let system = api.get_system();
     let capacity = f64::from(api.get_capacity()) as u64;
     let shown = with(|o| {
         let counted = &o.counting.counts[at];
-        let mut categories: Vec<(FileCategory, u64)> = FileCategory::ALL
-            .iter()
-            .map(|&c| (c, counted.stats.categories[c as usize].size))
-            .filter(|&(_, size)| size > 0)
-            .collect();
-        categories.sort_by_key(|&(c, size)| (std::cmp::Reverse(size), c as usize));
-        let files_size: u64 = categories.iter().map(|&(_, size)| size).sum();
-        api.set_categories(model(
-            categories
-                .iter()
-                .map(|&(category, size)| OverviewCategory {
-                    category: ui_category(category),
-                    size_text: size_text(size as f64).into(),
-                })
-                .collect(),
-        ));
-        api.set_segments(model(
-            categories
-                .iter()
-                .map(|&(category, size)| ChartSegment {
-                    value: size as f32,
-                    color: look.colour(category, DataShade::Base),
-                    label: look.category_name(category).into(),
-                    detail: join.invoke_pair(
-                        size_text(size as f64).into(),
-                        percent_text(size, files_size).into(),
-                    ),
-                })
-                .collect(),
-        ));
-        let file_count: u64 = counted.stats.categories.iter().map(|t| t.files).sum();
-        api.set_file_count(i32::try_from(file_count).unwrap_or(i32::MAX));
-        // The side panel's list of the same figures, by category: the legend's swatch rows.
-        let legend = FileTypes::new(&counted.stats, Box::new(WindowLook(window.as_weak())));
-        legend.set_mode(FileTypesMode::Categories);
-        api.set_legend_rows(ModelRc::from(legend.clone()));
-        api.set_places(model(counted.places.iter().map(item_row).collect()));
-        api.set_places_text(size_text(sum(&counted.places) as f64).into());
-        api.set_files(model(counted.files.iter().map(item_row).collect()));
-        api.set_files_text(size_text(sum(&counted.files) as f64).into());
-        api.set_groups(model(
-            GROUPS
-                .iter()
-                .zip(counted.groups.totals.iter())
-                .map(|(&group, totals)| OverviewGroupRow {
-                    group,
-                    count: i32::try_from(totals.files).unwrap_or(i32::MAX),
-                    size_text: size_text(totals.alloc as f64).into(),
-                })
-                .collect(),
-        ));
-        api.set_tools(model(
-            counted
-                .parts
-                .iter()
-                .filter(|(part, _)| {
-                    FREEABLE_PARTS.contains(part) && (system || *part == WindowsPart::RecycleBin)
-                })
-                .map(part_row)
-                .collect(),
-        ));
-        let windows_total: u64 = counted.parts.iter().map(|&(_, bytes)| bytes).sum();
-        api.set_windows(model(counted.parts.iter().map(part_row).collect()));
-        api.set_windows_total_text(size_text(windows_total as f64).into());
-        api.set_windows_share_text(percent_text(windows_total, capacity).into());
+        let (categories, legend) = show_file_types(window, counted);
+        show_lists(&api, counted);
+        show_windows_space(&api, counted, system, capacity);
         api.set_total_text(size_text(counted.total as f64).into());
         api.set_can_free(counted.can_free > 0);
         api.set_can_free_text(size_text(counted.can_free as f64).into());
         let first = |list: &[u32]| list.first().copied();
         o.shown = Some(Shown {
             key: counted.key.clone(),
-            categories: categories.iter().map(|&(c, _)| c).collect(),
+            categories,
             legend,
             places: counted.places.iter().map(|p| p.entry).collect(),
             files: counted.files.iter().map(|f| f.entry).collect(),
@@ -630,6 +553,89 @@ fn show_kept(window: &MainWindow, at: usize) {
         show_legend_columns(window);
         api.set_counted(true);
     }
+}
+
+/// The file types: the bar's segments and its list, largest first, the file count, and the legend's rows. Gives the
+/// categories in the list's order and the legend, for the clicks.
+fn show_file_types(window: &MainWindow, counted: &Counted) -> (Vec<FileCategory>, Rc<FileTypes>) {
+    let api = window.global::<OverviewApi>();
+    let join = window.global::<TextJoin>();
+    let look = WindowLook(window.as_weak());
+    let mut categories: Vec<(FileCategory, u64)> = FileCategory::ALL
+        .iter()
+        .map(|&c| (c, counted.stats.categories[c as usize].size))
+        .filter(|&(_, size)| size > 0)
+        .collect();
+    categories.sort_by_key(|&(c, size)| (std::cmp::Reverse(size), c as usize));
+    let files_size: u64 = categories.iter().map(|&(_, size)| size).sum();
+    api.set_categories(model(
+        categories
+            .iter()
+            .map(|&(category, size)| OverviewCategory {
+                category: ui_category(category),
+                size_text: size_text(size as f64).into(),
+            })
+            .collect(),
+    ));
+    api.set_segments(model(
+        categories
+            .iter()
+            .map(|&(category, size)| ChartSegment {
+                value: size as f32,
+                color: look.colour(category, DataShade::Base),
+                label: look.category_name(category).into(),
+                detail: join.invoke_pair(
+                    size_text(size as f64).into(),
+                    percent_text(size, files_size).into(),
+                ),
+            })
+            .collect(),
+    ));
+    let file_count: u64 = counted.stats.categories.iter().map(|t| t.files).sum();
+    api.set_file_count(i32::try_from(file_count).unwrap_or(i32::MAX));
+    // The side panel's list of the same figures, by category: the legend's swatch rows.
+    let legend = FileTypes::new(&counted.stats, Box::new(WindowLook(window.as_weak())));
+    legend.set_mode(FileTypesMode::Categories);
+    api.set_legend_rows(ModelRc::from(legend.clone()));
+    (categories.iter().map(|&(c, _)| c).collect(), legend)
+}
+
+/// Where the space goes, the largest files and Clean-up's groups.
+fn show_lists(api: &OverviewApi, counted: &Counted) {
+    api.set_places(model(counted.places.iter().map(item_row).collect()));
+    api.set_places_text(size_text(sum(&counted.places) as f64).into());
+    api.set_files(model(counted.files.iter().map(item_row).collect()));
+    api.set_files_text(size_text(sum(&counted.files) as f64).into());
+    api.set_groups(model(
+        GROUPS
+            .iter()
+            .zip(counted.groups.totals.iter())
+            .map(|(&group, totals)| OverviewGroupRow {
+                group,
+                count: i32::try_from(totals.files).unwrap_or(i32::MAX),
+                size_text: size_text(totals.alloc as f64).into(),
+            })
+            .collect(),
+    ));
+}
+
+/// Windows' space, its share of the drive's `capacity`, and the parts «You can free» opens Windows' tools on (hibernation
+/// and Windows Update only on the `system` drive).
+fn show_windows_space(api: &OverviewApi, counted: &Counted, system: bool, capacity: u64) {
+    api.set_tools(model(
+        counted
+            .parts
+            .iter()
+            .filter(|(part, _)| {
+                FREEABLE_PARTS.contains(part) && (system || *part == WindowsPart::RecycleBin)
+            })
+            .map(part_row)
+            .collect(),
+    ));
+    let windows_total: u64 = counted.parts.iter().map(|&(_, bytes)| bytes).sum();
+    api.set_windows(model(counted.parts.iter().map(part_row).collect()));
+    api.set_windows_total_text(size_text(windows_total as f64).into());
+    api.set_windows_share_text(percent_text(windows_total, capacity).into());
 }
 
 /// The legend's columns laid out in the room it reported.

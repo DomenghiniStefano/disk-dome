@@ -22,7 +22,7 @@ use crate::counting::{Count, Counting, Key};
 use crate::explore_tree::{in_tree, read};
 use crate::generated::{
     CommandReason, CommandTexts, DriveLook, DrivesApi, MainWindow, MenuEntry, MenuEntryKind,
-    PaletteApi, PaletteSetting, PaletteTexts, Section, SettingsLook, SettingsSection, TextJoin,
+    PaletteApi, PaletteSetting, PaletteTexts, SettingsLook, SettingsSection, TextJoin,
 };
 use crate::navigation::{self, Drill};
 use crate::{
@@ -580,15 +580,7 @@ fn select_found(window: &MainWindow, entry: u32) {
         key.is_of_tree(tree) && in_tree(&read(tree), entry)
     });
     if shown && current == Some(true) {
-        navigation::drill(
-            window,
-            Drill {
-                section: Section::Explore,
-                filter: None,
-                select: Some(entry),
-                zoom: None,
-            },
-        );
+        navigation::drill(window, Drill::explore(Some(entry)));
     }
 }
 

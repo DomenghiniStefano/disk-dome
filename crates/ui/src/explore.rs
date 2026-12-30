@@ -133,10 +133,8 @@ pub struct Filtered {
 /// drive shown.
 pub fn set_filter(window: &MainWindow, drive: &str, filtered: Option<Filtered>) {
     set_filter_on(window, drive, filtered);
-    // The Overview counts what passes too (§ 6.6).
-    crate::overview::show(window);
-    crate::timeline::show(window);
-    crate::statistics::show(window);
+    // The counted sections count what passes too (§ 6.6).
+    crate::counting::refresh_shown(window);
 }
 
 /// [`set_filter`] on any window that shows Explore.
@@ -316,9 +314,7 @@ pub fn show(window: &MainWindow, drive: &str, tree: SharedTree, prepared: Option
     show_on(window, drive, tree, prepared);
     // The filters follow a new scan of the drive (§ 6.6).
     crate::filters::scan_shown(window, drive);
-    crate::overview::show(window);
-    crate::timeline::show(window);
-    crate::statistics::show(window);
+    crate::counting::refresh_shown(window);
 }
 
 /// Drops `drive`'s Explore in the main window, and with it its hold on the tree.
