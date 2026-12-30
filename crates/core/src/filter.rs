@@ -8,6 +8,7 @@ use std::ops::RangeInclusive;
 
 use crate::derived::ExtensionIds;
 use crate::parallel::in_chunks;
+use crate::paths::same_name_bytes;
 use crate::{Extension, FileCategory, NameQuery, Tree, attr, flag};
 
 /// The attributes the Filters panel and `attr:` ask about, each `All · Only · Without` (§ 6.6, Attributes; the last
@@ -226,26 +227,12 @@ fn names_folder(tree: &Tree, i: u32, pattern: &str) -> bool {
         let Some(node) = folders.next() else {
             return false;
         };
-        if !same_name(tree.name_bytes(node), part) {
+        if !same_name_bytes(tree.name_bytes(node), part) {
             return false;
         }
         matched = true;
     }
     matched
-}
-
-/// Windows ignores case in names. Two ASCII names compare as bytes (the same answer, and most names are ASCII); any
-/// other is lower-cased char by char, so nothing allocates. A name that is not UTF-8, which a scanner never writes,
-/// matches nothing.
-fn same_name(name: &[u8], part: &str) -> bool {
-    if name.is_ascii() && part.is_ascii() {
-        return name.eq_ignore_ascii_case(part.as_bytes());
-    }
-    std::str::from_utf8(name).is_ok_and(|name| {
-        name.chars()
-            .flat_map(char::to_lowercase)
-            .eq(part.chars().flat_map(char::to_lowercase))
-    })
 }
 
 impl Filter {

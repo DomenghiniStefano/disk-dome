@@ -3,15 +3,16 @@
 //! the tree as it is. Rule 3: what is listed here is what DiskDome offers to delete, so every kind is guarded and a
 //! doubt leaves an item out; nothing here deletes anything.
 
-use crate::filter_parse::DAY;
-use crate::protected::{below, chain, find, is_share, names_of, same_name, starts_with};
+use crate::DAY;
+use crate::calendar::YEAR_DAYS;
+use crate::paths::{below, chain, find, is_share, names_of, same_name, starts_with};
 use crate::views::Scope;
 use crate::{FilteredTotals, Totals, Tree, attr, flag};
 
 /// Temporary files modified more recently than this are left out (§ 6.8: «modified in the last 24 hours»).
 pub const TEMP_MIN_AGE: u32 = DAY;
 /// Downloads are listed only when nothing in them changed for longer than this (§ 6.8: «over a year»).
-pub const DOWNLOAD_MIN_AGE: u32 = 365 * DAY;
+pub const DOWNLOAD_MIN_AGE: u32 = YEAR_DAYS * DAY;
 
 /// Folders whose content belongs to Windows or to installed programs: nothing inside them is rebuildable, and no user
 /// place lies in one.
@@ -336,7 +337,7 @@ mod tests {
     use super::{
         CleanupGroups, DOWNLOAD_MIN_AGE, UserPlaces, can_free_total, groups, is_rebuildable,
     };
-    use crate::filter_parse::DAY;
+    use crate::DAY;
     use crate::testing::add;
     use crate::{Filter, FilteredTotals, Tree};
     const HOUR: u32 = DAY / 24;

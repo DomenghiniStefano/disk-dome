@@ -2,14 +2,15 @@
 //! and Timeline): 7 days, 1 month, 6 months, 1 year, 3 years, older. Written once for the map's colours and the views'
 //! totals.
 
-use crate::filter_parse::DAY;
+use crate::calendar::{DAY, MONTH_DAYS, YEAR_DAYS};
 
 /// How many buckets, the newest first.
 pub const AGES: usize = 6;
 
 /// Where each bucket but the last ends, in days back from now: a month counts 30 days and a year 365, as `age:` counts
 /// them, so a bucket and its filter agree.
-pub const AGE_EDGES_DAYS: [u32; AGES - 1] = [7, 30, 180, 365, 1095];
+pub const AGE_EDGES_DAYS: [u32; AGES - 1] =
+    [7, MONTH_DAYS, 6 * MONTH_DAYS, YEAR_DAYS, 3 * YEAR_DAYS];
 
 /// The bucket of a file modified at `mtime`, seen at `now` (both Unix seconds), the newest 0: a date exactly on an edge
 /// goes in the newer bucket, a date after `now` in the newest.
@@ -21,7 +22,7 @@ pub fn age_bucket(mtime: u32, now: u32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::{AGE_EDGES_DAYS, age_bucket};
-    use crate::filter_parse::DAY;
+    use crate::DAY;
     use crate::testing::NOW;
 
     #[test]

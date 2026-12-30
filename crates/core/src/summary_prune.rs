@@ -2,11 +2,10 @@
 //! older ones the newest of each calendar month. Times only; the files are the caller's to delete
 //! (`diskdome_platform::summaries`).
 
-use crate::civil_from_days;
+use crate::{DAY, civil_from_days};
 
 /// How many of the newest summaries are all kept.
 pub const KEPT_LAST: usize = 30;
-const SECONDS_PER_DAY: u64 = 86_400;
 
 /// Of the summaries scanned at `times` (Unix seconds, any order), the times of the ones to delete, newest first. Months
 /// are UTC's, so the choice does not move with the PC's time zone. A time given twice counts once.
@@ -18,7 +17,7 @@ pub fn to_prune(times: &[u64]) -> Vec<u64> {
     let mut month_kept = None;
     // In order, newest first: the first of each month stays.
     older.retain(|&time| {
-        let (year, month, _) = civil_from_days((time / SECONDS_PER_DAY) as i64);
+        let (year, month, _) = civil_from_days((time / u64::from(DAY)) as i64);
         month_kept.replace((year, month)) == Some((year, month))
     });
     older
@@ -26,13 +25,14 @@ pub fn to_prune(times: &[u64]) -> Vec<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{KEPT_LAST, SECONDS_PER_DAY, to_prune};
+    use super::{KEPT_LAST, to_prune};
+    use crate::DAY;
 
     /// 2025-01-01 00:00 UTC.
     const JAN_2025: u64 = 1_735_689_600;
 
     fn day(n: u64) -> u64 {
-        JAN_2025 + n * SECONDS_PER_DAY
+        JAN_2025 + n * u64::from(DAY)
     }
 
     #[test]

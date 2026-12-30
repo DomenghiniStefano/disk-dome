@@ -24,7 +24,8 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock, TryLockError, Weak as TreeWeak};
 
-use diskdome_core::protected::{SystemPlaces, find, is_locked, same_name};
+use diskdome_core::paths::{find, same_name};
+use diskdome_core::protected::{SystemPlaces, is_locked};
 use diskdome_core::{Entry, NONE, SharedTree, Tree, flag};
 use diskdome_platform::file_ops::{Conflict, FileError, Recycled};
 use slint::{CloseRequestResponse, ComponentHandle, Model, Timer, TimerMode, VecModel, Weak};

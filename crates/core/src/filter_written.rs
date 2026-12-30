@@ -6,8 +6,8 @@
 
 use std::ops::RangeInclusive;
 
-use crate::calendar::days_from_civil;
-use crate::filter_parse::{ATTRIBUTES, KEY_END, QUOTE, UNITS, WITHOUT, next_month};
+use crate::calendar::{days_from_civil, next_month};
+use crate::filter_parse::{ATTRIBUTES, KEY_END, QUOTE, UNITS, WITHOUT};
 use crate::{
     AttrState, Extension, Filter, FilterKey, OffsetAt, civil_from_days, day_start, local_day,
 };
@@ -161,7 +161,7 @@ fn date(days: i64) -> String {
 mod tests {
     use std::ops::RangeInclusive;
 
-    use crate::filter_parse::DAY;
+    use crate::DAY;
     use crate::testing::{NOW, rome, utc};
     use crate::{
         AttrState, Attribute, Extension, FileCategory, Filter, MatchMode, NameQuery, OffsetAt,
