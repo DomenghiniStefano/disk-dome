@@ -14,7 +14,7 @@
 //! error as a polite live region; a disabled field's edge ignores the pointer, and a click on the box's padding
 //! focuses the text; an error shown in a bubble adds no line, shows at once with the focus and is a polite live region.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with the error and the ring, for a look.
+//! `DOME_UI_SHOTS=<folder>` also saves the window with the error and the ring, for a look.
 
 use std::ops::Range;
 

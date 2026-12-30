@@ -6,7 +6,7 @@
 //! keyboard, Esc closes it, «Stop» marks one stopping; each that ends raises its notice above the status bar; the item
 //! leaves with the last one; at 960 × 600 the popup still opens and answers.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the sections, the popup open, in both themes and densities at both sizes.
+//! `DOME_UI_SHOTS=<folder>` also saves the sections, the popup open, in both themes and densities at both sizes.
 
 #![cfg(feature = "kit")]
 
@@ -198,7 +198,7 @@ fn views() {
     headless.settle();
 
     // For a look: both sections, the popup open, in both themes and densities, at both sizes.
-    if std::env::var_os("DISKDOME_KIT_SHOTS").is_some() {
+    if std::env::var_os("DOME_UI_SHOTS").is_some() {
         let query = kit.global::<KitSearch>();
         query.set_regex(true);
         query.set_query("ViewSwitch|ActionProgress".into());

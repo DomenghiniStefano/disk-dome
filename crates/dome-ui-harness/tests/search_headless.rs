@@ -10,7 +10,7 @@
 //! screen reader hears a `search` named by its label or placeholder, described by its error, and the text input that
 //! holds the focus says the placeholder and the error.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the error's tooltip under the field, for a look.
+//! `DOME_UI_SHOTS=<folder>` also saves the error's tooltip under the field, for a look.
 
 use std::ops::Range;
 use std::time::Duration;

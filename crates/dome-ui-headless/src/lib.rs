@@ -38,7 +38,16 @@ const INK_DISTANCE: u32 = 96;
 /// The one finger the touch gestures use: the first a touch screen numbers.
 const FINGER: i32 = 0;
 /// The environment variable naming a folder: when set, `save_shot` saves frames there, for a look.
-const SHOTS_FOLDER: &str = "DISKDOME_KIT_SHOTS";
+const SHOTS_FOLDER: &str = "DOME_UI_SHOTS";
+/// The two headers of a BMP file, before its pixels: the file's and the image's (`BITMAPINFOHEADER`).
+const BMP_FILE_HEADER_BYTES: u32 = 14;
+const BMP_DIB_HEADER_BYTES: u32 = 40;
+const BMP_HEADER_BYTES: u32 = BMP_FILE_HEADER_BYTES + BMP_DIB_HEADER_BYTES;
+/// A saved frame's colour depth: blue, green and red, a byte each.
+const BMP_BITS_PER_PIXEL: u16 = 24;
+const BMP_BYTES_PER_PIXEL: usize = BMP_BITS_PER_PIXEL as usize / 8;
+/// Each row of a BMP's pixels is padded to a multiple of this.
+const BMP_ROW_ALIGNMENT: usize = 4;
 
 struct HeadlessPlatform {
     window: Rc<MinimalSoftwareWindow>,
@@ -102,15 +111,16 @@ impl Headless {
             clipboard: clipboard.clone(),
         }))
         .map_err(|error| PlatformError::Other(error.to_string()))?;
-        window.set_size(PhysicalSize::new(width, height));
-        Ok(Self {
+        let mut headless = Self {
             window,
             clock,
             clipboard,
-            width: width as usize,
-            height: height as usize,
-            pixels: vec![PremultipliedRgbaColor::default(); width as usize * height as usize],
-        })
+            width: 0,
+            height: 0,
+            pixels: Vec::new(),
+        };
+        headless.resize(width, height);
+        Ok(headless)
     }
 
     /// What the window last put on the clipboard (Ctrl+C, a «Copy»), `None` before anything was copied.
@@ -151,7 +161,7 @@ impl Headless {
         }
     }
 
-    /// With `DISKDOME_KIT_SHOTS=<folder>` set, saves the last frame there as `<prefix>-<name>.bmp`, for a look;
+    /// With `DOME_UI_SHOTS=<folder>` set, saves the last frame there as `<prefix>-<name>.bmp`, for a look;
     /// does nothing otherwise.
     pub fn save_shot(&self, prefix: &str, name: &str) {
         let Some(folder) = std::env::var_os(SHOTS_FOLDER) else {
@@ -521,20 +531,22 @@ impl Headless {
 
     /// The last frame as 24-bit BMP bytes (bottom-up rows, BGR), for a look at what was drawn.
     pub fn bmp(&self) -> Vec<u8> {
-        let row_bytes = (self.width * 3).div_ceil(4) * 4;
+        let pixel_bytes = self.width * BMP_BYTES_PER_PIXEL;
+        let row_bytes = pixel_bytes.div_ceil(BMP_ROW_ALIGNMENT) * BMP_ROW_ALIGNMENT;
         let image_bytes = row_bytes * self.height;
-        let mut out = Vec::with_capacity(54 + image_bytes);
-        let file_size = (54 + image_bytes) as u32;
+        let file_bytes = BMP_HEADER_BYTES as usize + image_bytes;
+        let mut out = Vec::with_capacity(file_bytes);
         out.extend_from_slice(b"BM");
-        out.extend_from_slice(&file_size.to_le_bytes());
+        out.extend_from_slice(&(file_bytes as u32).to_le_bytes());
         out.extend_from_slice(&0u32.to_le_bytes());
-        out.extend_from_slice(&54u32.to_le_bytes());
-        out.extend_from_slice(&40u32.to_le_bytes());
+        out.extend_from_slice(&BMP_HEADER_BYTES.to_le_bytes());
+        out.extend_from_slice(&BMP_DIB_HEADER_BYTES.to_le_bytes());
         out.extend_from_slice(&(self.width as i32).to_le_bytes());
         out.extend_from_slice(&(self.height as i32).to_le_bytes());
         out.extend_from_slice(&1u16.to_le_bytes());
-        out.extend_from_slice(&24u16.to_le_bytes());
-        out.extend_from_slice(&[0u8; 24]);
+        out.extend_from_slice(&BMP_BITS_PER_PIXEL.to_le_bytes());
+        // The rest of the image's header (compression, sizes, resolution, palette) is all zeros.
+        out.resize(BMP_HEADER_BYTES as usize, 0);
         for y in (0..self.height).rev() {
             let line = &self.pixels[y * self.width..(y + 1) * self.width];
             for pixel in line {
@@ -542,7 +554,7 @@ impl Headless {
                 let blend = |channel: u8| channel.saturating_add(255 - pixel.alpha);
                 out.extend_from_slice(&[blend(pixel.blue), blend(pixel.green), blend(pixel.red)]);
             }
-            out.resize(out.len() + row_bytes - self.width * 3, 0);
+            out.resize(out.len() + row_bytes - pixel_bytes, 0);
         }
         out
     }

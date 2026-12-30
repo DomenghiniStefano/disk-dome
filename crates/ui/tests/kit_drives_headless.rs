@@ -7,7 +7,7 @@
 //! in a tab; the scans advance to the end; the window narrows to 960 × 600 without the bar leaving it; a drive card's
 //! action answers; a first scan has no earlier scan, a new one keeps it.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the Kit's drives sections at both sizes, for a look.
+//! `DOME_UI_SHOTS=<folder>` also saves the Kit's drives sections at both sizes, for a look.
 
 #![cfg(feature = "kit")]
 
@@ -274,7 +274,7 @@ fn drives() {
     }
 
     // For a look: every drives section in both themes and densities, at both sizes.
-    if std::env::var_os("DISKDOME_KIT_SHOTS").is_some() {
+    if std::env::var_os("DOME_UI_SHOTS").is_some() {
         // The drive sections only (the treemap's title says «drive» too), then each theme and density once its colours
         // have faded in.
         let query = kit.global::<KitSearch>();

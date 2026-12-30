@@ -5,7 +5,7 @@
 //! wrapping inside the window at its far right, and the bubble fading in and out (at once under reduced motion),
 //! saying nothing as it fades out; a tooltip stays while its control is there and goes with a control removed.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the tooltips near both corners, for a look.
+//! `DOME_UI_SHOTS=<folder>` also saves the tooltips near both corners, for a look.
 
 use std::time::Duration;
 

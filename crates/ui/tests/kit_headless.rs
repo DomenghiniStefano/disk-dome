@@ -3,7 +3,7 @@
 //! review board's count, and what a screen reader is told of Tabs, the Breadcrumb, the Chip, the Dialog and the Card
 //! (their component files; here because the harness has no debug info).
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the whole Kit as BMP pieces, dark / normal and light / compact, for a look.
+//! `DOME_UI_SHOTS=<folder>` also saves the whole Kit as BMP pieces, dark / normal and light / compact, for a look.
 
 #![cfg(feature = "kit")]
 
