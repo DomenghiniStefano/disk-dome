@@ -75,6 +75,17 @@ impl FRect {
         )
     }
 
+    /// The rectangle mirrored across the diagonal, x and y swapped: what is laid out along one axis is laid out along
+    /// the other. Exact, so swapping twice gives the rectangle back.
+    pub fn swapped(&self) -> Self {
+        Self {
+            x0: self.y0,
+            y0: self.x0,
+            x1: self.y1,
+            y1: self.x1,
+        }
+    }
+
     pub fn from_rect(r: Rect) -> Self {
         Self {
             x0: f64::from(r.x0),

@@ -1,10 +1,11 @@
 //! What the map is drawn from: a tree of sizes with a category per entry.
 //!
-//! [`MapSource`] is the only thing the layout and the name placement read, so the benchmark and
-//! the tests use a [`SimpleTree`] while the app reads the scanned [`diskdome_core::Tree`] through
-//! a [`CoreSource`], without copying it.
+//! [`MapSource`] is the only thing the layout and the name placement read, so the benchmark, the
+//! tests and the Settings' style tiles use a [`SimpleTree`] while the app reads the scanned
+//! [`diskdome_core::Tree`] through a [`CoreSource`], without copying it. Both link and colour the
+//! tree the same way: core's [`Tree::finish`], then `entry_colours`.
 
-use diskdome_core::Tree;
+use diskdome_core::{Entry, Tree, flag};
 
 use crate::{CATEGORIES, SHADES};
 
@@ -30,19 +31,16 @@ pub trait MapSource {
     }
 }
 
-/// A self-contained tree for benchmarks and tests: entries are added parent first, then
-/// [`SimpleTree::finish`] links the children and sums the folder sizes and categories.
-#[derive(Debug, Default, Clone)]
+/// A self-contained tree for benchmarks and tests: a core [`Tree`] of unnamed entries added parent
+/// first, each with its category, shade and name length; [`SimpleTree::finish`] links the children
+/// and sums the folder sizes and categories as the scanned tree gets them.
+#[derive(Debug, Default)]
 pub struct SimpleTree {
-    parent: Vec<u32>,
-    size: Vec<u64>,
-    dir: Vec<bool>,
+    tree: Tree,
+    /// A file's category, a folder's largest after `finish`.
     category: Vec<u8>,
     shade: Vec<u8>,
     name_chars: Vec<u16>,
-    mtime: Vec<u32>,
-    child_start: Vec<u32>,
-    children: Vec<u32>,
 }
 
 impl SimpleTree {
@@ -57,23 +55,28 @@ impl SimpleTree {
     }
 
     pub fn len(&self) -> usize {
-        self.size.len()
+        self.tree.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.size.is_empty()
+        self.tree.is_empty()
     }
 
     fn push(&mut self, parent: u32, size: u64, dir: bool, category: u8, name_chars: u16) -> u32 {
-        let index = u32::try_from(self.size.len()).unwrap_or(u32::MAX);
-        self.parent.push(parent);
-        self.size.push(size);
-        self.dir.push(dir);
+        let flags = if dir {
+            flag::PRESENT | flag::DIR
+        } else {
+            flag::PRESENT
+        };
         self.category.push(category.min(CATEGORIES as u8 - 1));
         self.shade.push(0);
         self.name_chars.push(name_chars);
-        self.mtime.push(0);
-        index
+        self.tree.push(Entry {
+            parent,
+            size,
+            flags,
+            ..Entry::default()
+        })
     }
 
     /// Adds a folder under `parent` (an entry added before) and returns its index.
@@ -95,7 +98,7 @@ impl SimpleTree {
 
     /// Gives `entry` its last modification, Unix seconds; an entry added has 0.
     pub fn set_mtime(&mut self, entry: u32, mtime: u32) {
-        if let Some(slot) = self.mtime.get_mut(entry as usize) {
+        if let Some(slot) = self.tree.mtime.get_mut(entry as usize) {
             *slot = mtime;
         }
     }
@@ -103,42 +106,65 @@ impl SimpleTree {
     /// Links the children (largest first is not required: the layout sorts) and sums every
     /// folder's size and largest category.
     pub fn finish(&mut self) {
-        let n = self.size.len();
-        // Children in CSR form, counted then placed.
-        let mut count = vec![0u32; n + 1];
-        for i in 1..n {
-            count[self.parent[i] as usize + 1] += 1;
-        }
-        for i in 0..n {
-            count[i + 1] += count[i];
-        }
-        let mut cursor = count.clone();
-        self.children = vec![0; n.saturating_sub(1)];
-        for i in 1..n {
-            let p = self.parent[i] as usize;
-            self.children[cursor[p] as usize] = i as u32;
-            cursor[p] += 1;
-        }
-        self.child_start = count;
+        self.tree.finish(Self::ROOT);
+        let (files, shades) = (&self.category, &self.shade);
+        let (category, shade) =
+            entry_colours(&self.tree, |_, i| (files[i as usize], shades[i as usize]));
+        self.category = category;
+        self.shade = shade;
+    }
+}
 
-        // Parents precede children, so one backward pass sums sizes and category bytes.
-        let mut bytes = vec![[0u64; CATEGORIES]; n];
-        for i in (0..n).rev() {
-            if self.dir[i] {
-                self.category[i] = largest(&bytes[i]);
+/// Every entry's category and shade, `file_colour` giving a file's (each clamped below
+/// [`CATEGORIES`] and [`SHADES`]): a folder takes the largest category by bytes below it and the
+/// base shade. One depth-first pass from the root.
+fn entry_colours(tree: &Tree, file_colour: impl Fn(&Tree, u32) -> (u8, u8)) -> (Vec<u8>, Vec<u8>) {
+    let mut category = vec![0u8; tree.len()];
+    let mut shade = vec![0u8; tree.len()];
+    if tree.is_empty() {
+        return (category, shade);
+    }
+    // Explicit stack: real trees can be deeper than the main thread's stack allows.
+    struct Frame {
+        entry: u32,
+        next: usize,
+        bytes: [u64; CATEGORIES],
+    }
+    let mut stack = vec![Frame {
+        entry: tree.root,
+        next: 0,
+        bytes: [0; CATEGORIES],
+    }];
+    while let Some(top) = stack.last_mut() {
+        let kids = tree.children(top.entry);
+        if let Some(&child) = kids.get(top.next) {
+            top.next += 1;
+            if tree.is_dir(child) {
+                stack.push(Frame {
+                    entry: child,
+                    next: 0,
+                    bytes: [0; CATEGORIES],
+                });
             } else {
-                bytes[i][self.category[i] as usize] += self.size[i];
+                let (c, s) = file_colour(tree, child);
+                let c = c.min(CATEGORIES as u8 - 1);
+                category[child as usize] = c;
+                shade[child as usize] = s.min(SHADES as u8 - 1);
+                top.bytes[c as usize] += tree.size[child as usize];
             }
-            if i > 0 {
-                let p = self.parent[i] as usize;
-                self.size[p] += self.size[i];
-                let own = bytes[i];
-                for (total, add) in bytes[p].iter_mut().zip(own) {
+        } else {
+            let done_entry = top.entry;
+            let done = top.bytes;
+            category[done_entry as usize] = largest(&done);
+            stack.pop();
+            if let Some(parent) = stack.last_mut() {
+                for (total, add) in parent.bytes.iter_mut().zip(done) {
                     *total += add;
                 }
             }
         }
     }
+    (category, shade)
 }
 
 /// The index of the largest total (the first one on a tie).
@@ -154,19 +180,15 @@ fn largest(bytes: &[u64; CATEGORIES]) -> u8 {
 
 impl MapSource for SimpleTree {
     fn size(&self, i: u32) -> u64 {
-        self.size[i as usize]
+        self.tree.size[i as usize]
     }
 
     fn is_dir(&self, i: u32) -> bool {
-        self.dir[i as usize]
+        self.tree.is_dir(i)
     }
 
     fn children(&self, i: u32) -> &[u32] {
-        let i = i as usize;
-        match (self.child_start.get(i), self.child_start.get(i + 1)) {
-            (Some(&start), Some(&end)) => &self.children[start as usize..end as usize],
-            (Some(_), None) | (None, Some(_)) | (None, None) => &[],
-        }
+        self.tree.children(i)
     }
 
     fn category(&self, i: u32) -> u8 {
@@ -182,7 +204,7 @@ impl MapSource for SimpleTree {
     }
 
     fn mtime(&self, i: u32) -> u32 {
-        self.mtime[i as usize]
+        self.tree.mtime[i as usize]
     }
 }
 
@@ -200,55 +222,7 @@ impl<'a> CoreSource<'a> {
     /// [`SHADES`]: the side panel's, `docs/slint.md` › Colour). One depth-first pass from the root
     /// sums the folders' largest categories.
     pub fn new(tree: &'a Tree, file_colour: impl Fn(&Tree, u32) -> (u8, u8)) -> Self {
-        let mut category = vec![0u8; tree.len()];
-        let mut shade = vec![0u8; tree.len()];
-        if tree.is_empty() {
-            return Self {
-                tree,
-                category,
-                shade,
-            };
-        }
-        // Explicit stack: real trees can be deeper than the main thread's stack allows.
-        struct Frame {
-            entry: u32,
-            next: usize,
-            bytes: [u64; CATEGORIES],
-        }
-        let mut stack = vec![Frame {
-            entry: tree.root,
-            next: 0,
-            bytes: [0; CATEGORIES],
-        }];
-        while let Some(top) = stack.last_mut() {
-            let kids = tree.children(top.entry);
-            if let Some(&child) = kids.get(top.next) {
-                top.next += 1;
-                if tree.is_dir(child) {
-                    stack.push(Frame {
-                        entry: child,
-                        next: 0,
-                        bytes: [0; CATEGORIES],
-                    });
-                } else {
-                    let (c, s) = file_colour(tree, child);
-                    let c = c.min(CATEGORIES as u8 - 1);
-                    category[child as usize] = c;
-                    shade[child as usize] = s.min(SHADES as u8 - 1);
-                    top.bytes[c as usize] += tree.size[child as usize];
-                }
-            } else {
-                let done_entry = top.entry;
-                let done = top.bytes;
-                category[done_entry as usize] = largest(&done);
-                stack.pop();
-                if let Some(parent) = stack.last_mut() {
-                    for (total, add) in parent.bytes.iter_mut().zip(done) {
-                        *total += add;
-                    }
-                }
-            }
-        }
+        let (category, shade) = entry_colours(tree, file_colour);
         Self {
             tree,
             category,

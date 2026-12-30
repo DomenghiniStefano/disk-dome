@@ -13,7 +13,10 @@ use rayon::prelude::{IndexedParallelIterator, ParallelIterator, ParallelSliceMut
 use crate::colouring::Fill;
 use crate::geom::Rect;
 use crate::names::{Label, LabelMetrics, Tier};
-use crate::render::{DataColours, Dim, Rgb, Theme, WHITE, channels, mix, pack, rgba};
+use crate::render::{
+    BAND, DataColours, Dim, Rgb, Shade, Theme, WHITE, channels, drawable, item_pixel, mix, pack,
+    rgba,
+};
 use crate::source::MapSource;
 
 /// Folder levels around the centre (§ 4.5 «Rings»); the Layers draw the same levels as rows.
@@ -26,12 +29,6 @@ const NAMED_TURNS: [f32; 2] = [16.0 / 360.0, 14.0 / 360.0];
 const WHOLE_TURN: f32 = 0.999_99;
 /// Level 4 is the lighter shade this far toward white.
 const LEVEL_4_LIGHT: f32 = 0.18;
-/// The palette's shade columns (`Palette`'s order, `crates/ui/src/file_types.rs` `SHADES`: base, lighter, darker).
-const BASE: u8 = 0;
-const LIGHTER: u8 = 1;
-const DARKER: u8 = 2;
-/// Rows per band drawn in parallel.
-const BAND: usize = 16;
 /// The selection's outline is twice the hover's, with a halo as wide as the hover's (§ 4.4).
 const SELECTED_WIDTH: f32 = 2.0;
 
@@ -41,12 +38,16 @@ const SELECTED_WIDTH: f32 = 2.0;
 pub(crate) fn level_colour(data: &DataColours, level: u8, category: u8, mtime: u32) -> Rgb {
     match data {
         DataColours::Category(_) => match level {
-            1 => data.of(category, DARKER, mtime),
-            2 => data.of(category, BASE, mtime),
-            3 => data.of(category, LIGHTER, mtime),
-            _ => mix(data.of(category, LIGHTER, mtime), WHITE, LEVEL_4_LIGHT),
+            1 => data.of(category, Shade::Darker.column(), mtime),
+            2 => data.of(category, Shade::Base.column(), mtime),
+            3 => data.of(category, Shade::Lighter.column(), mtime),
+            _ => mix(
+                data.of(category, Shade::Lighter.column(), mtime),
+                WHITE,
+                LEVEL_4_LIGHT,
+            ),
         },
-        DataColours::Age { .. } => data.of(category, BASE, mtime),
+        DataColours::Age { .. } => data.of(category, Shade::Base.column(), mtime),
     }
 }
 
@@ -253,11 +254,9 @@ impl RingsLayout {
         hover: Option<u32>,
         selected: &[u32],
     ) {
-        let width = self.width.max(0) as usize;
-        let height = self.height.max(0) as usize;
-        if width == 0 || height == 0 || pixels.len() < width * height {
+        let Some((width, height)) = drawable(self.width, self.height, pixels) else {
             return;
-        }
+        };
         let data = DataColours::new(fill);
         let ground = channels(theme.bg);
         // The dim per arc, not per pixel: it costs nothing more to draw.
@@ -267,7 +266,7 @@ impl RingsLayout {
             .enumerate()
             .map(|(k, a)| {
                 let colour = level_colour(&data, a.level, a.category, a.mtime);
-                pack(dim.map_or(colour, |dim| dim.over(k, ground, colour)))
+                item_pixel(dim, k, ground, colour)
             })
             .collect();
         let (bg, surface, ink) = (rgba(theme.bg), rgba(theme.surface), rgba(theme.ink));
@@ -417,30 +416,13 @@ fn sector_distance(d: f32, t: f32, a: &RingArc, r0: f32, r1: f32) -> f32 {
 mod tests {
     use super::{RINGS, RingsLayout};
     use crate::colouring::Fill;
-    use crate::render::{Dim, Palette, Theme, channels, mix, pack, rgba};
+    use crate::render::{Dim, channels, mix, pack, rgba};
     use crate::source::SimpleTree;
+    use crate::testing::{SHADED, THEME, sample, shaded_palette};
 
-    const THEME: Theme = Theme {
-        bg: 0x0f1113,
-        ink: 0xe8eaec,
-        surface: 0x161719,
-        line: 0x282a2d,
-    };
-    /// Category 3's base, lighter and darker shades.
-    const SHADED: [u32; 3] = [0x5a86ce, 0x6f9ce5, 0x4671b7];
+    /// At 400 × 400 the rings of the `sample` are 40 px thick: D spans 0–0.75 turns at level 1, d1 0–0.5 and d2
+    /// 0.5–0.75 at level 2.
     const SIDE: u32 = 400;
-
-    /// The root holds folder D (3/4: file d1 2/3 of it, file d2 the rest) and file F (1/4), all of category 3. At
-    /// 400 × 400 the rings are 40 px thick: D spans 0–0.75 turns at level 1, d1 0–0.5 and d2 0.5–0.75 at level 2.
-    fn sample() -> (SimpleTree, [u32; 4]) {
-        let mut t = SimpleTree::new();
-        let d = t.add_dir(SimpleTree::ROOT, 6);
-        let d1 = t.add_file(d, 400, 3, 6);
-        let d2 = t.add_file(d, 200, 3, 6);
-        let f = t.add_file(SimpleTree::ROOT, 200, 3, 6);
-        t.finish();
-        (t, [d, d1, d2, f])
-    }
 
     /// The pixel at distance `r` from the centre and angle `turns`.
     fn at(r: f32, turns: f32) -> (i32, i32) {
@@ -554,8 +536,7 @@ mod tests {
     fn rings_are_drawn_by_level_with_the_selection_outlined() {
         let (t, [_, _, _, f]) = sample();
         let rings = RingsLayout::new(&t, SimpleTree::ROOT, SIDE, SIDE, 1.0);
-        let mut palette = Palette::flat([0x808080; 12]);
-        palette.0[3] = SHADED;
+        let palette = shaded_palette();
         let mut pixels = vec![0u32; (SIDE * SIDE) as usize];
         rings.render(
             &mut pixels,
@@ -592,8 +573,7 @@ mod tests {
     fn a_dim_blends_the_arcs_it_leaves_out_toward_bg() {
         let (t, [_, _, _, f]) = sample();
         let rings = RingsLayout::new(&t, SimpleTree::ROOT, SIDE, SIDE, 1.0);
-        let mut palette = Palette::flat([0x808080; 12]);
-        palette.0[3] = SHADED;
+        let palette = shaded_palette();
         let keep: Vec<bool> = rings.arcs().iter().map(|a| a.entry == f).collect();
         let dim = Dim {
             keep: &keep,

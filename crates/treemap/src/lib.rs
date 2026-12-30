@@ -25,6 +25,8 @@ mod render;
 mod rings;
 mod source;
 mod style;
+#[cfg(test)]
+mod testing;
 
 pub use colouring::{AGES, AgeRamp, Colouring, Fill, age_bucket};
 pub use geom::Rect;
@@ -32,13 +34,13 @@ pub use layers::{LayerItem, LayersLayout};
 pub use layout::{Header, Layout, MapRect, RectKind};
 pub use names::{Label, LabelMetrics, NamePlacer, NamesMode, Tier};
 pub use nav::{Direction, neighbour};
-pub use render::{Dim, Palette, Renderer, Theme, rgba};
+pub use render::{Dim, Palette, Renderer, Shade, Theme, rgba};
 pub use rings::{RINGS, RingArc, RingsLayout};
 pub use source::{CoreSource, MapSource, SimpleTree};
 pub use style::{LayoutOptions, MapStyle, Shape};
 
 /// Number of file categories, the length of a [`Palette`] (`docs/slint.md` › Colour).
-pub const CATEGORIES: usize = 12;
+pub const CATEGORIES: usize = diskdome_core::FileCategory::ALL.len();
 /// Shades of a category, the length of each row of a [`Palette`]: the side panel gives the largest extensions of a
 /// category their own shade, and their rectangles take the same (`docs/slint.md` › Colour «Shades per extension»).
-pub const SHADES: usize = 3;
+pub const SHADES: usize = Shade::ALL.len();

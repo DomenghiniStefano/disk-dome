@@ -5,7 +5,9 @@
 use crate::colouring::Fill;
 use crate::geom::Rect;
 use crate::names::{Label, LabelMetrics, Tier};
-use crate::render::{DataColours, Dim, HEADER_MIX, Theme, channels, mix, pack, rgba};
+use crate::render::{
+    DataColours, Dim, HEADER_MIX, Theme, channels, drawable, item_pixel, mix, pack, rgba,
+};
 use crate::rings::{RINGS, lay_span, level_colour};
 use crate::source::MapSource;
 
@@ -128,11 +130,9 @@ impl LayersLayout {
     /// [`LayersLayout::items`]) blended toward `bg` as the map's rectangles are, the root's bar never. A buffer too small
     /// draws nothing.
     pub fn render(&self, pixels: &mut [u32], theme: &Theme, fill: Fill, dim: Option<&Dim>) {
-        let width = self.width.max(0) as usize;
-        let height = self.height.max(0) as usize;
-        if width == 0 || height == 0 || pixels.len() < width * height {
+        let Some((width, height)) = drawable(self.width, self.height, pixels) else {
             return;
-        }
+        };
         let data = DataColours::new(fill);
         let ground = channels(theme.bg);
         let header = pack(mix(ground, channels(theme.ink), HEADER_MIX));
@@ -143,7 +143,7 @@ impl LayersLayout {
                 header
             } else {
                 let colour = level_colour(&data, item.level, item.category, item.mtime);
-                pack(dim.map_or(colour, |dim| dim.over(k, ground, colour)))
+                item_pixel(dim, k, ground, colour)
             };
             let r = item.rect;
             let (x0, x1) = (r.x0.max(0) as usize, r.x1.min(self.width) as usize);
@@ -185,31 +185,13 @@ impl LayersLayout {
 mod tests {
     use super::LayersLayout;
     use crate::colouring::Fill;
-    use crate::render::{Dim, HEADER_MIX, Palette, Theme, channels, mix, pack, rgba};
+    use crate::render::{Dim, HEADER_MIX, channels, mix, pack, rgba};
     use crate::rings::RINGS;
     use crate::source::SimpleTree;
+    use crate::testing::{SHADED, THEME, sample, shaded_palette};
 
-    const THEME: Theme = Theme {
-        bg: 0x0f1113,
-        ink: 0xe8eaec,
-        surface: 0x161719,
-        line: 0x282a2d,
-    };
-    /// Category 3's base, lighter and darker shades.
-    const SHADED: [u32; 3] = [0x5a86ce, 0x6f9ce5, 0x4671b7];
     /// 22 px of root bar and four 100 px rows.
     const SIZE: (u32, u32) = (600, 422);
-
-    /// The root holds folder D (3/4: file d1 2/3 of it, file d2 the rest) and file F (1/4), all of category 3.
-    fn sample() -> (SimpleTree, [u32; 4]) {
-        let mut t = SimpleTree::new();
-        let d = t.add_dir(SimpleTree::ROOT, 6);
-        let d1 = t.add_file(d, 400, 3, 6);
-        let d2 = t.add_file(d, 200, 3, 6);
-        let f = t.add_file(SimpleTree::ROOT, 200, 3, 6);
-        t.finish();
-        (t, [d, d1, d2, f])
-    }
 
     /// The root's bar is 22 logical pixels, the rows share the rest, each item is its share of its parent's width.
     #[test]
@@ -262,8 +244,7 @@ mod tests {
     fn layers_are_drawn_in_the_rings_colours() {
         let (t, [d, _, _, f]) = sample();
         let layers = LayersLayout::new(&t, SimpleTree::ROOT, SIZE.0, SIZE.1, 1.0);
-        let mut palette = Palette::flat([0x808080; 12]);
-        palette.0[3] = SHADED;
+        let palette = shaded_palette();
         let mut pixels = vec![0u32; (SIZE.0 * SIZE.1) as usize];
         layers.render(&mut pixels, &THEME, Fill::Category(&palette), None);
         let pixel = |x: usize, y: usize| pixels[y * SIZE.0 as usize + x];
@@ -284,8 +265,7 @@ mod tests {
     fn a_dim_blends_the_items_it_leaves_out_toward_bg() {
         let (t, [_, _, _, f]) = sample();
         let layers = LayersLayout::new(&t, SimpleTree::ROOT, SIZE.0, SIZE.1, 1.0);
-        let mut palette = Palette::flat([0x808080; 12]);
-        palette.0[3] = SHADED;
+        let palette = shaded_palette();
         let keep: Vec<bool> = layers.items().iter().map(|i| i.entry == f).collect();
         let dim = Dim {
             keep: &keep,

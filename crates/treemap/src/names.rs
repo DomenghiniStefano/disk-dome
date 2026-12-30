@@ -321,6 +321,7 @@ fn fit<S: MapSource>(
 #[cfg(test)]
 mod tests {
     use super::{LabelMetrics, NamePlacer, NamesMode, Tier};
+    use crate::CATEGORIES;
     use crate::layout::{Layout, RectKind};
     use crate::source::SimpleTree;
     use crate::style::MapStyle;
@@ -336,7 +337,12 @@ mod tests {
                 for _ in 0..12 {
                     seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
                     let size = 1 + (seed >> 40) % 100_000;
-                    t.add_file(sub, size, ((seed >> 20) % 12) as u8, 3 + (seed % 20) as u16);
+                    t.add_file(
+                        sub,
+                        size,
+                        ((seed >> 20) % CATEGORIES as u64) as u8,
+                        3 + (seed % 20) as u16,
+                    );
                 }
             }
         }

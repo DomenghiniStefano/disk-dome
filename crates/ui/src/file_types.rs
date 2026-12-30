@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 use diskdome_core::stats::{Extension, ExtensionRow, Stats, Totals};
 use diskdome_core::{AGES, FileCategory};
+use diskdome_treemap::Shade;
 use dome_ui::table_columns::{Column, TableColumns};
 use slint::{
     Color, ComponentHandle, Global, Model, ModelNotify, ModelRc, ModelTracker, SharedString,
@@ -38,9 +39,26 @@ const CATEGORIES: usize = FileCategory::ALL.len();
 /// What a row of an extension inside a category is indented by: one level.
 const CHILD_DEPTH: i32 = 1;
 /// A shade of the data colour for each of the three largest extensions of a category, in this order (`docs/slint.md` ›
-/// Colour); the others take the base. A shade's place here is its column in the map's `Palette`.
-pub const SHADES: [DataShade; diskdome_treemap::SHADES] =
-    [DataShade::Base, DataShade::Lighter, DataShade::Darker];
+/// Colour); the others take the base. The map's `Shade::ALL` in Slint's enum: a shade's place here is its column in the
+/// map's `Palette`.
+pub const SHADES: [DataShade; diskdome_treemap::SHADES] = {
+    let mut shades = [DataShade::Base; diskdome_treemap::SHADES];
+    let mut column = 0;
+    while column < shades.len() {
+        shades[column] = ui_shade(Shade::ALL[column]);
+        column += 1;
+    }
+    shades
+};
+
+/// Slint's enum for a shade of the map.
+const fn ui_shade(shade: Shade) -> DataShade {
+    match shade {
+        Shade::Base => DataShade::Base,
+        Shade::Lighter => DataShade::Lighter,
+        Shade::Darker => DataShade::Darker,
+    }
+}
 
 /// A shade's place in `SHADES`: its column in the map's `Palette`.
 pub fn shade_slot(shade: DataShade) -> usize {
