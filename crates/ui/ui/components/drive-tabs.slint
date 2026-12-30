@@ -23,6 +23,8 @@
 // Ctrl+Tab / Ctrl+Shift+Tab and Ctrl+PgDn / Ctrl+PgUp, Ctrl+W and Ctrl+F4 (a closable tab only, without Shift; on a
 // drive's or Start they pass on), Ctrl+Shift+T and Ctrl+T (the «+» menu on its first item) work from the whole window
 // through `shortcut(event)`, which the screen's key handler calls; the bar answers them itself while it has the focus.
+// The keys are the app's one list's (`src/commands.rs`, asked through `DriveNav.tab-command`), which also runs them
+// from its palette through `run(command)`; Ctrl+PgDn / PgUp and Ctrl+F4 are the bar's own second names for two of them.
 // A click chooses; a middle click closes a tab, as the `x` does. The bar only asks: the screen closes, reopens and keeps
 // the list in Rust (`drives::after_close`).
 //
@@ -90,6 +92,7 @@ import {
     DriveLook,
     DriveNav,
     DriveScanState,
+    TabCommand,
     TabFit,
     TabPlace,
     TabRoom,
@@ -356,39 +359,41 @@ export component DriveTabs {
     callback choose-folder-requested();
     callback network-path-requested();
 
-    // The window's tab keys, wherever the focus is: the screen's key handler calls it and returns what it answers.
+    // A tab command (the app's list, `src/commands.rs`: its keys, the palette): whether the bar ran it. Under a dialog
+    // nothing runs, and from the bar's own keys Ctrl+W on a tab that does not close passes on (the window's keys find
+    // Close tab disabled there, § 6.13, and keep it).
+    public function run(command: TabCommand) -> bool {
+        if (Modal.active || command == TabCommand.none) {
+            return false;
+        }
+        if (command == TabCommand.close) {
+            return root.close(root.current-index);
+        }
+        if (command == TabCommand.reopen) {
+            root.reopen-requested();
+            return true;
+        }
+        InputMode.keyboard = true;
+        if (command == TabCommand.picker) {
+            picker.open(MenuStart.first);
+        } else if (command == TabCommand.next || command == TabCommand.previous) {
+            root.step(command == TabCommand.next ? 1 : -1);
+        } else {
+            root.move-tab(root.current-index, root.current-index + (command == TabCommand.move-left ? -1 : 1));
+        }
+        return true;
+    }
+
+    // The tab keys, wherever the focus is: the screen's key handler calls it and returns what it answers. The keys are
+    // the app's list's (`DriveNav.tab-command`), and two more names Windows gives two of them: Ctrl+PgDn / PgUp step
+    // (Dome UI's `TabKeys`), Ctrl+F4 closes (without Shift, as Ctrl+W: Ctrl+Shift+W closes the window in Edge).
     public function shortcut(event: KeyEvent) -> EventResult {
-        if (Modal.active) {
-            return reject;
-        }
+        let command = DriveNav.tab-command(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
         let by = TabKeys.step(event);
-        if (by != 0) {
-            root.step(by);
-            return accept;
-        }
-        if (!event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
-            return reject;
-        }
-        // Ctrl+Shift+PgUp / PgDn: `TabKeys` leaves them to the bar, which moves its tab.
-        if (event.text == Key.PageDown || event.text == Key.PageUp) {
-            InputMode.keyboard = true;
-            root.move-tab(root.current-index, root.current-index + (event.text == Key.PageUp ? -1 : 1));
-            return accept;
-        }
-        // Without Shift: Ctrl+Shift+W closes the window in Edge and Windows Terminal, not a tab.
-        if (!event.modifiers.shift && (event.text == Key.F4 || event.text == "w" || event.text == "W")) {
-            return root.close(root.current-index) ? accept : reject;
-        }
-        if (event.text == "t" || event.text == "T") {
-            if (event.modifiers.shift) {
-                root.reopen-requested();
-            } else {
-                InputMode.keyboard = true;
-                picker.open(MenuStart.first);
-            }
-            return accept;
-        }
-        return reject;
+        let closes = event.text == Key.F4 && event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta;
+        return root.run(command != TabCommand.none ? command
+            : by != 0 ? (by > 0 ? TabCommand.next : TabCommand.previous)
+            : closes ? TabCommand.close : TabCommand.none) ? accept : reject;
     }
 
     property <int> count: root.tabs.length + 1;

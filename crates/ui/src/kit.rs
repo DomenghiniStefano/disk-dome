@@ -6,7 +6,10 @@ use slint::{ComponentHandle, Model};
 
 use regex::RegexBuilder;
 
-use crate::generated::{KitIssueStatus, KitReview, KitSearch, KitWindow};
+use crate::commands::Command;
+use crate::generated::{
+    CommandsApi, KitIssueStatus, KitReview, KitSearch, KitViewsData, KitWindow,
+};
 use crate::to_int;
 
 /// The flag that opens the Kit instead of the app.
@@ -30,12 +33,31 @@ pub fn open() -> Result<KitWindow, slint::PlatformError> {
     crate::kit_search_filters::install(&kit);
     crate::kit_table::install(&kit);
     crate::kit_treemap::install(&kit);
+    wire_views(&kit);
     let search = kit.global::<KitSearch>();
     search.on_matches(|title, query, match_case, regex| {
         section_matches(&title, &query, match_case, regex)
     });
     search.on_valid(|query, regex| pattern(&query, true, regex).is_ok());
     Ok(kit)
+}
+
+/// The commands' shortcuts in the samples' tooltips, and the ViewSwitch sample's window keys as a fake command list:
+/// the app's own shortcuts (`commands::keyed`), Ctrl+Alt+1 / 2 / 3 choosing its layout as Explore's commands do.
+fn wire_views(kit: &KitWindow) {
+    crate::commands::wire_shortcuts(kit);
+    let weak = kit.as_weak();
+    kit.global::<CommandsApi>()
+        .on_key_pressed(move |text, ctrl, alt, shift, meta| {
+            let Some(Command::Layout(view)) = crate::commands::keyed(&text, ctrl, alt, shift, meta)
+            else {
+                return false;
+            };
+            weak.upgrade().is_some_and(|kit| {
+                kit.global::<KitViewsData>().set_view(view);
+                true
+            })
+        });
 }
 
 /// Slint cannot count over an array: the top bar's «open» and «proposed» numbers come from here.

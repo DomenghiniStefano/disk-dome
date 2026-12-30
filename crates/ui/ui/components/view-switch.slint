@@ -1,10 +1,10 @@
 // ViewSwitch (§ 2.1): Explore's three layouts in Explore's bar, «Table · Both · Map» («Both» by default), Dome
 // UI's `SegmentedControl` at its small size with an icon and a word on each segment (words, not icons alone: the views
 // must be obvious to anyone), `bar-control` tall; every state is the SegmentedControl's. Inside it, the
-// SegmentedControl's own keys (one Tab stop, the arrows, Home and End, going round); from the whole window Ctrl+Alt+1
-// / 2 / 3 through `shortcut(event)`, which the screen's key handler calls: any other modifier passes on, and nothing
-// is chosen while it is disabled. Each segment's tooltip says what it shows and its shortcut as key caps. Screen
-// readers hear a radio group «Layout» of three radio buttons, the chosen one checked.
+// SegmentedControl's own keys (one Tab stop, the arrows, Home and End, going round); Ctrl+Alt+1 / 2 / 3 from the whole
+// window are the app's commands (`src/commands.rs`), which write the layout the switch shows. Each segment's tooltip
+// says what it shows and its shortcut as key caps, both the command's (`CommandTexts`). Screen readers hear a radio
+// group «Layout» of three radio buttons, the chosen one checked.
 
 import {
     Icons,
@@ -14,39 +14,14 @@ import {
     ControlSize,
     Size,
 } from "@dome-ui";
+import { CommandName, CommandTexts } from "../screens/commands.slint";
 
 // Explore's layouts (§ 2.1): the table alone, the table over the map, the map alone.
 export enum ExploreView { table, both, map }
 
-// Explore's window-wide keys (§ 6.2), read by the switch and by Explore's screen (`ExploreApi.shortcut`): Ctrl+Alt
-// with 1 / 2 / 3 or P and no other modifier, so AltGr's own characters pass on.
-export global ViewKeys {
-    pure function chord(event: KeyEvent) -> bool {
-        return event.modifiers.control && event.modifiers.alt && !event.modifiers.shift && !event.modifiers.meta;
-    }
-
-    // The layout Ctrl+Alt+1 / 2 / 3 asks for, in the switch's order; -1 for any other key.
-    public pure function view-index(event: KeyEvent) -> int {
-        if (!ViewKeys.chord(event)) {
-            return -1;
-        }
-        return event.text == "1" ? 0 : event.text == "2" ? 1 : event.text == "3" ? 2 : -1;
-    }
-
-    // Ctrl+Alt+P: show or hide the side panel.
-    public pure function panel(event: KeyEvent) -> bool {
-        return ViewKeys.chord(event) && (event.text == "p" || event.text == "P");
-    }
-
-    // The layout at `index` in the switch's order, which is also the shortcut's digit less one.
-    public pure function view-at(index: int) -> ExploreView {
-        return index == 0 ? ExploreView.table : index == 1 ? ExploreView.both : ExploreView.map;
-    }
-}
-
 export component ViewSwitch {
     // The layout shown. Written by the switch when the user chooses, and by the screen (the layout remembered, the
-    // shortcut from another section): both sides write.
+    // shortcut from the commands): both sides write.
     in-out property <ExploreView> current: ExploreView.both;
     in property <bool> enabled: true;
     // The Kit window only (`docs/slint.md` › The Kit): hover and pressed on the segment after the chosen one, focus on
@@ -59,16 +34,6 @@ export component ViewSwitch {
     // The user chose another layout.
     callback selected(view: ExploreView);
 
-    // Ctrl+Alt+1 / 2 / 3 from the whole window: the screen's key handler calls it and returns what it answers. Any
-    // other key, and AltGr's own characters, pass on.
-    public function shortcut(event: KeyEvent) -> EventResult {
-        if (!root.enabled || ViewKeys.view-index(event) < 0) {
-            return reject;
-        }
-        root.choose(ViewKeys.view-at(ViewKeys.view-index(event)));
-        return accept;
-    }
-
     function choose(view: ExploreView) {
         if (view != root.current) {
             root.current = view;
@@ -76,28 +41,31 @@ export component ViewSwitch {
         }
     }
 
+    // The segments' order, written once: `index-of` and a choice read it.
+    property <[ExploreView]> views: [ExploreView.table, ExploreView.both, ExploreView.map];
+
     pure function index-of(view: ExploreView) -> int {
-        return view == ExploreView.table ? 0 : view == ExploreView.both ? 1 : 2;
+        return view == root.views[0] ? 0 : view == root.views[1] ? 1 : 2;
     }
 
     property <[SegmentedItem]> items: [
         {
             text: @tr("Table"),
             icon: Icons.list-tree,
-            tooltip: @tr("Only the table"),
-            tooltip-shortcut: @tr("Ctrl+Alt+1"),
+            tooltip: CommandTexts.label(CommandName.layout-table),
+            tooltip-shortcut: CommandTexts.shortcut(CommandName.layout-table),
         },
         {
             text: @tr("Both"),
             icon: Icons.panel-bottom,
-            tooltip: @tr("The table, with the map under it"),
-            tooltip-shortcut: @tr("Ctrl+Alt+2"),
+            tooltip: CommandTexts.label(CommandName.layout-both),
+            tooltip-shortcut: CommandTexts.shortcut(CommandName.layout-both),
         },
         {
             text: @tr("Map"),
             icon: Icons.layout-dashboard,
-            tooltip: @tr("Only the map"),
-            tooltip-shortcut: @tr("Ctrl+Alt+3"),
+            tooltip: CommandTexts.label(CommandName.layout-map),
+            tooltip-shortcut: CommandTexts.shortcut(CommandName.layout-map),
         },
     ];
 
@@ -123,7 +91,7 @@ export component ViewSwitch {
         kit-state: root.kit-state;
         accessible-label: @tr("Layout");
         selected(index) => {
-            root.choose(ViewKeys.view-at(index));
+            root.choose(root.views[index]);
         }
     }
 }

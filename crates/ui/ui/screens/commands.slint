@@ -82,6 +82,10 @@ export enum CommandReason {
     nothing-to-undo,
     // Files of this drive are being deleted or put back (§ 6.13): its scan and its deletes wait.
     file-action-running,
+    // The current tab is Start or a drive's, which stay open (§ 2.1): only a folder's or a network path's closes.
+    tab-stays-open,
+    // The current tab is Start, which never moves, or already at that end of the bar.
+    tab-at-end,
 }
 
 // What the window asks of Rust's commands, and the app menu Rust lists from them.
@@ -190,6 +194,8 @@ export global CommandTexts {
             : reason == CommandReason.filters-counting ? @tr("Wait: the filters are still counting what they hide")
             : reason == CommandReason.nothing-to-undo ? @tr("Nothing to undo")
             : reason == CommandReason.file-action-running ? @tr("Wait: files of this drive are being deleted")
+            : reason == CommandReason.tab-stays-open ? @tr("This tab stays open")
+            : reason == CommandReason.tab-at-end ? @tr("The tab cannot move further that way")
             : "";
     }
 

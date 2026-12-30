@@ -59,6 +59,10 @@ where
     nav.on_drop_index(|fit, from, centre| {
         drive_fit::drop_index(&fit.places.iter().collect::<Vec<_>>(), from, centre)
     });
+    // The tabs' keys are the app's list's (§ 6.2), in the Kit and the test windows too.
+    nav.on_tab_command(|text, ctrl, alt, shift, meta| {
+        crate::commands::tab_key(&text, ctrl, alt, shift, meta)
+    });
     // Last: the bindings that read an answer before it was wired read it again now.
     nav.set_wired(true);
 }

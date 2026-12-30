@@ -1,7 +1,7 @@
 //! The ViewSwitch off screen (`crates/ui/ui/components/view-switch.slint`), on the test window `KitViewSwitchHarness`:
 //! 22 px tall in Explore's 28 px bar (20 in compact); «Both» chosen first; a click chooses, the chosen segment in
 //! `accent-soft` and a hovered one in `state-hover`, which differ; the arrows, Home and End
-//! choose going round; Ctrl+Alt+1 / 2 / 3 choose from the window's content and the other chords pass on; a layout the
+//! choose going round (Ctrl+Alt+1 / 2 / 3 are the commands', `commands_headless.rs`); a layout the
 //! screen sets shows; a segment's tooltip shows on rest and at once from the keyboard; a screen reader hears a radio
 //! group «Layout» of three radio buttons, the chosen one checked.
 
@@ -174,34 +174,6 @@ fn from_the_keyboard_the_chosen_segment_says_its_tooltip_at_once() {
     );
 }
 
-#[test]
-fn ctrl_alt_digits_choose_from_the_content_and_other_chords_pass_on() {
-    let (mut headless, harness) = open();
-    harness.invoke_focus_content();
-    headless.chord(&[Key::Control, Key::Alt], "1");
-    assert_eq!(
-        harness.get_current(),
-        ExploreView::Table,
-        "Ctrl+Alt+1: the table"
-    );
-    headless.chord(&[Key::Control, Key::Alt], "3");
-    assert_eq!(
-        harness.get_current(),
-        ExploreView::Map,
-        "Ctrl+Alt+3: the map"
-    );
-    headless.chord(&[Key::Control, Key::Alt], "2");
-    assert_eq!(harness.get_current(), ExploreView::Both, "Ctrl+Alt+2: both");
-    headless.press_text_with(Key::Control, "1");
-    headless.chord(&[Key::Control, Key::Alt, Key::Shift], "1");
-    headless.press_text_with(Key::Alt, "1");
-    assert_eq!(
-        harness.get_current(),
-        ExploreView::Both,
-        "other chords pass on"
-    );
-}
-
 /// After the user's own choice too: the click does not cut the screen off from the layout.
 #[test]
 fn a_layout_the_screen_sets_shows_as_the_chosen_segment() {
@@ -216,20 +188,6 @@ fn a_layout_the_screen_sets_shows_as_the_chosen_segment() {
     assert!(
         near(fill(&headless, first_x), chosen),
         "the layout the screen sets is the chosen segment"
-    );
-}
-
-#[test]
-fn disabled_the_shortcuts_pass_on() {
-    let (mut headless, harness) = open();
-    harness.set_current(ExploreView::Table);
-    harness.set_enabled(false);
-    harness.invoke_focus_content();
-    headless.chord(&[Key::Control, Key::Alt], "3");
-    assert_eq!(
-        harness.get_current(),
-        ExploreView::Table,
-        "disabled: no shortcut"
     );
 }
 

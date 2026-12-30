@@ -2,7 +2,7 @@
 //! over a small scan the test builds: the root's rows largest first, a folder opened and closed by its chevron and by
 //! → ←, everything under the root opened by Num *, the columns of § 4.9 (Files, Modified; Created hidden), the sort
 //! by a header's click, the selection by clicks and keys (§ 6.1), one selection shared by the table and the map, the
-//! map's zoom with its breadcrumb (§ 4.4), the layouts, the splitter back at 42 %, Ctrl+Alt+P and the side panel's
+//! map's zoom with its breadcrumb (§ 4.4), the layouts, the splitter back at 42 %, the side panel hidden and its
 //! highlight in the map (§ 2.1); and another drive shown and this one again (§ 2.1: each scanned tab keeps its open
 //! folders, selection, zoom and side panel; the sort is the window's), a new scan of the drive starting afresh with the
 //! side panel's mode kept, and a forgotten drive letting its tree go. The other parts' way in: `select`, `refresh`
@@ -249,8 +249,16 @@ impl Window {
         (at.x + size.width / 2.0, at.y + size.height / 2.0)
     }
 
-    fn chord(&mut self, key: &str) {
-        self.headless.chord(&[Key::Control, Key::Alt], key);
+    /// The layout as the commands set it (Ctrl+Alt+1 / 2 / 3, `src/commands.rs`; their keys: `commands_headless.rs`).
+    fn set_layout(&mut self, view: ExploreView) {
+        self.api().set_view(view);
+        self.headless.settle();
+    }
+
+    /// The side panel shown or hidden as the commands do it (Ctrl+Alt+P).
+    fn toggle_panel(&mut self) {
+        let hidden = self.api().get_panel_hidden();
+        self.api().set_panel_hidden(!hidden);
         self.headless.settle();
     }
 
@@ -474,18 +482,15 @@ fn the_breadcrumb_goes_back_up_to_the_drive() {
     assert_eq!(window.trail(), ["C:\\"]);
 }
 
-/// § 2.1: Ctrl+Alt+1 shows the table alone, with no map; Ctrl+Alt+3 the map alone, in the table's place beside the side
-/// panel.
+/// § 2.1: «Table» shows the table alone, with no map; «Map» the map alone, in the table's place beside the side panel.
 #[test]
-fn ctrl_alt_1_and_3_show_the_table_alone_and_the_map_alone() {
+fn the_table_layout_has_no_map_and_the_map_layout_takes_the_tables_place() {
     let mut window = Window::open();
     assert_eq!(window.maps().len(), 1, "«Both» shows the map");
     window.click_row(1);
-    window.chord("1");
-    assert_eq!(window.api().get_view(), ExploreView::Table);
+    window.set_layout(ExploreView::Table);
     assert!(window.maps().is_empty(), "«Table» has no map");
-    window.chord("3");
-    assert_eq!(window.api().get_view(), ExploreView::Map);
+    window.set_layout(ExploreView::Map);
     let maps = window.maps();
     assert_eq!(maps.len(), 1, "«Map» shows the map");
     assert!(
@@ -518,21 +523,19 @@ fn a_double_click_on_the_splitter_puts_the_map_back_at_42_percent() {
     assert!((back - TABLE_SHARE).abs() < 1e-3, "back at 58 / 42: {back}");
 }
 
-/// § 2.1, § 6.2: Ctrl+Alt+P hides the side panel, and the table takes its room; again shows it at the same width.
+/// § 2.1, § 6.2: the side panel hidden (Ctrl+Alt+P), the table takes its room; shown again, it is back at its width.
 #[test]
-fn ctrl_alt_p_hides_the_side_panel_and_the_table_takes_its_room() {
+fn the_side_panel_hidden_gives_the_table_its_room() {
     let mut window = Window::open();
     window.click_row(1);
     let room = window.api().get_room();
-    window.chord("p");
-    assert!(window.api().get_panel_hidden());
+    window.toggle_panel();
     let wider = window.api().get_room();
     assert!(
         wider > room + 200.0,
         "the table grew by the panel: {room} to {wider}"
     );
-    window.chord("p");
-    assert!(!window.api().get_panel_hidden());
+    window.toggle_panel();
     assert_eq!(window.api().get_room(), room);
 }
 

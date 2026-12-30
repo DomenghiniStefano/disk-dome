@@ -121,6 +121,7 @@ export {
     DrivePickKind,
     DriveProblem,
     DriveScanState,
+    TabCommand,
     TabFit,
     TabPlace,
     TabRoom,
@@ -314,8 +315,8 @@ export component MainWindow inherits DomeWindow {
     // and languages), so the window's keys (Ctrl+Tab…) work before any click; no ring shows until a key moves it.
     forward-focus: title-bar;
 
-    // The window's keys (§ 6.2) work whatever has the focus: Explore's while it shows, the commands' (the sections once
-    // the drive is scanned, Back and Forward, Help), then the drive tabs'.
+    // The window's keys (§ 6.2) work whatever has the focus: the commands' (the sections, Explore's layouts and panel
+    // once the drive is scanned, Back and Forward, Help, the tabs'), then the drive tabs' own.
     key-pressed(event) => {
         // F6 to the notice and back (§ 6.2), Esc closes it when nothing nearer took Esc.
         if toast.shortcut(event) == EventResult.accept {
@@ -323,9 +324,6 @@ export component MainWindow inherits DomeWindow {
         }
         if event.text == Key.Escape && toast.shown {
             toast.close();
-            return accept;
-        }
-        if root.explore-shown && ExploreApi.shortcut(event) == EventResult.accept {
             return accept;
         }
         // The commands' shortcuts (`src/commands.rs`): one with a handler takes its key, even when it cannot run now.

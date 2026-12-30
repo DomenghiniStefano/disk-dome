@@ -105,6 +105,10 @@ export struct TabRoom {
     full: length,
 }
 
+// What the drive tabs run for the app's tab commands (§ 6.2, `src/commands.rs`): the next or previous tab, the «+»
+// menu, close the current tab, reopen the last closed one, move the current tab left or right; `none` for any other.
+export enum TabCommand { none, next, previous, picker, close, reopen, move-left, move-right }
+
 // The answers Slint cannot compute (`src/drives.rs`).
 export global DriveNav {
     // Set last by `drives::install`: the answers below are wired. Before it they answer their type's default, and a
@@ -129,6 +133,9 @@ export global DriveNav {
     pure callback title(drive: Drive) -> string;
     // The tabs' «⋯» menu: Start, then every tab as a radio item, the current one checked; the tab's index as `id`.
     pure callback tab-entries(tabs: [Drive], current-index: int, texts: DriveMenuTexts) -> [MenuEntry];
+    // The tab command a key event is, by the app's one list of shortcuts (`commands::tab_key`); `none` for any other
+    // key, and until wired.
+    pure callback tab-command(text: string, control: bool, alt: bool, shift: bool, meta: bool) -> TabCommand;
 }
 
 // The icon and the words of a drive, in one place for the tabs, the picker and the cards.

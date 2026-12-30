@@ -1,17 +1,13 @@
 // The test window of Explore (`tests/explore_headless.rs`, `crates/ui/ui/screens/explore.slint`): the screen filling
-// the window, over the scan Rust gives it (`src/explore.rs`), and Explore's keys heard from the whole window as the main
-// window hears them. Kit only; there are no texts of its own.
+// the window, over the scan Rust gives it (`src/explore.rs`). Its window keys are the commands' (`src/commands.rs`),
+// tested on the main window. Kit only; there are no texts of its own.
 
 import { DomeWindow, Size } from "@dome-ui";
-import { ExploreApi, ExploreScreen } from "../screens/explore.slint";
+import { ExploreScreen } from "../screens/explore.slint";
 
 export component KitExploreHarness inherits DomeWindow {
     preferred-width: Size.window-min-w;
     preferred-height: Size.window-min-h;
-
-    key-pressed(event) => {
-        return ExploreApi.shortcut(event);
-    }
 
     ExploreScreen {
         width: root.width;

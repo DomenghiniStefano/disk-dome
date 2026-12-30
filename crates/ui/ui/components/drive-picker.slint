@@ -1,12 +1,12 @@
 // DrivePicker (`crates/ui/ui/components/drive-tabs.slint`): the drive tabs' «+», a small ghost icon button (`plus`,
-// named «Open a drive or folder», Ctrl+T in its tooltip) that opens a menu, at least `drive-picker-w` wide, of what
-// else can be analyzed: the drives that have no tab (a mapped network drive, a drive hidden by the user), each with its
-// icon, «label (letter)», a 4 px usage bar (the row's `meter`: `bar-fill`, `warning` above 90 % full) and its file
-// system with whether the fast scan applies («NTFS · fast»); «Recent» with the recent folders and network paths, their
-// path as the hint; then «Choose a folder…» (`folder-open`) and «Network path…» (`network`) (§ 6.16, § 6.17). The menu
-// is Dome UI's `MenuButton` and `Menu`, with every key, the type-ahead, placement and focus return of theirs; Rust
-// builds its entries (`DriveNav.picker-entries`, `src/drives.rs`) and reads a choice back (`DriveNav.pick`).
-// `open(start)` opens it from the keyboard.
+// named «Open a drive or folder» with Ctrl+T in its tooltip, the command's words, `CommandTexts`) that opens a menu,
+// at least `drive-picker-w` wide, of what else can be analyzed: the drives that have no tab (a mapped network drive, a
+// drive hidden by the user), each with its icon, «label (letter)», a 4 px usage bar (the row's `meter`: `bar-fill`,
+// `warning` above 90 % full) and its file system with whether the fast scan applies («NTFS · fast»); «Recent» with
+// the recent folders and network paths, their path as the hint; then «Choose a folder…» (`folder-open`) and «Network
+// path…» (`network`) (§ 6.16, § 6.17). The menu is Dome UI's `MenuButton` and `Menu`, with every key, the type-ahead,
+// placement and focus return of theirs; Rust builds its entries (`DriveNav.picker-entries`, `src/drives.rs`) and
+// reads a choice back (`DriveNav.pick`). `open(start)` opens it from the keyboard.
 
 import {
     ButtonSize,
@@ -18,6 +18,7 @@ import {
     Size,
 } from "@dome-ui";
 import { Drive, DriveLook, DriveNav, DrivePickKind } from "drive.slint";
+import { CommandName, CommandTexts } from "../screens/commands.slint";
 
 export component DrivePicker {
     // The drives that have no tab, and the recent folders and network paths (§ 6.16: «Recent»).
@@ -54,8 +55,8 @@ export component DrivePicker {
         size: ButtonSize.small;
         enabled: root.enabled;
         kit-state: root.kit-state;
-        tooltip-shortcut: @tr("Ctrl+T");
-        accessible-label: @tr("Open a drive or folder");
+        tooltip-shortcut: CommandTexts.shortcut(CommandName.new-tab);
+        accessible-label: CommandTexts.label(CommandName.new-tab);
         entries: DriveNav.picker-entries(root.drives, root.recent, DriveLook.menu-texts);
         list-min-width: Size.drive-picker-w;
 

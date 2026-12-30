@@ -2,7 +2,8 @@
 //! in the main window over fake drives (`support/scan.rs`): a command with no handler yet is disabled with its reason,
 //! in its state and in the app menu, which writes the shortcuts in the interface's words, as the toolbar's tooltips do;
 //! Help and Report a problem open the browser through the fake one, from the registry and from F1; and a window opened
-//! as every test opens it reaches only the silent browser, never the system's.
+//! as every test opens it reaches only the silent browser, never the system's; Explore's layouts and side panel and the
+//! drive tabs' commands run from the list and from their keys in any section (#331).
 
 #![cfg(feature = "kit")]
 
@@ -12,17 +13,23 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use diskdome_ui::commands::{self, Command, CommandState};
-use diskdome_ui::generated::{CommandReason, CommandsApi, MainWindow, MenuEntry};
+use diskdome_ui::generated::{
+    CommandReason, CommandsApi, Drive, DrivesApi, ExploreApi, ExploreView, MainWindow, MenuEntry,
+    NavApi, Section,
+};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::description;
+use dome_ui_headless::access::{description, only};
 use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 use support::browser::fake_browser;
-use support::scan::open_main;
+use support::scan::{open_main, scan_to_the_end};
+use support::table::{HEADER, ROW};
 
 /// The fake browser's Windows, as `commands::windows_text` writes a real one.
 const WINDOWS: &str = "Windows 11 24H2 (26100.2605), x64";
+/// Into the tree's name cell, past its chevron, from the table's left edge.
+const TREE_NAME_X: f32 = 80.0;
 
 /// The main window with a fake browser, and the addresses it was asked to open.
 fn with_fake_browser() -> (Headless, MainWindow, Rc<RefCell<Vec<String>>>) {
@@ -130,4 +137,208 @@ fn the_toolbars_tooltips_take_their_shortcuts_from_the_list() {
             "«{button}» says {keys}"
         );
     }
+}
+
+/// C: scanned to its end: its tab shows the Overview.
+fn scanned_c() -> (Headless, MainWindow) {
+    let (mut headless, window, _walks) = open_main();
+    scan_to_the_end(&mut headless, &window, 0);
+    (headless, window)
+}
+
+/// #331: Explore's layouts and side panel run from the list (the palette, a menu), not only from keys Explore heard
+/// itself: from the Overview each layout opens Explore in it; the side panel's command hides the panel, then shows it.
+#[test]
+fn the_layouts_and_the_side_panel_run_from_the_list() {
+    let (mut headless, window) = scanned_c();
+    let (explore, nav) = (window.global::<ExploreApi>(), window.global::<NavApi>());
+    for view in [ExploreView::Table, ExploreView::Map, ExploreView::Both] {
+        nav.invoke_go(Section::Overview);
+        commands::run(&window, Command::Layout(view));
+        headless.settle();
+        assert_eq!(
+            nav.get_section(),
+            Section::Explore,
+            "{view:?} opens Explore"
+        );
+        assert_eq!(explore.get_view(), view);
+    }
+    commands::run(&window, Command::SidePanel);
+    assert!(explore.get_panel_hidden(), "the side panel hidden");
+    commands::run(&window, Command::SidePanel);
+    assert!(!explore.get_panel_hidden(), "and shown again");
+}
+
+/// § 6.2, #331: Ctrl+Alt+1 / 2 / 3 and Ctrl+Alt+P are the commands' keys, from any section: from the Overview, Ctrl+Alt+1
+/// opens Explore on the table alone, Ctrl+Alt+3 the map alone, Ctrl+Alt+2 both; a modifier more or less is another key
+/// (AltGr's own characters pass on).
+#[test]
+fn ctrl_alt_digits_and_p_run_from_any_section() {
+    let (mut headless, window) = scanned_c();
+    let (explore, nav) = (window.global::<ExploreApi>(), window.global::<NavApi>());
+    headless.chord(&[Key::Control, Key::Alt], "1");
+    headless.settle();
+    assert_eq!(
+        nav.get_section(),
+        Section::Explore,
+        "Ctrl+Alt+1 opens Explore"
+    );
+    assert_eq!(explore.get_view(), ExploreView::Table, "on the table alone");
+    headless.chord(&[Key::Control, Key::Alt], "3");
+    headless.settle();
+    assert_eq!(explore.get_view(), ExploreView::Map, "Ctrl+Alt+3: the map");
+    headless.chord(&[Key::Control, Key::Alt, Key::Shift], "2");
+    headless.chord(&[Key::Alt], "2");
+    headless.settle();
+    assert_eq!(explore.get_view(), ExploreView::Map, "other chords pass on");
+    headless.chord(&[Key::Control, Key::Alt], "2");
+    headless.settle();
+    assert_eq!(
+        explore.get_view(),
+        ExploreView::Both,
+        "Ctrl+Alt+2: the table with the map"
+    );
+    headless.chord(&[Key::Control, Key::Alt], "p");
+    headless.settle();
+    assert!(
+        explore.get_panel_hidden(),
+        "Ctrl+Alt+P hides the side panel"
+    );
+}
+
+/// A click on the first row of Explore's tree, which takes the focus into the table.
+fn focus_the_tree(headless: &mut Headless, window: &MainWindow) {
+    let tree = only(window, "Tree", AccessibleRole::Table);
+    let at = tree.absolute_position();
+    headless.click(at.x + TREE_NAME_X, at.y + HEADER + ROW / 2.0);
+    headless.settle();
+}
+
+/// § 6.2, #331: from a focused row of the tree the window's Ctrl+Alt keys still run (the table passes Alt chords on):
+/// Ctrl+Alt+P hides the side panel, Ctrl+Alt+1 keeps the table alone, Ctrl+Alt+3 the map.
+#[test]
+fn ctrl_alt_keys_run_from_a_focused_row() {
+    let (mut headless, window) = scanned_c();
+    let explore = window.global::<ExploreApi>();
+    headless.chord(&[Key::Control, Key::Alt], "2");
+    headless.settle();
+    focus_the_tree(&mut headless, &window);
+    assert!(
+        explore.get_rows().iter().any(|row| row.selected),
+        "the click chose a row of the tree"
+    );
+    headless.chord(&[Key::Control, Key::Alt], "p");
+    headless.settle();
+    assert!(explore.get_panel_hidden(), "Ctrl+Alt+P from the row");
+    headless.chord(&[Key::Control, Key::Alt], "1");
+    headless.settle();
+    assert_eq!(
+        explore.get_view(),
+        ExploreView::Table,
+        "Ctrl+Alt+1 from the row"
+    );
+    headless.chord(&[Key::Control, Key::Alt], "3");
+    headless.settle();
+    assert_eq!(
+        explore.get_view(),
+        ExploreView::Map,
+        "Ctrl+Alt+3 from the row"
+    );
+}
+
+/// § 6.13: before a scan the layouts and the side panel wait for one, as the table's kinds do.
+#[test]
+fn the_layouts_and_the_side_panel_wait_for_a_scan() {
+    let (_headless, window, _walks) = open_main();
+    for command in [
+        Command::Layout(ExploreView::Table),
+        Command::Layout(ExploreView::Both),
+        Command::Layout(ExploreView::Map),
+        Command::SidePanel,
+    ] {
+        assert_eq!(
+            commands::state(&window, command).reason,
+            CommandReason::ScanFirst,
+            "{command:?}"
+        );
+    }
+}
+
+/// The tabs' names, Start left out.
+fn tab_names(window: &MainWindow) -> Vec<String> {
+    let tabs = window.global::<DrivesApi>().get_tabs();
+    tabs.iter().map(|tab| tab.name.to_string()).collect()
+}
+
+/// #331: the drive tabs' commands run from the list (the palette, a menu), not only from keys the tabs heard
+/// themselves: from C:'s tab Next tab chooses D:'s and Previous tab C:'s again; C: moves right, stays current, and moves
+/// back; on a tab that closes (a folder's), Close tab closes it.
+#[test]
+fn the_tab_commands_run_from_the_list() {
+    let (mut headless, window, _walks) = open_main();
+    let api = window.global::<DrivesApi>();
+    assert_eq!(api.get_current_index(), 1, "C:'s tab, recommended");
+    commands::run(&window, Command::NextTab);
+    headless.settle();
+    assert_eq!(api.get_current_index(), 2, "Next tab: D:'s");
+    commands::run(&window, Command::PrevTab);
+    headless.settle();
+    assert_eq!(api.get_current_index(), 1, "Previous tab: C:'s");
+    commands::run(&window, Command::MoveTabRight);
+    headless.settle();
+    assert_eq!(tab_names(&window), ["D:", "C:"], "C: moved right");
+    assert_eq!(api.get_current_index(), 2, "and stays current");
+    commands::run(&window, Command::MoveTabLeft);
+    headless.settle();
+    assert_eq!(tab_names(&window), ["C:", "D:"], "and back");
+
+    let last = api.get_tabs().row_data(1).expect("D:");
+    api.get_tabs().set_row_data(
+        1,
+        Drive {
+            closable: true,
+            ..last
+        },
+    );
+    api.set_current_index(2);
+    commands::run(&window, Command::CloseTab);
+    headless.settle();
+    assert_eq!(tab_names(&window), ["C:"], "Close tab: D:'s closed");
+}
+
+/// § 6.13: a tab command that would do nothing is disabled with its reason: C:'s tab stays open, and as the first
+/// tab moves no further left; Start neither closes nor moves.
+#[test]
+fn the_tab_commands_that_do_nothing_say_why() {
+    let (_headless, window, _walks) = open_main();
+    let reason = |command| commands::state(&window, command).reason;
+    assert_eq!(reason(Command::CloseTab), CommandReason::TabStaysOpen);
+    assert_eq!(reason(Command::MoveTabLeft), CommandReason::TabAtEnd);
+    assert_eq!(
+        reason(Command::MoveTabRight),
+        CommandReason::None,
+        "D: is on its right"
+    );
+    window.global::<DrivesApi>().set_current_index(0);
+    assert_eq!(
+        reason(Command::CloseTab),
+        CommandReason::TabStaysOpen,
+        "Start"
+    );
+    assert_eq!(
+        reason(Command::MoveTabRight),
+        CommandReason::TabAtEnd,
+        "Start"
+    );
+}
+
+/// § 6.13: Reopen the closed tab waits for the main window to keep its closed tabs: it says so, as any command with
+/// no handler.
+#[test]
+fn reopen_tab_is_not_available_yet() {
+    let (_headless, window, _walks) = open_main();
+    assert_eq!(
+        commands::state(&window, Command::ReopenTab).reason,
+        CommandReason::NotYet
+    );
 }

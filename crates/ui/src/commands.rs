@@ -18,7 +18,7 @@ use crate::drives::separator;
 use crate::generated::{
     CommandLook, CommandName, CommandReason, CommandTexts, CommandsApi, DriveScanState, DrivesApi,
     ExploreApi, ExploreView, MainWindow, MenuEntry, MenuItemVariant, NavApi, ScanApi, Section,
-    TableKind,
+    TabCommand, TableKind,
 };
 use crate::{model, navigation};
 
@@ -519,6 +519,8 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         }
         Command::Section(_)
         | Command::TableKind(_)
+        | Command::Layout(_)
+        | Command::SidePanel
         | Command::ScanAgain
         | Command::RescanDrive
         | Command::Stop
@@ -570,6 +572,9 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         }
         // § 6.17: what Undo puts back may be inside the folder read again, whose content is about to be replaced.
         Command::Undo if folder_read => CommandReason::ScanRunning,
+        Command::CloseTab if !current_tab_closes(window) => CommandReason::TabStaysOpen,
+        Command::MoveTabLeft if !current_tab_moves(window, -1) => CommandReason::TabAtEnd,
+        Command::MoveTabRight if !current_tab_moves(window, 1) => CommandReason::TabAtEnd,
         Command::Back
         | Command::Forward
         | Command::Section(_)
@@ -622,6 +627,25 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
     }
 }
 
+/// Whether the current tab closes: a folder's or a network path's, never Start nor a drive's (§ 2.1).
+fn current_tab_closes(window: &MainWindow) -> bool {
+    let api = window.global::<DrivesApi>();
+    let tabs = crate::drives::rows(&api.get_tabs());
+    crate::drives::tab_at(&tabs, api.get_current_index())
+        .and_then(|at| tabs.get(at))
+        .is_some_and(|tab| tab.closable)
+}
+
+/// Whether the current tab can move `by` places, as the bar moves it (`DriveTabs.move-tab`): never Start, never past
+/// either end.
+fn current_tab_moves(window: &MainWindow, by: i32) -> bool {
+    let api = window.global::<DrivesApi>();
+    let tabs = crate::drives::rows(&api.get_tabs());
+    let current = api.get_current_index();
+    crate::drives::tab_at(&tabs, current).is_some()
+        && crate::drives::tab_at(&tabs, current + by).is_some()
+}
+
 /// Runs `command` in `window` if it can run now; nothing otherwise.
 pub fn run(window: &MainWindow, command: Command) {
     if !state(window, command).enabled {
@@ -642,17 +666,60 @@ fn key_pressed(
     shift: bool,
     meta: bool,
 ) -> bool {
-    let Some(command) = ALL.iter().copied().find(|command| {
-        command.is_key(text, ctrl, alt, shift, meta) && handler(*command).is_some()
-    }) else {
+    let Some(command) =
+        keyed(text, ctrl, alt, shift, meta).filter(|command| handler(*command).is_some())
+    else {
         return false;
     };
     run(window, command);
     true
 }
 
-/// `command`'s shortcut as the interface writes it («Ctrl+Maiusc+E» in Italian); empty when it has none.
-pub fn shortcut_text(window: &MainWindow, command: Command) -> String {
+/// The drive tabs' commands and what the tabs run for each (`DriveTabs.run`).
+const TAB_COMMANDS: [(Command, TabCommand); 7] = [
+    (Command::NextTab, TabCommand::Next),
+    (Command::PrevTab, TabCommand::Previous),
+    (Command::NewTab, TabCommand::Picker),
+    (Command::CloseTab, TabCommand::Close),
+    (Command::ReopenTab, TabCommand::Reopen),
+    (Command::MoveTabLeft, TabCommand::MoveLeft),
+    (Command::MoveTabRight, TabCommand::MoveRight),
+];
+
+/// The drive tabs' command a key event is, by the list's shortcuts (`DriveNav.tab-command`); `None` for any other key.
+pub fn tab_key(text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool) -> TabCommand {
+    keyed(text, ctrl, alt, shift, meta)
+        .and_then(|command| {
+            TAB_COMMANDS
+                .iter()
+                .find(|(listed, _)| *listed == command)
+                .map(|(_, tab)| *tab)
+        })
+        .unwrap_or(TabCommand::None)
+}
+
+/// Asks the title bar's tabs to run `command` (`DrivesApi.tab-asked`, `title-bar.slint`).
+fn ask_tabs(window: &MainWindow, command: TabCommand) {
+    let api = window.global::<DrivesApi>();
+    api.set_tab_command(command);
+    api.set_tab_asked(api.get_tab_asked().wrapping_add(1));
+}
+
+/// The command whose shortcut a key event is (its text and its modifiers, as Slint gives them), handler or not; no two
+/// commands share one.
+pub fn keyed(text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool) -> Option<Command> {
+    ALL.iter()
+        .copied()
+        .find(|command| command.is_key(text, ctrl, alt, shift, meta))
+}
+
+/// `command`'s shortcut as the interface writes it («Ctrl+Maiusc+E» in Italian); empty when it has none. Any window
+/// with the commands' words: the main window, and the Kit, whose samples show the commands' shortcuts.
+pub fn shortcut_text<T>(window: &T, command: Command) -> String
+where
+    T: ComponentHandle,
+    for<'a> CommandTexts<'a>: slint::Global<'a, T>,
+{
     joined(&shortcut_caps(window, command))
 }
 
@@ -665,7 +732,11 @@ pub(crate) fn joined(caps: &[SharedString]) -> String {
 }
 
 /// `command`'s shortcut one key each, its modifiers first, in the interface's words; none without a shortcut.
-pub fn shortcut_caps(window: &MainWindow, command: Command) -> Vec<SharedString> {
+pub fn shortcut_caps<T>(window: &T, command: Command) -> Vec<SharedString>
+where
+    T: ComponentHandle,
+    for<'a> CommandTexts<'a>: slint::Global<'a, T>,
+{
     let Some(keys) = command.keys() else {
         return Vec::new();
     };
@@ -832,9 +903,10 @@ fn percent_encoded(text: &str) -> String {
     })
 }
 
-/// Wires the window's commands: the handlers built so far (Back, Forward, the sections, Tree and File list, Scan again,
-/// Rescan this folder and the drive, Stop, Help, Report a problem), the menu's choices, the window's keys and the shortcuts' texts, and lists the app
-/// menu. Help and Report open the silent browser until `use_browser` gives another.
+/// Wires the window's commands: the handlers built so far (Back, Forward, the sections, Tree and File list, Explore's
+/// layouts and side panel, the drive tabs' but Reopen, Scan again, Rescan this folder and the drive, Stop, Help, Report
+/// a problem), the menu's choices, the window's keys and the shortcuts' texts, and lists the app menu. Help and Report
+/// open the silent browser until `use_browser` gives another.
 pub fn install(window: &MainWindow) {
     HANDLERS.set(Vec::new());
     use_browser(Browser::silent());
@@ -863,7 +935,36 @@ pub fn install(window: &MainWindow) {
                 }),
             );
         }
+        // Ctrl+Alt+1 / 2 / 3 (§ 6.2): Explore, in that layout.
+        if let Command::Layout(view) = *command {
+            on(
+                *command,
+                Box::new(move |window: &MainWindow| {
+                    window.global::<NavApi>().invoke_go(Section::Explore);
+                    window.global::<ExploreApi>().set_view(view);
+                }),
+            );
+        }
     }
+    // The drive tabs' (§ 6.2), run by the tabs themselves. Reopen waits for the main window to keep its closed tabs:
+    // without a handler it says «Not available yet».
+    for (command, tab) in TAB_COMMANDS {
+        if command != Command::ReopenTab {
+            on(
+                command,
+                Box::new(move |window: &MainWindow| ask_tabs(window, tab)),
+            );
+        }
+    }
+    // Ctrl+Alt+P (§ 6.2): Explore, its side panel shown or hidden.
+    on(
+        Command::SidePanel,
+        Box::new(|window: &MainWindow| {
+            window.global::<NavApi>().invoke_go(Section::Explore);
+            let api = window.global::<ExploreApi>();
+            api.set_panel_hidden(!api.get_panel_hidden());
+        }),
+    );
     // Ctrl+F5 (§ 6.2) scans the drive again as «Scan again» does.
     for command in [Command::ScanAgain, Command::RescanDrive] {
         on(
@@ -918,6 +1019,19 @@ pub fn install(window: &MainWindow) {
         weak.upgrade()
             .is_some_and(|window| key_pressed(&window, &text, ctrl, alt, shift, meta))
     });
+    refresh(window);
+    wire_shortcuts(window);
+}
+
+/// Wires `CommandsApi.shortcut`, the commands' shortcuts in the interface's words, on any window that writes them: the
+/// main window, and the Kit, whose samples (the ViewSwitch, the drive tabs' «+») show the commands' shortcuts.
+pub fn wire_shortcuts<T>(window: &T)
+where
+    T: ComponentHandle + 'static,
+    for<'a> CommandTexts<'a>: slint::Global<'a, T>,
+    for<'a> CommandsApi<'a>: slint::Global<'a, T>,
+{
+    let api = window.global::<CommandsApi>();
     let weak = window.as_weak();
     api.on_shortcut(move |name| {
         weak.upgrade()
@@ -926,7 +1040,6 @@ pub fn install(window: &MainWindow) {
                 shortcut_text(&window, command).into()
             })
     });
-    refresh(window);
     // Last: the bindings that asked for a shortcut before it was wired ask again now.
     api.set_wired(true);
 }

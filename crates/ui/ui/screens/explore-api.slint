@@ -23,10 +23,7 @@ import {
     TreemapLabel,
     TreemapRect,
 } from "@dome-ui";
-import {
-    ExploreView,
-    ViewKeys,
-} from "../components/view-switch.slint";
+import { ExploreView } from "../components/view-switch.slint";
 import { TextJoin } from "../components/text-join.slint";
 
 // What Explore's table lists (§ 4.9, § 6.11): the tree of the scan, or every file of it (the File list).
@@ -47,6 +44,17 @@ export enum MapShape { rectangles, rings, layers }
 export enum MapColouring { file-type, age }
 export enum MapNamesChoice { none, few, many, all }
 
+// The titles the Tree's and the File list's columns share (§ 4.9), and the copied list's header row with them
+// (`SelectionTexts`, § 6.3): each written once.
+export global ColumnTitles {
+    out property <string> name: @tr("Name");
+    out property <string> size: @tr("Size");
+    out property <string> allocated: @tr("Allocated");
+    out property <string> modified: @tr("Modified");
+    out property <string> created: @tr("Created");
+    out property <string> folder: @tr("Folder");
+}
+
 // What Rust gives the screen and hears from it.
 export global ExploreApi {
     // The tree's rows in view (a Rust `Model`: only the rows asked for are built).
@@ -56,26 +64,30 @@ export global ExploreApi {
     // Rust lays them out in the table's room (Name takes what the others leave) and gives back `columns`.
     out property <[TableColumn]> column-specs: [
         {
-            title: @tr("Name"),
+            title: ColumnTitles.name,
             width: Size.column-name,
             kind: TableColumnKind.text,
             min-width: Size.column-min-name
         },
-        { title: @tr("Size"), width: Size.column-size, kind: TableColumnKind.size },
+        { title: ColumnTitles.size, width: Size.column-size, kind: TableColumnKind.size },
         {
             title: @tr("% of the folder"),
             width: Size.column-percent,
             kind: TableColumnKind.percent
         },
-        { title: @tr("Allocated"), width: Size.column-allocated, kind: TableColumnKind.size },
+        {
+            title: ColumnTitles.allocated,
+            width: Size.column-allocated,
+            kind: TableColumnKind.size
+        },
         {
             title: @tr("Files"),
             width: Size.column-count,
             kind: TableColumnKind.number,
             min-width: Size.column-min-count
         },
-        { title: @tr("Modified"), width: Size.column-date, kind: TableColumnKind.date },
-        { title: @tr("Created"), width: Size.column-date, kind: TableColumnKind.date },
+        { title: ColumnTitles.modified, width: Size.column-date, kind: TableColumnKind.date },
+        { title: ColumnTitles.created, width: Size.column-date, kind: TableColumnKind.date },
     ];
     in property <[TableColumn]> columns;
     in property <length> columns-width;
@@ -178,22 +190,26 @@ export global ExploreApi {
     in property <[TableRow]> list-rows;
     out property <[TableColumn]> list-column-specs: [
         {
-            title: @tr("Name"),
+            title: ColumnTitles.name,
             width: Size.column-name,
             kind: TableColumnKind.text,
             min-width: Size.column-min-list-name
         },
-        { title: @tr("Size"), width: Size.column-size, kind: TableColumnKind.size },
-        { title: @tr("Allocated"), width: Size.column-allocated, kind: TableColumnKind.size },
-        { title: @tr("Modified"), width: Size.column-date, kind: TableColumnKind.date },
+        { title: ColumnTitles.size, width: Size.column-size, kind: TableColumnKind.size },
         {
-            title: @tr("Folder"),
+            title: ColumnTitles.allocated,
+            width: Size.column-allocated,
+            kind: TableColumnKind.size
+        },
+        { title: ColumnTitles.modified, width: Size.column-date, kind: TableColumnKind.date },
+        {
+            title: ColumnTitles.folder,
             width: Size.column-folder,
             kind: TableColumnKind.path,
             min-width: Size.column-folder
         },
         { title: @tr("Type"), width: Size.column-type, kind: TableColumnKind.text },
-        { title: @tr("Created"), width: Size.column-date, kind: TableColumnKind.date },
+        { title: ColumnTitles.created, width: Size.column-date, kind: TableColumnKind.date },
     ];
     in property <[TableColumn]> list-columns;
     in property <length> list-columns-width;
@@ -266,20 +282,7 @@ export global ExploreApi {
     out property <percent> map-default: 42%;
     in-out property <float> table-share: 100% - ExploreApi.map-default;
     in-out property <length> panel-width: Size.side-panel;
+    // Ctrl+Alt+1 / 2 / 3 and Ctrl+Alt+P (§ 6.2) are the commands' (`src/commands.rs`): they write `view` and
+    // `panel-hidden`.
     in-out property <bool> panel-hidden;
-
-    // Explore's keys from the whole window (§ 6.2), which the window's key handler calls while Explore shows:
-    // Ctrl+Alt+1 / 2 / 3 choose the layout, Ctrl+Alt+P shows or hides the side panel; any other key passes on (Ctrl+Alt+T
-    // / L, the table's kind, are the commands', `src/commands.rs`).
-    public function shortcut(event: KeyEvent) -> EventResult {
-        if (ViewKeys.panel(event)) {
-            ExploreApi.panel-hidden = !ExploreApi.panel-hidden;
-            return accept;
-        }
-        if (ViewKeys.view-index(event) < 0) {
-            return reject;
-        }
-        ExploreApi.view = ViewKeys.view-at(ViewKeys.view-index(event));
-        return accept;
-    }
 }
