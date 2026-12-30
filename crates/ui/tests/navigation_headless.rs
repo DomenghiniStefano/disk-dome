@@ -22,7 +22,8 @@ use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::{Key, PointerEventButton};
 use slint::{ComponentHandle, Model};
 use support::scan::{
-    CAPACITY, FREE, PAGEFILE_ROW, ROOT_ROW, USERS_ROW, open_main, scan_to_the_end, tab, wait_until,
+    CAPACITY, FREE, PAGEFILE_ROW, ROOT_ROW, USERS_ROW, open_main, root_of, scan_to_the_end, tab,
+    wait_until,
 };
 use support::table::cell_text;
 
@@ -201,14 +202,18 @@ fn back_returns_to_the_zoom() {
     explore.invoke_select(USERS_ROW, TableGesture::Only);
     explore.invoke_map_zoomed_in();
     headless.settle();
-    assert_eq!(trail(&window), ["C:\\", "Users"]);
+    assert_eq!(trail(&window), [root_of("C:").as_str(), "Users"]);
     ctrl(&mut headless, "1");
     explore.invoke_trail_activated(0);
-    assert_eq!(trail(&window), ["C:\\"]);
+    assert_eq!(trail(&window), [root_of("C:")]);
 
     alt_arrow(&mut headless, false);
     assert_eq!(section(&window), Section::Explore);
-    assert_eq!(trail(&window), ["C:\\", "Users"], "zoomed into Users again");
+    assert_eq!(
+        trail(&window),
+        [root_of("C:").as_str(), "Users"],
+        "zoomed into Users again"
+    );
 }
 
 /// The section bar's arrows leave Alt+← to the window: Back, not the tab before.

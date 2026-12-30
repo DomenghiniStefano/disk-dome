@@ -10,7 +10,7 @@
 
 use std::cell::RefCell;
 use std::ops::Deref;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -95,6 +95,11 @@ impl Walks {
     pub fn finished(&self) -> Vec<PathBuf> {
         self.finished.lock().expect("the workers' ends").clone()
     }
+}
+
+/// A drive's root as this OS writes it: `C:\` on Windows, `C:/` elsewhere.
+pub fn root_of(drive: &str) -> String {
+    format!("{drive}{MAIN_SEPARATOR}")
 }
 
 /// What a walk of `root` finds: «Users», a folder holding a 2 GB file, and the 1 GB «pagefile.sys» beside it; sorted
