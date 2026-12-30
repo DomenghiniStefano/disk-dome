@@ -42,6 +42,8 @@ export component KitDriveTabsHarness inherits DomeWindow {
 
     // A tab moved: the test moves it in `tabs`, as a screen does.
     callback moved(from: int, to: int);
+    // A tab asked to close: a test that wants it gone removes it from `tabs`, as a screen does.
+    callback closed(index: int);
 
     // The focus in the content, as after a click in a screen's table.
     public function focus-content() {
@@ -70,6 +72,7 @@ export component KitDriveTabsHarness inherits DomeWindow {
                     }
                     close-requested(index) => {
                         root.said = "close " + index;
+                        root.closed(index);
                     }
                     reopen-requested => {
                         root.said = "reopen";

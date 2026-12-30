@@ -3,7 +3,8 @@
 //! section, where Explore was (its selection, cursor and zoom, `explore::place`) and the tab's search and filters
 //! (`filters::written`, § 6.6: the written search with match case and regex), put back by Back (Alt+←, the toolbar's
 //! first button) and Forward (Alt+→). A scan read to its end opens its tab on Overview, a folder's on Explore; a stopped
-//! walk shows what it read in Explore; either way the tab's history goes with the last scan's tree. The state lives on
+//! walk shows what it read in Explore; either way the tab's history goes with the last scan's tree. A tab reopened
+//! (Ctrl+Shift+T) shows again, once scanned, the section it closed on. The state lives on
 //! the interface's thread, one per thread (each test runs its own), as Explore's.
 //!
 //! Not kept yet: the table's scroll position (Back puts the cursor back, not the scroll).
@@ -108,6 +109,8 @@ struct Tab {
     drive: SharedString,
     section: Section,
     history: History<Place>,
+    /// The section a tab reopened (Ctrl+Shift+T, § 6.2) shows once its scan ends: the one it showed when it closed.
+    reopened: Option<Section>,
 }
 
 #[derive(Default)]
@@ -127,6 +130,7 @@ impl Navigation {
             drive: drive.into(),
             section: Section::Overview,
             history: History::default(),
+            reopened: None,
         });
         let last = self.tabs.len() - 1;
         &mut self.tabs[last]
@@ -303,13 +307,40 @@ pub fn scan_ended(window: &MainWindow, drive: &str, end: ScanEnd) {
     };
     NAVIGATION.with_borrow_mut(|navigation| {
         let tab = navigation.tab_mut(drive);
-        tab.section = section;
+        let reopened = tab.reopened.take().filter(|_| !end.stopped);
+        tab.section = reopened.unwrap_or(section);
         tab.history = History::default();
     });
     show(window);
     if !end.stopped {
         crate::notices::show(window, done_notice(drive, end));
     }
+}
+
+/// `drive`'s tab just closed: the section to reopen it on, the one its reopened scan still waited for, else the one it
+/// shows if it `had_scan`. Nothing waits for a scan any more: another tab of that name opens as any other.
+pub(crate) fn closed(drive: &str, had_scan: bool) -> Option<Section> {
+    NAVIGATION.with_borrow_mut(|navigation| {
+        let tab = navigation.tabs.iter_mut().find(|tab| tab.drive == drive)?;
+        tab.reopened
+            .take()
+            .or_else(|| had_scan.then_some(tab.section))
+    })
+}
+
+/// `drive`'s scan failed: a reopened tab's section waits no more.
+pub(crate) fn scan_failed(drive: &str) {
+    NAVIGATION.with_borrow_mut(|navigation| {
+        if let Some(tab) = navigation.tabs.iter_mut().find(|tab| tab.drive == drive) {
+            tab.reopened = None;
+        }
+    });
+}
+
+/// `drive`'s tab reopened (Ctrl+Shift+T, § 6.2): once its next scan read to its end, it shows `section`, as when it
+/// closed.
+pub(crate) fn reopen_on(drive: &str, section: Section) {
+    NAVIGATION.with_borrow_mut(|navigation| navigation.tab_mut(drive).reopened = Some(section));
 }
 
 /// «Analysis of C: complete · 3,789,066 files in 270,761 folders» (§ 6.11).

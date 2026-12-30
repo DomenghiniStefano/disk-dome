@@ -26,7 +26,7 @@ const RELEASED_MINUTES: i32 = 10;
 /// The USB drive's letter: unplugging finds it by name.
 const USB: &str = "F:";
 
-/// The tabs closed, last on top, for Ctrl+Shift+T.
+/// The tabs closed, last on top, for Ctrl+Shift+T (`drives::keep_closed`).
 type Closed = Rc<RefCell<Vec<Drive>>>;
 
 pub fn install(kit: &KitWindow) {
@@ -134,7 +134,7 @@ fn close(data: &KitDrivesData<'_>, closed: &Closed, index: i32) {
     data.set_went(format!("Closed {}", title(&gone)).into());
     // A drive that was unplugged has nothing to reopen.
     if gone.problem != DriveProblem::Gone {
-        closed.borrow_mut().push(gone);
+        drives::keep_closed(&mut *closed.borrow_mut(), gone);
     }
     data.set_tabs(model(tabs));
     data.set_current_index(current);

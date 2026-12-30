@@ -927,6 +927,7 @@ fn end(
         }
         Err(error) => {
             eprintln!("scan: {} was not read: {error:?}", running.root.display());
+            crate::navigation::scan_failed(&running.drive);
             if let Some(rescan) = running.rescan {
                 crate::explore::set_reading(window, &running.drive, None);
                 notices::show(

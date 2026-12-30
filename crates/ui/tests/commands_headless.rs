@@ -3,19 +3,23 @@
 //! in its state and in the app menu, which writes the shortcuts in the interface's words, as the toolbar's tooltips do;
 //! Help and Report a problem open the browser through the fake one, from the registry and from F1; and a window opened
 //! as every test opens it reaches only the silent browser, never the system's; Explore's layouts and side panel and the
-//! drive tabs' commands run from the list and from their keys in any section (#331).
+//! drive tabs' commands run from the list and from their keys in any section (#331); Reopen the closed tab reopens the
+//! last closed first, walked again onto the section it closed on, leaves no section behind when closed again mid-walk,
+//! and is disabled with none closed.
 
 #![cfg(feature = "kit")]
 
 mod support;
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
 
 use diskdome_ui::commands::{self, Command, CommandState};
+use diskdome_ui::drives;
 use diskdome_ui::generated::{
-    CommandReason, CommandsApi, Drive, DrivesApi, ExploreApi, ExploreView, MainWindow, MenuEntry,
-    NavApi, Section,
+    CommandReason, CommandsApi, Drive, DriveScanState, DrivesApi, ExploreApi, ExploreView,
+    MainWindow, MenuEntry, NavApi, Section,
 };
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::{description, only};
@@ -23,11 +27,13 @@ use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 use support::browser::fake_browser;
-use support::scan::{open_main, scan_to_the_end};
+use support::scan::{open_main, scan_to_the_end, tab, wait_until};
 use support::table::{HEADER, ROW};
 
 /// The fake browser's Windows, as `commands::windows_text` writes a real one.
 const WINDOWS: &str = "Windows 11 24H2 (26100.2605), x64";
+/// A folder of the fake D:.
+const FOLDER: &str = r"D:\Projects\emu-dome";
 /// Into the tree's name cell, past its chevron, from the table's left edge.
 const TREE_NAME_X: f32 = 80.0;
 
@@ -331,13 +337,112 @@ fn the_tab_commands_that_do_nothing_say_why() {
     );
 }
 
-/// § 6.13: Reopen the closed tab waits for the main window to keep its closed tabs: it says so, as any command with
-/// no handler.
+fn reopen_reason(window: &MainWindow) -> CommandReason {
+    commands::state(window, Command::ReopenTab).reason
+}
+
+/// § 6.2: Reopen the closed tab reopens the tabs closed, the last first, each the current tab; with none closed, or
+/// every one reopened, it is disabled with its reason (§ 6.13).
 #[test]
-fn reopen_tab_is_not_available_yet() {
-    let (_headless, window, _walks) = open_main();
+fn reopen_tab_reopens_the_closed_tabs_last_first() {
+    let (mut headless, window, _walks) = open_main();
+    assert_eq!(reopen_reason(&window), CommandReason::NothingToReopen);
+    drives::open_folder(&window, Path::new(r"D:\a"));
+    drives::open_folder(&window, Path::new(r"D:\b"));
+    headless.settle();
+    let api = window.global::<DrivesApi>();
+    api.invoke_close_requested(4);
+    api.invoke_close_requested(3);
+    headless.settle();
+    assert_eq!(tab_names(&window), ["C:", "D:"], "b closed, then a");
+    assert_eq!(reopen_reason(&window), CommandReason::None);
+
+    commands::run(&window, Command::ReopenTab);
+    headless.settle();
     assert_eq!(
-        commands::state(&window, Command::ReopenTab).reason,
-        CommandReason::NotYet
+        tab_names(&window),
+        ["C:", "D:", "a"],
+        "the last closed first"
+    );
+    assert_eq!(api.get_current_index(), 3, "a is the current tab");
+    commands::run(&window, Command::ReopenTab);
+    headless.settle();
+    assert_eq!(tab_names(&window), ["C:", "D:", "a", "b"]);
+    assert_eq!(api.get_current_index(), 4, "b is the current tab");
+    assert_eq!(
+        reopen_reason(&window),
+        CommandReason::NothingToReopen,
+        "every one reopened"
+    );
+}
+
+/// § 6.2: a folder's tab reopened is walked again and, read to its end, shows the section it closed on, not the
+/// Explore a folder's scan opens on.
+#[test]
+fn a_reopened_tab_is_scanned_again_and_shows_the_section_it_closed_on() {
+    let (mut headless, window, walks) = open_main();
+    drives::open_folder(&window, Path::new(FOLDER));
+    wait_until(&mut headless, || {
+        tab(&window, 2).state == DriveScanState::Scanned
+    });
+    headless.settle();
+    let section = || window.global::<NavApi>().get_section();
+    assert_eq!(section(), Section::Explore, "a folder opens on Explore");
+    commands::run(&window, Command::Section(Section::Timeline));
+    headless.settle();
+    assert_eq!(section(), Section::Timeline);
+
+    window.global::<DrivesApi>().invoke_close_requested(3);
+    headless.settle();
+    commands::run(&window, Command::ReopenTab);
+    headless.settle();
+    wait_until(&mut headless, || {
+        walks.walked().len() == 2 && tab(&window, 2).state == DriveScanState::Scanned
+    });
+    headless.settle();
+    assert_eq!(
+        tab(&window, 2).path.as_str(),
+        FOLDER,
+        "the folder's tab is back"
+    );
+    assert_eq!(section(), Section::Timeline, "where it closed");
+}
+
+/// § 6.2: a reopened tab closed again before its walk ends takes its section with it: another folder of the same name
+/// opens on Explore, as any folder.
+#[test]
+fn a_reopened_tab_closed_mid_walk_leaves_no_section_behind() {
+    let (mut headless, window, walks) = open_main();
+    drives::open_folder(&window, Path::new(FOLDER));
+    wait_until(&mut headless, || {
+        tab(&window, 2).state == DriveScanState::Scanned
+    });
+    headless.settle();
+    commands::run(&window, Command::Section(Section::Timeline));
+    headless.settle();
+    let api = window.global::<DrivesApi>();
+    api.invoke_close_requested(3);
+    headless.settle();
+
+    walks.hold();
+    commands::run(&window, Command::ReopenTab);
+    headless.settle();
+    wait_until(&mut headless, || walks.walked().len() == 2);
+    api.invoke_close_requested(3);
+    headless.settle();
+    walks.open();
+
+    let other = r"C:\Other\emu-dome";
+    drives::open_folder(&window, Path::new(other));
+    wait_until(&mut headless, || {
+        let opened = tab(&window, 2);
+        opened.path.as_str() == other && opened.state == DriveScanState::Scanned
+    });
+    headless.settle();
+    assert_eq!(tab(&window, 2).name.as_str(), "emu-dome", "the same name");
+    assert_eq!(
+        window.global::<NavApi>().get_section(),
+        Section::Explore,
+        "a folder's scan opens on Explore"
     );
 }

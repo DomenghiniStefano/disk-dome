@@ -11,9 +11,9 @@
 //! current tab whole; a screen reader hears a tab list of named, selectable tabs described by their tooltips, and a
 //! folder's `x` as a «Close …» button. A tab dragged past its neighbours' middles lands after them, those it passes
 //! gliding out of its way (at once under reduced motion); a press that hardly moves is a click; Esc puts a dragged tab
-//! back; Ctrl+Shift+PgDn / PgUp move the current tab, which a screen reader hears at its new place. Under an open dialog
-//! the bar is inert to the pointer, the keys (Ctrl+W too) and a screen reader's press on a tab or an `x`, its «+» and
-//! «⋯» said disabled, and it answers again once it closes.
+//! back; Ctrl+W on a dragged tab closes it and ends the drag; Ctrl+Shift+PgDn / PgUp move the current tab, which a
+//! screen reader hears at its new place. Under an open dialog the bar is inert to the pointer, the keys (Ctrl+W too)
+//! and a screen reader's press on a tab or an `x`, its «+» and «⋯» said disabled, and it answers again once it closes.
 
 #![cfg(feature = "kit")]
 
@@ -781,6 +781,73 @@ fn esc_puts_a_dragged_tab_back() {
         before,
         "every tab is back in its place"
     );
+}
+
+/// The test window whose tab asked to close goes, as a screen removes it.
+fn open_closing() -> (Headless, KitDriveTabsHarness) {
+    let (headless, harness) = open();
+    let weak = harness.as_weak();
+    harness.on_closed(move |index| {
+        if let Some(harness) = weak.upgrade() {
+            let mut rows = drives::rows(&harness.get_tabs());
+            if let Some((_, current)) =
+                drives::close_tab(&mut rows, harness.get_current_index(), index)
+            {
+                harness.set_tabs(ModelRc::new(VecModel::from(rows)));
+                harness.set_current_index(current);
+            }
+        }
+    });
+    (headless, harness)
+}
+
+/// The tab at `from` dragged left past the middle of the one at `past`, closed by Ctrl+W, then let go.
+fn close_mid_drag(
+    headless: &mut Headless,
+    harness: &KitDriveTabsHarness,
+    from: usize,
+    past: usize,
+) {
+    let start = middle(harness, from);
+    let to = middle(harness, past) - PAST;
+    headless.press(start, MIDDLE_Y);
+    headless.frame();
+    headless.sweep((start, MIDDLE_Y), (to, MIDDLE_Y), DRAG_STEPS);
+    headless.press_text_with(Key::Control, "w");
+    headless.frame();
+    headless.release(to, MIDDLE_Y);
+    headless.settle();
+}
+
+/// #341: Ctrl+W on the tab being dragged closes it and ends the drag: its release moves no other tab into the place
+/// it left, and the next drag moves the tab it presses.
+#[test]
+fn ctrl_w_mid_drag_closes_the_tab_and_ends_the_drag() {
+    let (mut headless, harness) = open_closing();
+    // The folder's tab (4) dragged left past D:'s middle, then closed before it is let go.
+    close_mid_drag(&mut headless, &harness, 4, 2);
+    assert_eq!(names(&harness), ["C:", "D:", "E:", "foto"], "nothing moved");
+    assert_eq!(harness.get_said(), "close 4", "nothing else was said");
+
+    let from = middle(&harness, 2);
+    let to = middle(&harness, 3) + PAST;
+    headless.drag((from, MIDDLE_Y), (to, MIDDLE_Y), DRAG_STEPS);
+    headless.settle();
+    assert_eq!(names(&harness), ["C:", "E:", "D:", "foto"], "D: dragged");
+    assert_eq!(harness.get_said(), "moved 2 3");
+    assert_eq!(harness.get_current_index(), 3);
+}
+
+/// #341: the last tab closed mid-drag (its press never sees its release): the next click chooses, as any click.
+#[test]
+fn after_the_last_tab_closed_mid_drag_a_click_chooses() {
+    let (mut headless, harness) = open_closing();
+    close_mid_drag(&mut headless, &harness, 5, 3);
+    assert_eq!(names(&harness), ["C:", "D:", "E:", "emu-dome"]);
+    headless.click(middle(&harness, 1), MIDDLE_Y);
+    headless.settle();
+    assert_eq!(harness.get_said(), "selected 1");
+    assert_eq!(harness.get_current_index(), 1);
 }
 
 /// The tabs' middle line, the pointer away from the bar and every glide and fade over.

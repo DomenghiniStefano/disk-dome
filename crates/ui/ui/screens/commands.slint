@@ -80,6 +80,8 @@ export enum CommandReason {
     one-at-a-time,
     filters-counting,
     nothing-to-undo,
+    // No tab was closed, or every one closed was reopened (§ 6.2).
+    nothing-to-reopen,
     // Files of this drive are being deleted or put back (§ 6.13): its scan and its deletes wait.
     file-action-running,
     // The current tab is Start or a drive's, which stay open (§ 2.1): only a folder's or a network path's closes.
@@ -193,6 +195,7 @@ export global CommandTexts {
             : reason == CommandReason.one-at-a-time ? @tr("One item at a time")
             : reason == CommandReason.filters-counting ? @tr("The filters are still counting what they hide")
             : reason == CommandReason.nothing-to-undo ? @tr("Nothing to undo")
+            : reason == CommandReason.nothing-to-reopen ? @tr("No tab to reopen")
             : reason == CommandReason.file-action-running ? @tr("Files of this drive are being deleted")
             : reason == CommandReason.tab-stays-open ? @tr("This tab stays open")
             : reason == CommandReason.tab-at-end ? @tr("The tab cannot move further that way")

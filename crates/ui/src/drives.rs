@@ -269,6 +269,17 @@ pub fn close_tab(tabs: &mut Vec<Drive>, current: i32, index: i32) -> Option<(Dri
     Some((tabs.remove(at), after_close(current, index, count)))
 }
 
+/// How many closed tabs Ctrl+Shift+T can reopen (§ 6.2): as many actions as Undo keeps (§ 6.13).
+pub const CLOSED_KEPT: usize = 10;
+
+/// `tab` kept on top of the tabs `closed`, for Ctrl+Shift+T to reopen the last first; past `CLOSED_KEPT` the oldest
+/// goes.
+pub fn keep_closed<T>(closed: &mut Vec<T>, tab: T) {
+    closed.push(tab);
+    let over = closed.len().saturating_sub(CLOSED_KEPT);
+    closed.drain(..over);
+}
+
 /// Moves the tab at `from` to `to` (places in the bar, Start is 0 and never moves), the others closing up behind it:
 /// whether it moved.
 pub fn move_tab(tabs: &mut Vec<Drive>, from: i32, to: i32) -> bool {
@@ -423,8 +434,8 @@ mod tests {
     use slint::{Image, SharedPixelBuffer};
 
     use super::{
-        after_close, close_tab, from_volume, move_tab, open_picked, open_tab, path_row, pick,
-        picker_entries, same_path, tab_entries, title,
+        CLOSED_KEPT, after_close, close_tab, from_volume, keep_closed, move_tab, open_picked,
+        open_tab, path_row, pick, picker_entries, same_path, tab_entries, title,
     };
     use crate::generated::{
         Drive, DriveKind, DriveMenuTexts, DrivePickKind, DriveScanState, MenuEntry, MenuEntryKind,
@@ -525,6 +536,18 @@ mod tests {
         );
         assert!(close_tab(&mut tabs, 1, 3).is_none(), "no tab there");
         assert_eq!(tabs.len(), 2);
+    }
+
+    /// § 6.2: the closed tabs are kept last on top, at most `CLOSED_KEPT`, the oldest going first.
+    #[test]
+    fn the_closed_tabs_keep_the_last_ones_newest_on_top() {
+        let mut closed = Vec::new();
+        for tab in 0..=CLOSED_KEPT {
+            keep_closed(&mut closed, tab);
+        }
+        assert_eq!(closed.len(), CLOSED_KEPT);
+        assert_eq!(closed.first(), Some(&1), "the oldest went");
+        assert_eq!(closed.last(), Some(&CLOSED_KEPT), "the last closed on top");
     }
 
     #[test]
