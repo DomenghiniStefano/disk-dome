@@ -100,6 +100,25 @@ const TIMER_OWNERS: &[&str] = &["dome-ui/primitives/wait.slint"];
 /// for every area that opens a context menu.
 const MENU_KEY_OWNERS: &[&str] = &["dome-ui/components/menu/menu-list.slint"];
 
+/// The input tests a primitive answers once (rule `input-helper`), each with the one file that writes it: Tab in either
+/// direction (`FocusKeys.moves-focus`, `backwards`; also caught written as `Key.Tab || FocusKeys.backwards`), a letter typed into a type-ahead (`MenuKeys.types-letter`) and a
+/// press moved far enough to be a drag (`PointerDrag.past-start`).
+const INPUT_HELPERS: &[(&str, &str)] = &[
+    (r"\bKey\.Backtab\b", "dome-ui/primitives/focus-keys.slint"),
+    (
+        r"\bKey\.Tab\s*\|\|\s*FocusKeys\.backwards\b",
+        "dome-ui/primitives/focus-keys.slint",
+    ),
+    (
+        r"\bMenuNav\.printable\b",
+        "dome-ui/components/menu/menu-list.slint",
+    ),
+    (
+        r"\bSize\.drag-start(?:[^\w-]|$)",
+        "dome-ui/primitives/pointer-drag.slint",
+    ),
+];
+
 /// Breaks the tree keeps on purpose, with their reason: `count` hits of `rule` that are exactly `hit` in the file at
 /// `path`. One more such hit fails, and so does one fewer, so the list only shrinks. Sorted by rule, path and hit.
 #[allow(
@@ -526,6 +545,23 @@ const RULES: &[Rule] = &[
         },
     },
     Rule {
+        name: "input-helper",
+        check: |s| {
+            // Tab in either direction, a typed letter and the drag's start are each asked of their primitive, never
+            // tested by hand: a copy would drift (Shift+Tab's two forms, Ctrl+letter typing, one axis forgotten).
+            // Blind spots: a test written without the key or token named (`Key.Tab` alone, the drag's distance as
+            // a number of another token); the Kit and the test windows.
+            if !s.ships() {
+                return vec![];
+            }
+            INPUT_HELPERS
+                .iter()
+                .filter(|(_, owner)| s.path != *owner)
+                .flat_map(|(test, _)| hits(test, &s.bare))
+                .collect()
+        },
+    },
+    Rule {
         name: "no-fill-hover",
         check: |s| {
             // A control with no fill at rest takes the veil (`StateLook.veil`) under the pointer, never the filled
@@ -854,6 +890,7 @@ fn every_listed_path_exists() {
         .chain(FLICKABLE_OWNERS)
         .chain(TIMER_OWNERS)
         .chain(MENU_KEY_OWNERS)
+        .chain(INPUT_HELPERS.iter().map(|(_, owner)| owner))
         .chain(SORTED_EXPORTS)
         .chain(&[KIT_DATA])
         .copied()
@@ -1170,6 +1207,31 @@ fn the_rules_own_lists_are_sorted() {
         .map(|a| format!("{} {} {}", a.rule, a.path, a.hit))
         .collect();
     assert_eq!(out_of_order(&allowed), Vec::<String>::new());
+}
+
+#[test]
+fn input_helper_lets_the_owners_and_the_kit_test_by_hand() {
+    let rule = rule("input-helper");
+    let count = |path: &str, code: &str| (rule.check)(&Source::new(path, code)).len();
+    let tab = "if (event.text == Key.Backtab) { }";
+    let letter = "if (MenuNav.printable(event.text)) { }";
+    let drag = "if (abs(dx) >= Size.drag-start) { }";
+    let either = "if (event.text == Key.Tab || FocusKeys.backwards(event)) { }";
+    assert_eq!(count("dome-ui/primitives/focus-keys.slint", tab), 0);
+    assert_eq!(count("dome-ui/components/menu/menu-list.slint", letter), 0);
+    assert_eq!(count("dome-ui/primitives/pointer-drag.slint", drag), 0);
+    // Each owner writes only its own test.
+    assert_eq!(count("dome-ui/primitives/focus-keys.slint", drag), 1);
+    assert_eq!(count("kit/kit-tokens.slint", drag), 0);
+    // Every pattern finds its copy, so a broken one fails here.
+    assert_eq!(count("screens/main/main.slint", tab), 1);
+    assert_eq!(count("screens/main/main.slint", either), 1);
+    assert_eq!(count("screens/main/main.slint", letter), 1);
+    assert_eq!(count("screens/main/main.slint", drag), 1);
+    assert_eq!(
+        (rule.check)(&fixture("bad_input-helper.slint")).len(),
+        INPUT_HELPERS.len()
+    );
 }
 
 #[test]

@@ -49,6 +49,9 @@ export component Good inherits Rectangle {
     function typed() { wait.start(); }
     // The context-menu keys are asked of `MenuKeys`, never tested by hand.
     function opens(event: KeyEvent) -> bool { return MenuKeys.opens-context(event); }
+    // Tab, a typed letter and the drag's start are asked of their primitives.
+    function leaves(event: KeyEvent) -> bool { return FocusKeys.moves-focus(event) || MenuKeys.types-letter(event); }
+    function dragged(dx: length) -> bool { return PointerDrag.past-start(dx, 0); }
     // A filled control steps its fill; a control with no fill at rest takes the veil, `transparent` at rest.
     function filled(hovered: bool) -> color { return hovered ? Theme.control-hover : Theme.control; }
     function bare(hovered: bool) -> color { return hovered ? Theme.state-hover : transparent; }

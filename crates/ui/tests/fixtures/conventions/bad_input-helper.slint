@@ -1,0 +1,21 @@
+// as: dome-ui/components/chip/chip.slint
+// Tab, a typed letter and the drag's start tested by hand: copies of `FocusKeys.moves-focus`, `MenuKeys.types-letter`
+// and `PointerDrag.past-start`.
+export component Bad inherits FocusScope {
+    in property <length> press-x;
+    key-pressed(event) => {
+        if event.text == Key.Tab || event.text == Key.Backtab {
+            return reject;
+        }
+        if event.text == Key.Tab || FocusKeys.backwards(event) {
+            return reject;
+        }
+        if !event.modifiers.control && !event.modifiers.alt && MenuNav.printable(event.text) {
+            return accept;
+        }
+        return reject;
+    }
+    function dragged(x: length) -> bool {
+        return abs(x - root.press-x) >= Size.drag-start;
+    }
+}
