@@ -17,7 +17,6 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use diskdome_core::paths::{find, same_name};
-use diskdome_core::protected::is_protected_at;
 use diskdome_core::{NONE, SharedTree, Tree};
 use diskdome_platform::file_ops::{Conflict, Existing, NameProblem, check_name};
 use diskdome_platform::places::system_places;
@@ -25,8 +24,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::commands::{self, Command};
 use crate::context_menu::full_path;
-use crate::delete_plan::is_system_item;
-use crate::explore_selection::{is_system_file, top_level};
+use crate::explore_selection::{is_system, is_system_at, top_level};
 use crate::explore_tree::{in_tree, read};
 use crate::generated::{
     ActionFailure, CheckboxState, ConflictApi, ConflictChoice, ConflictNewer, ExploreApi,
@@ -487,7 +485,7 @@ fn typed(window: &MainWindow, scan: Scan, entry: u32, text: &str, commit: bool) 
             problem,
             character,
             tree.name(entry) == text,
-            is_system_item(&tree, entry, &places),
+            is_system(&tree, entry, &places),
         )
     };
     let api = window.global::<RenameApi>();
@@ -610,7 +608,7 @@ fn open_move(window: &MainWindow) {
         let mut system: Vec<u32> = items
             .iter()
             .copied()
-            .filter(|&entry| is_system_item(&tree, entry, &places))
+            .filter(|&entry| is_system(&tree, entry, &places))
             .collect();
         // `chosen` looks them up.
         system.sort_unstable();
@@ -930,8 +928,8 @@ fn look_for_conflicts(window: &MainWindow, confirmed: Confirmed) {
     );
 }
 
-/// Whether the item at `path`, with Windows' `attributes`, is a system item (§ 6.4 point 3): by its attributes and
-/// name, or by its place (Windows' folders, what a drive's root holds for Windows), the rules the scan's items follow.
+/// Whether the item at `path`, with Windows' `attributes`, is a system item (§ 6.4 point 3): the scan's items' rule
+/// (`explore_selection::is_system_at`) on the path's names below its root.
 fn is_system_place(path: &Path, attributes: u32) -> bool {
     let is_root = |part: &Component<'_>| matches!(part, Component::Prefix(_) | Component::RootDir);
     let root: PathBuf = path.components().take_while(is_root).collect();
@@ -941,9 +939,11 @@ fn is_system_place(path: &Path, attributes: u32) -> bool {
         .map(|part| part.as_os_str().to_string_lossy().into_owned())
         .collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    let name = names.last().copied().unwrap_or_default();
-    is_system_file(attributes, name)
-        || is_protected_at(&names, &system_places(&root.display().to_string()))
+    is_system_at(
+        &names,
+        attributes,
+        &system_places(&root.display().to_string()),
+    )
 }
 
 /// Shows the next conflict, or, with none left, closes the dialog and starts the move.

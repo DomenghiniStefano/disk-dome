@@ -1,6 +1,7 @@
 //! The selected items' bar, menu and read-only verbs (`crates/ui/src/context_menu.rs`, `docs/screens.md` § 6.1, § 6.3,
 //! § 6.5, § 2.1) in the main window over a fake C: (`support/scan.rs`): verbs of one item are disabled for several with
-//! their reason, the status bar counts the selection with a nested item counted once, the menu asked for has the
+//! their reason, the status bar counts the selection with a nested item counted once, the bar counts a drive root's
+//! `Recovery` as a system item, the menu asked for has the
 //! several items' header, the list copied is a table in the order on screen, and Open asks before opening more than
 //! 10 items. Every verb reaches a fake shell: no window opens and the session's clipboard is never touched.
 
@@ -11,6 +12,7 @@ mod support;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use diskdome_core::Tree;
 use diskdome_ui::commands::{self, Command, CommandState};
 use diskdome_ui::generated::{
     CommandReason, ExploreApi, ItemSource, MainWindow, MenuEntryKind, SelectionApi,
@@ -20,8 +22,9 @@ use dome_ui_headless::Headless;
 use dome_ui_headless::access::named;
 use i_slint_backend_testing::AccessibleRole;
 use slint::{ComponentHandle, Model};
-use support::scan::{GIB, open_main, scan_to_the_end, select, show_files, tab};
+use support::scan::{GIB, open_main, open_main_with, scan_to_the_end, select, show_files, tab};
 use support::shell::{Heard, fake_shell};
+use support::tree::{add, empty};
 
 /// The entries of the fake walk's tree (`support::scan::found`), in the order they were pushed.
 const USERS: u32 = 1;
@@ -89,6 +92,29 @@ fn the_status_bar_counts_a_nested_item_once() {
         !named(&window, &expected, AccessibleRole::Text).is_empty(),
         "the status bar says {expected:?}"
     );
+}
+
+/// A walk's tree of `root` holding only the drive root's `Recovery`, entry [`RECOVERY`].
+fn with_recovery(root: &str) -> Tree {
+    let mut tree = empty();
+    let top = add(&mut tree, root, 0, 0, true);
+    add(&mut tree, "Recovery", top, 0, true);
+    tree.finish(top);
+    tree
+}
+
+/// The drive root's `Recovery` in [`with_recovery`]'s tree.
+const RECOVERY: u32 = 1;
+
+/// § 6.1, § 6.4 point 3, rule 3: the bar counts a drive root's `Recovery` as a system item, as the delete asks twice
+/// about it: Windows keeps it there by its place, not by its name or attributes.
+#[test]
+fn the_bar_counts_a_drive_roots_recovery_as_a_system_item() {
+    let (mut headless, window, _walks) = open_main_with(with_recovery);
+    scan_to_the_end(&mut headless, &window, 0);
+    let drive = tab(&window, 0).name.to_string();
+    select(&mut headless, &window, &drive, &[RECOVERY]);
+    assert_eq!(window.global::<SelectionApi>().get_system(), 1);
 }
 
 /// § 6.1, § 6.3: the menu asked for on the table opens where it was asked, its header naming the items and their size.

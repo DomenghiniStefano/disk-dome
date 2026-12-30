@@ -5,7 +5,7 @@
 //! when it has none; and the special entry the dialog warns about (point 5). Pure: the window's side is
 //! `crate::file_actions`.
 
-use diskdome_core::protected::{SystemPlaces, is_protected};
+use diskdome_core::protected::SystemPlaces;
 use diskdome_core::{Tree, attr, flag};
 
 use crate::explore_selection::{is_system, top_level};
@@ -70,7 +70,7 @@ impl Plan {
                 let busy = busy.binary_search(&entry).is_ok();
                 Item {
                     entry,
-                    system: is_system_item(tree, entry, places),
+                    system: is_system(tree, entry, places),
                     hidden: hidden.binary_search(&entry).is_ok(),
                     busy,
                     too_large: kind == DeleteKind::Recycle && !busy && !fits(entry),
@@ -146,13 +146,6 @@ impl Plan {
             .map(|item| item.entry)
             .collect()
     }
-}
-
-/// A system item (§ 6.4 point 3): one of Windows' folders or inside one, what a drive's root holds for Windows
-/// (`diskdome_core::protected`), or a protected file by its name or its attributes (`explore_selection::is_system`, the
-/// selection bar's «1 system item»).
-pub fn is_system_item(tree: &Tree, entry: u32, places: &SystemPlaces) -> bool {
-    is_protected(tree, entry, places) || is_system(tree, entry)
 }
 
 /// The special entry § 6.4 point 5 warns about among `entries`, the first one found, and what it is. An online-only

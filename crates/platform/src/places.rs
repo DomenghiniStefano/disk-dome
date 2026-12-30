@@ -4,6 +4,7 @@
 //! tree's names. Also the local application data, where the settings and the scan summaries go.
 
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 
 use diskdome_core::cleanup::UserPlaces;
 use diskdome_core::protected::SystemPlaces;
@@ -60,21 +61,92 @@ pub(crate) unsafe fn take_co_task_path(text: windows_sys::core::PWSTR) -> Option
     path
 }
 
-/// Windows' own folders as seen from a scan of `scanned` (a drive root `C:\` or a folder).
-#[cfg(windows)]
+/// Each scanned root of the session (its tabs and the drives a move reaches, a handful) with Windows' folders as seen
+/// from it: the selection bar and rename ask on every refresh and keystroke, and the answer costs system calls.
+type Kept = Vec<(String, SystemPlaces)>;
+
+static KEPT: Mutex<Kept> = Mutex::new(Vec::new());
+
+/// Windows' own folders as seen from a scan of `scanned` (a drive root `C:\` or a folder), every spelling of the root
+/// included (`SystemPlaces::spelled`), looked up again and added to what was known (a failed lookup, a `subst`
+/// retargeted since, never lowers it). Touches the scanned root (a mapped drive's server, a sleeping disk): called on the
+/// scan's worker at the start of every scan, never on the interface's thread.
+pub fn resolve_system_places(scanned: &str) -> SystemPlaces {
+    keep(&KEPT, scanned, spelled(scanned, Look::RealPath))
+}
+
+/// [`resolve_system_places`]' last answer for `scanned`, for the interface's thread. A root not scanned yet (the
+/// existing item of a move's conflict, already given by its real path) gets the answer as spelled, without opening it.
 pub fn system_places(scanned: &str) -> SystemPlaces {
+    answered(&KEPT, scanned, spelled)
+}
+
+/// Whether the root's real path is asked of Windows (which opens it) or only its spellings are read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Look {
+    RealPath,
+    Spelling,
+}
+
+/// `kept`'s answer for `scanned`, else `compute(Look::Spelling)` kept.
+fn answered(
+    kept: &Mutex<Kept>,
+    scanned: &str,
+    compute: impl FnOnce(&str, Look) -> SystemPlaces,
+) -> SystemPlaces {
+    let known = kept
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .find(|(root, _)| root == scanned)
+        .map(|(_, places)| places.clone());
+    known.unwrap_or_else(|| keep(kept, scanned, compute(scanned, Look::Spelling)))
+}
+
+/// `places` added to what `kept` knows of `scanned` (never less than before), kept and returned.
+fn keep(kept: &Mutex<Kept>, scanned: &str, places: SystemPlaces) -> SystemPlaces {
+    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+    match kept.iter_mut().find(|(root, _)| root == scanned) {
+        Some((_, old)) => {
+            *old = places.or(old.clone());
+            old.clone()
+        }
+        None => {
+            kept.push((scanned.to_owned(), places.clone()));
+            places
+        }
+    }
+}
+
+/// Windows' own folders as seen from `scanned`, its real path asked only with [`Look::RealPath`].
+#[cfg(windows)]
+fn spelled(scanned: &str, look: Look) -> SystemPlaces {
     use windows_sys::Win32::UI::Shell::{
         FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_Windows,
     };
 
-    SystemPlaces::new(
+    let this_pc = std::env::var("COMPUTERNAME").unwrap_or_default();
+    let real = |path: &str| match look {
+        Look::RealPath => crate::file_ops::real_path(std::path::Path::new(path))
+            .map(|real| real.to_string_lossy().into_owned()),
+        Look::Spelling => None,
+    };
+    SystemPlaces::spelled(
         scanned,
+        &this_pc,
+        real,
         &known(&[
             FOLDERID_Windows,
             FOLDERID_ProgramFiles,
             FOLDERID_ProgramFilesX86,
         ]),
     )
+}
+
+/// No system folders known on this platform yet.
+#[cfg(not(windows))]
+fn spelled(scanned: &str, _look: Look) -> SystemPlaces {
+    SystemPlaces::new(scanned, &[])
 }
 
 /// The user's Temp and Downloads as seen from a scan of `scanned`, each refused by [`UserPlaces::new`] when it could
@@ -124,12 +196,6 @@ fn long(path: std::path::PathBuf) -> String {
         .into_owned()
 }
 
-/// No system folders known on this platform yet.
-#[cfg(not(windows))]
-pub fn system_places(scanned: &str) -> SystemPlaces {
-    SystemPlaces::new(scanned, &[])
-}
-
 /// No user places known on this platform yet: Clean-up finds only rebuildable folders.
 #[cfg(not(windows))]
 pub fn user_places(scanned: &str) -> UserPlaces {
@@ -138,8 +204,75 @@ pub fn user_places(scanned: &str) -> UserPlaces {
 
 #[cfg(test)]
 mod tests {
+    use super::{Kept, Look, answered, keep};
     use diskdome_core::cleanup::UserPlaces;
     use diskdome_core::protected::SystemPlaces;
+    use std::sync::Mutex;
+
+    const ROOT: &str = r"D:\Work";
+
+    /// Nothing of `ROOT` is Windows'.
+    fn none() -> SystemPlaces {
+        SystemPlaces::new(ROOT, &[])
+    }
+
+    /// All of `ROOT` is Windows' (a `subst` into `C:\Windows`, as its real path tells).
+    fn all() -> SystemPlaces {
+        SystemPlaces::new(ROOT, &[ROOT.to_owned()])
+    }
+
+    #[test]
+    fn a_root_not_scanned_yet_is_not_opened() {
+        let kept: Mutex<Kept> = Mutex::new(Vec::new());
+        let places = answered(&kept, ROOT, |_, look| {
+            assert_eq!(
+                look,
+                Look::Spelling,
+                "the interface's thread never opens a root"
+            );
+            all()
+        });
+        assert_eq!(places, all());
+    }
+
+    #[test]
+    fn a_scanned_roots_answer_is_read_not_looked_up() {
+        let kept: Mutex<Kept> = Mutex::new(Vec::new());
+        keep(&kept, ROOT, all());
+        let places = answered(&kept, ROOT, |_, _| {
+            panic!("a scanned root is not looked up again on the interface's thread")
+        });
+        assert_eq!(places, all());
+    }
+
+    #[test]
+    fn a_new_lookup_never_lowers_what_was_known() {
+        let kept: Mutex<Kept> = Mutex::new(Vec::new());
+        keep(&kept, ROOT, all());
+        assert_eq!(
+            keep(&kept, ROOT, none()),
+            all(),
+            "a failed lookup keeps the protection"
+        );
+        assert_eq!(answered(&kept, ROOT, |_, _| none()), all());
+        let other: Mutex<Kept> = Mutex::new(Vec::new());
+        keep(&other, ROOT, none());
+        assert_eq!(
+            keep(&other, ROOT, all()),
+            all(),
+            "a retargeted root is picked up at the next scan"
+        );
+    }
+
+    /// Reads only where Windows' folders are: this PC's own share is read by its spelling, never opened.
+    #[test]
+    fn this_pcs_own_share_of_windows_is_windows() {
+        let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let share = format!(r"\\localhost\{}", windows.replacen(':', "$", 1));
+        if cfg!(windows) {
+            assert_ne!(super::system_places(&share), SystemPlaces::new(&share, &[]));
+        }
+    }
 
     /// Reads only where Windows' and the user's folders are; nothing is opened for writing.
     #[test]
