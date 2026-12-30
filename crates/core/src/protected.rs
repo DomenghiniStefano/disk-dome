@@ -2,7 +2,9 @@
 //! root holds for Windows, which every deletion leaves out until the user includes them.
 
 use crate::Tree;
-use crate::paths::{below, chain, names_of, same_name, starts_with};
+use crate::paths::{
+    below, chain, drive_depth, is_share, local_drive, names_of, same_name, starts_with,
+};
 
 /// The files a drive's root holds that Windows keeps open while it runs (the page, hibernation and swap files): a
 /// delete fails on them, they are shrunk in Windows' settings (§ 6.4 point 3).
@@ -30,11 +32,68 @@ impl SystemPlaces {
     /// Windows' `folders` (whole paths: `C:\Windows`, `C:\Program Files`…) for a scan of `scanned` (`C:\` or a folder).
     pub fn new(scanned: &str, folders: &[String]) -> Self {
         let root = names_of(scanned);
+        let depth = drive_depth(scanned);
+        let mut folders: Vec<Vec<String>> =
+            folders.iter().filter_map(|f| below(scanned, f)).collect();
+        // A scan inside what a drive's root holds for Windows (`C:\Recovery`, `C:\$Recycle.Bin\…`) is judged by its
+        // place on the volume, as the root's scan judges the same items: all of it is system.
+        if depth
+            .and_then(|d| root.get(d))
+            .is_some_and(|top| is_root_item(top))
+        {
+            folders.push(Vec::new());
+        }
         Self {
-            folders: folders.iter().filter_map(|f| below(scanned, f)).collect(),
-            drive_root: root.len() == 1 && root[0].ends_with(':'),
+            folders,
+            drive_root: depth == Some(root.len()),
         }
     }
+
+    /// [`SystemPlaces::new`] for every spelling of `scanned`, so none hides Windows' folders: as typed, this PC's
+    /// administrative share as its drive (`\\localhost\C$` is `C:\`; `this_pc`, this PC's name), and where a local
+    /// path really is (`real`: short names, a `subst` drive, links resolved; never asked about a share).
+    pub fn spelled(
+        scanned: &str,
+        this_pc: &str,
+        real: impl Fn(&str) -> Option<String>,
+        folders: &[String],
+    ) -> Self {
+        let mut spellings = vec![scanned.to_owned()];
+        spellings.extend(local_drive(scanned, this_pc));
+        if let Some(found) = spellings
+            .last()
+            .filter(|s| !is_share(s))
+            .and_then(|s| real(s))
+        {
+            spellings.extend(local_drive(&found, this_pc));
+            spellings.push(found);
+        }
+        spellings
+            .iter()
+            .fold(Self::default(), |all, s| all.or(Self::new(s, folders)))
+    }
+
+    /// What `self` or `other` protects: two spellings of one scanned root, or two answers for it (the last lookup and
+    /// what was known before).
+    pub fn or(mut self, other: Self) -> Self {
+        for folder in other.folders {
+            if !self.folders.contains(&folder) {
+                self.folders.push(folder);
+            }
+        }
+        self.drive_root |= other.drive_root;
+        self
+    }
+}
+
+/// Whether `top`, a name right below a drive's root, is one Windows keeps there: a `$` name or [`AT_DRIVE_ROOT`] and
+/// [`LOCKED_AT_DRIVE_ROOT`], whatever its case.
+fn is_root_item(top: &str) -> bool {
+    top.starts_with('$')
+        || AT_DRIVE_ROOT
+            .iter()
+            .chain(&LOCKED_AT_DRIVE_ROOT)
+            .any(|n| same_name(top, n))
 }
 
 /// Whether entry `i` is a system item: one of Windows' folders or inside one, or at a drive's root a file or folder
@@ -49,14 +108,7 @@ pub fn is_protected(tree: &Tree, i: u32, places: &SystemPlaces) -> bool {
 /// the tree does not hold (the item a move would replace, the folder it would merge into).
 pub fn is_protected_at(names: &[&str], places: &SystemPlaces) -> bool {
     places.folders.iter().any(|f| starts_with(names, f))
-        || places.drive_root
-            && names.first().is_some_and(|top| {
-                top.starts_with('$')
-                    || AT_DRIVE_ROOT
-                        .iter()
-                        .chain(&LOCKED_AT_DRIVE_ROOT)
-                        .any(|n| same_name(top, n))
-            })
+        || places.drive_root && names.first().is_some_and(|top| is_root_item(top))
 }
 
 /// Whether entry `i` is one of the files Windows keeps open at a drive's root ([`LOCKED_AT_DRIVE_ROOT`]): `places` of
@@ -193,6 +245,89 @@ mod tests {
         let (t, named) = drive();
         let found = protected(&t, &windows_places(r"D:\Backup"), &named);
         assert!(found.is_empty(), "nothing of C: in D:\\Backup: {found:?}");
+    }
+
+    #[test]
+    fn a_folder_tab_inside_a_drive_roots_windows_item_is_all_system() {
+        let (t, named) = drive();
+        for scanned in [
+            r"C:\Recovery",
+            r"c:\$Recycle.Bin\S-1-5-21",
+            r"\\?\C:\System Volume Information",
+            r"E:\boot",
+        ] {
+            let places = windows_places(scanned);
+            assert!(
+                named.iter().all(|&(_, i)| is_protected(&t, i, &places)),
+                "everything in {scanned} is a system item"
+            );
+        }
+        for scanned in [r"C:\Users", r"D:\Backup\Recovery"] {
+            let found = protected(&t, &windows_places(scanned), &named);
+            assert!(found.is_empty(), "{scanned} is the user's: {found:?}");
+        }
+    }
+
+    #[test]
+    fn an_administrative_share_is_a_drive_root() {
+        let (t, named) = drive();
+        let found = protected(&t, &windows_places(r"\\server\C$\"), &named);
+        for name in ["pagefile.sys", "$MFT", "$Extend", "Recovery"] {
+            assert!(
+                found.contains(&name),
+                "{name} at the share's root: {found:?}"
+            );
+        }
+        let share = protected(&t, &windows_places(r"\\server\share"), &named);
+        assert!(share.is_empty(), "a share is no drive's root: {share:?}");
+    }
+
+    /// `real` as Windows would answer for a short name, a `subst` drive, a drive mapped to this PC's own share and a
+    /// mapped drive.
+    fn real(path: &str) -> Option<String> {
+        match path {
+            r"C:\PROGRA~1" => Some(r"C:\Program Files".into()),
+            r"S:\" => Some(r"C:\Windows".into()),
+            r"Y:\" => Some(r"\\localhost\C$\Windows".into()),
+            r"Z:\" => Some(r"\\server\share".into()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn every_spelling_of_a_root_finds_windows_folders() {
+        let (t, named) = drive();
+        let folders = [r"C:\Windows".to_owned(), r"\\?\C:\Program Files".to_owned()];
+        for scanned in [
+            r"C:\PROGRA~1",
+            r"S:\",
+            r"Y:\",
+            r"\\localhost\C$\Windows",
+            r"\\?\UNC\MyPc\c$\program files\App",
+            r"\\127.0.0.1\C$\PROGRA~1",
+        ] {
+            let places = SystemPlaces::spelled(scanned, "mypc", real, &folders);
+            assert!(
+                named.iter().all(|&(_, i)| is_protected(&t, i, &places)),
+                "everything in {scanned} is a system item"
+            );
+        }
+        let elsewhere = SystemPlaces::spelled(r"\\other\C$\Windows", "mypc", real, &folders);
+        let found = protected(&t, &elsewhere, &named);
+        assert!(
+            found.is_empty(),
+            "another PC's folders are not this PC's: {found:?}"
+        );
+    }
+
+    #[test]
+    fn a_drive_spelled_as_a_share_keeps_its_root_names() {
+        let (t, named) = drive();
+        let places = SystemPlaces::spelled(r"Z:\", "mypc", real, &[]);
+        let found = protected(&t, &places, &named);
+        for name in ["pagefile.sys", "$MFT", "Recovery"] {
+            assert!(found.contains(&name), "{name} at Z:'s root: {found:?}");
+        }
     }
 
     #[test]

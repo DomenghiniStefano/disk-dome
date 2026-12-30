@@ -51,6 +51,44 @@ pub(crate) fn names_of(path: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The names this PC answers to as a share's server, besides its own name.
+const THIS_PC: [&str; 2] = ["localhost", "127.0.0.1"];
+
+/// The drive letter of an administrative share's name (`C$`), which is that drive's root.
+fn admin_share_letter(share: &str) -> Option<&str> {
+    share
+        .strip_suffix('$')
+        .filter(|letter| letter.len() == 1 && letter.as_bytes()[0].is_ascii_alphabetic())
+}
+
+/// How many of `path`'s names make its drive's root: 1 for `C:\…` (`\\?\C:\…`, `\\.\C:\…`), 2 for a drive's
+/// administrative share (`\\server\C$\…`); `None` off a drive (another share, `/home`).
+pub(crate) fn drive_depth(path: &str) -> Option<usize> {
+    let names = names_of(path);
+    if names.first().is_some_and(|n| n.ends_with(':')) {
+        Some(1)
+    } else {
+        (is_share(path)
+            && names
+                .get(1)
+                .is_some_and(|s| admin_share_letter(s).is_some()))
+        .then_some(2)
+    }
+}
+
+/// `path` on this PC's administrative share of a drive (`\\localhost\C$\x`, `\\?\UNC\127.0.0.1\C$\x`, or with
+/// `this_pc`, this PC's name) as that drive's path (`C:\x`); `None` for any other path.
+pub(crate) fn local_drive(path: &str, this_pc: &str) -> Option<String> {
+    if !is_share(path) {
+        return None;
+    }
+    let names = names_of(path);
+    let host = names.first()?;
+    let letter = admin_share_letter(names.get(1)?)?;
+    let local = same_name(host, this_pc) || THIS_PC.iter().any(|h| same_name(host, h));
+    local.then(|| format!("{letter}:\\{}", names[2..].join("\\")))
+}
+
 /// Whether `names` begins with every name of `prefix`.
 pub(crate) fn starts_with(names: &[impl AsRef<str>], prefix: &[impl AsRef<str>]) -> bool {
     prefix.len() <= names.len()
@@ -92,7 +130,27 @@ pub fn find(tree: &Tree, names: &[String]) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_share, names_of};
+    use super::{is_share, local_drive, names_of};
+
+    #[test]
+    fn this_pcs_administrative_share_is_its_drive() {
+        for (path, drive) in [
+            (r"\\localhost\C$\Program Files", r"C:\Program Files"),
+            (r"\\?\UNC\127.0.0.1\d$", r"d:\"),
+            (r"\\MyPc\c$\Windows\System32", r"c:\Windows\System32"),
+        ] {
+            assert_eq!(local_drive(path, "mypc").as_deref(), Some(drive), "{path}");
+        }
+        for path in [
+            r"\\other\C$\Windows",
+            r"\\localhost\share\Windows",
+            r"\\localhost\CD$",
+            r"C:\Windows",
+            r"\\?\C:\Windows",
+        ] {
+            assert_eq!(local_drive(path, "mypc"), None, "{path}");
+        }
+    }
 
     #[test]
     fn a_verbatim_share_path_names_the_share() {

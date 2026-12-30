@@ -782,7 +782,10 @@ its tooltip.
    the button reads «Continue» and a second dialog follows: title «Delete system files?», only the system items
    listed, «Delete system files» (`danger`), «Cancel» (default). For `pagefile.sys` and `hiberfil.sys` the
    dialog says they are usually locked while Windows runs and points to Windows' own settings (virtual memory,
-   hibernation) to shrink them.
+   hibernation) to shrink them. A system item is known by its place on the volume, however the scanned root is
+   spelled: a folder tab opened inside one (`C:\Recovery`, `C:\$Recycle.Bin`) is all system items, a drive's
+   administrative share (`\\server\C$`) is that drive's root, and a short name, a link, a `subst` drive or this PC's
+   own share (`\\localhost\C$`) into Windows' folders counts.
 4. **Selected items hidden by filters or the search** (§ 6.1, owner, 2026-11-25): as system items, they are
    **left out** unless included. A neutral InfoBar (`filter` icon) under the list: «"docker_data.vhdx" (48.5 GB) is
    selected but hidden by the filters: it is left out, unless you include it.», and a checkbox «Include the hidden

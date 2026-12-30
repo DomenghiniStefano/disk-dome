@@ -489,6 +489,8 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
     let sender = shared.sender.clone();
     let worker_progress = progress;
     std::thread::spawn(move || {
+        // Here, not on the interface's thread: it opens the root; the tree is shown only after this worker sends.
+        diskdome_platform::places::resolve_system_places(&root.display().to_string());
         let walked =
             |progress: &ScanProgress| walk(&root, progress).map(Walked::of).map_err(Failure::Walk);
         let result = match read {
