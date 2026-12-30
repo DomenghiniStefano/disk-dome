@@ -32,6 +32,7 @@ use windows_sys::Win32::System::RestartManager::{
 };
 
 use super::FileError;
+use crate::wide::{from_wide_nul, nul_terminated};
 
 const VERBATIM: &str = r"\\?\";
 const VERBATIM_UNC: &str = r"\\?\UNC\";
@@ -47,7 +48,7 @@ const SHARE_ALL: u32 = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 const LONGEST_PATH: usize = 32_768;
 /// A reparse tag with this bit names another place (a symlink, a junction, a mount point): never gone through
 /// (`IsReparseTagNameSurrogate`, winnt.h). Other reparse points (OneDrive's placeholders) hold their own content.
-const NAME_SURROGATE: u32 = 0x2000_0000;
+pub(crate) const NAME_SURROGATE: u32 = 0x2000_0000;
 /// No `MOVEFILE_REPLACE_EXISTING`: a move never overwrites. No `MOVEFILE_COPY_ALLOWED`: it never copies and deletes
 /// behind our back, so another volume answers `ERROR_NOT_SAME_DEVICE`.
 const MOVE_ONLY: u32 = 0;
@@ -183,7 +184,7 @@ fn starts_with(units: &[u16], prefix: &str) -> bool {
 }
 
 /// `path` in the long form Windows takes past 260 characters (`\\?\C:\…`, `\\?\UNC\server\share\…`), NUL-terminated.
-pub(super) fn long_path(path: &Path) -> Result<Vec<u16>, FileError> {
+pub(crate) fn long_path(path: &Path) -> Result<Vec<u16>, FileError> {
     if !well_formed(path) {
         return Err(invalid());
     }
@@ -235,10 +236,6 @@ pub(super) fn same_path(a: &Path, b: &Path) -> bool {
             .to_lowercase()
     };
     text(a) == text(b)
-}
-
-pub(crate) fn nul_terminated(units: &[u16]) -> Vec<u16> {
-    units.iter().copied().chain(once(0)).collect()
 }
 
 /// The last error of this thread.
@@ -450,7 +447,7 @@ pub(super) fn io_error(e: &io::Error, path: &Path) -> FileError {
 /// The bytes this user may still write on the volume of `path`'s folder; 0 when Windows cannot say.
 pub(super) fn free_to_user(path: &Path) -> u64 {
     path.parent()
-        .and_then(|folder| crate::volume_space(&plain(folder).to_string_lossy()))
+        .and_then(|folder| crate::volumes::volume_space(&plain(folder).to_string_lossy()))
         .map_or(0, |space| space.free_to_user)
 }
 
@@ -496,7 +493,5 @@ fn session_holder(session: u32, path: &Path) -> Option<String> {
     if listed != ERROR_SUCCESS || count == 0 {
         return None;
     }
-    let name = &apps.first()?.strAppName;
-    let len = name.iter().position(|&c| c == 0).unwrap_or(name.len());
-    Some(String::from_utf16_lossy(&name[..len])).filter(|name| !name.is_empty())
+    Some(from_wide_nul(&apps.first()?.strAppName)).filter(|name| !name.is_empty())
 }

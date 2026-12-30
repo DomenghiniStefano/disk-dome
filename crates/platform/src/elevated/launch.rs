@@ -11,7 +11,6 @@ pub use stub::{Scanner, random_name_bits};
 #[cfg(windows)]
 mod imp {
     use std::ffi::OsString;
-    use std::os::windows::ffi::OsStrExt;
     use std::path::{Component, Path, PathBuf, Prefix};
     use std::ptr::null_mut;
     use std::time::Duration;
@@ -33,6 +32,7 @@ mod imp {
     use crate::com::Com;
     use crate::elevated::ElevatedError;
     use crate::elevated::protected::executable;
+    use crate::wide::wide;
 
     const SCANNER_EXE: &str = "diskdome-scanner.exe";
     const NAME_BITS: usize = 16;
@@ -42,10 +42,6 @@ mod imp {
     /// The running scanner's process, closed on drop.
     pub struct Scanner {
         process: HANDLE,
-    }
-
-    fn wide(s: &std::ffi::OsStr) -> Vec<u16> {
-        s.encode_wide().chain(std::iter::once(0)).collect()
     }
 
     /// The scanner beside the executable the protected-folder check approved: the same resolved value, never a fresh
@@ -85,9 +81,9 @@ mod imp {
             if !exe.is_file() {
                 return Err(ElevatedError::ScannerMissing);
             }
-            let file = wide(exe.as_os_str());
-            let parameters = wide(parameters.as_ref());
-            let verb = wide("runas".as_ref());
+            let file = wide(&exe);
+            let parameters = wide(parameters);
+            let verb = wide("runas");
             // ShellExecuteExW may hand the verb to a shell extension, which needs COM on this thread (MSDN).
             let _com = Com::join();
             let mut info = SHELLEXECUTEINFOW {

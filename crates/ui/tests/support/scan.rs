@@ -16,8 +16,8 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use diskdome_core::{ScanProgress, Summary, Tree};
-use diskdome_platform::VolumeSpace;
 use diskdome_platform::elevated::{ElevatedError, Owner};
+use diskdome_platform::volumes::VolumeSpace;
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use diskdome_ui::generated::{Drive, DriveScanState, DrivesApi, MainWindow};

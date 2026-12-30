@@ -80,11 +80,11 @@ pub use stub::Mapping;
 
 #[cfg(windows)]
 mod imp {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::ptr::null_mut;
 
     use windows_sys::Win32::Foundation::{
-        CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HLOCAL, INVALID_HANDLE_VALUE,
-        LocalFree,
+        ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HLOCAL, INVALID_HANDLE_VALUE, LocalFree,
     };
     use windows_sys::Win32::Security::Authorization::{
         ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
@@ -108,10 +108,12 @@ mod imp {
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     use super::{Access, Label, MapError, descriptor};
+    use crate::wide::wide;
 
     /// A mapped view of a named mapping, unmapped and closed on drop.
     pub struct Mapping {
-        handle: HANDLE,
+        /// Held only so the mapping closes when it drops, after `Drop::drop` has unmapped the view.
+        _handle: OwnedHandle,
         view: *mut u8,
         len: usize,
     }
@@ -121,10 +123,6 @@ mod imp {
             Access::Read => FILE_MAP_READ,
             Access::ReadWrite => FILE_MAP_READ | FILE_MAP_WRITE,
         }
-    }
-
-    fn wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
     /// Memory Windows allocated for us with `LocalAlloc`, freed on drop.
@@ -144,22 +142,31 @@ mod imp {
 
     impl User {
         pub(crate) fn current() -> Result<Self, MapError> {
-            let mut token: HANDLE = null_mut();
-            // SAFETY: the pseudo-handle of the current process; `token` receives a handle closed below.
-            if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+            let mut raw: HANDLE = null_mut();
+            // SAFETY: the pseudo-handle of the current process; `raw` receives a handle owned below.
+            if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut raw) } == 0 {
                 return Err(MapError::Os);
             }
+            // SAFETY: the token handle came from OpenProcessToken, is open, and is closed once, on drop.
+            let token = unsafe { OwnedHandle::from_raw_handle(raw) };
             let mut needed = 0u32;
             // SAFETY: a size query: no buffer, `needed` receives the size.
-            unsafe { GetTokenInformation(token, TokenUser, null_mut(), 0, &mut needed) };
+            unsafe {
+                GetTokenInformation(token.as_raw_handle(), TokenUser, null_mut(), 0, &mut needed)
+            };
             let mut buf = vec![0u64; (needed as usize).div_ceil(size_of::<u64>()).max(1)];
             let len = u32::try_from(buf.len() * size_of::<u64>()).unwrap_or(u32::MAX);
             // SAFETY: `buf` holds `len` bytes, aligned for `TOKEN_USER`.
             let ok = unsafe {
-                GetTokenInformation(token, TokenUser, buf.as_mut_ptr().cast(), len, &mut needed)
+                GetTokenInformation(
+                    token.as_raw_handle(),
+                    TokenUser,
+                    buf.as_mut_ptr().cast(),
+                    len,
+                    &mut needed,
+                )
             };
-            // SAFETY: the token handle came from OpenProcessToken and is closed once.
-            unsafe { CloseHandle(token) };
+            drop(token);
             if ok == 0 || (needed as usize) < size_of::<TOKEN_USER>() {
                 return Err(MapError::Os);
             }
@@ -193,7 +200,7 @@ mod imp {
         /// A new mapping of `len` bytes named `name`, owned by this user, open to this user only, labelled `label`.
         pub fn create(name: &str, len: usize, label: Label) -> Result<Self, MapError> {
             let sid = User::current()?.sid_string()?;
-            let sddl = wide(&descriptor(&sid, label));
+            let sddl = wide(descriptor(&sid, label));
             let mut sd: PSECURITY_DESCRIPTOR = null_mut();
             // SAFETY: `sddl` is NUL-terminated; `sd` receives a descriptor freed by `Local`.
             let ok = unsafe {
@@ -230,9 +237,10 @@ mod imp {
                 return Err(MapError::Os);
             }
             // SAFETY: read right after the call that set it.
-            if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-                // SAFETY: the handle came from CreateFileMappingW and is closed once.
-                unsafe { CloseHandle(handle) };
+            let existed = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
+            // SAFETY: the handle came from CreateFileMappingW, is open, and is closed once, on drop.
+            let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+            if existed {
                 return Err(MapError::Exists);
             }
             Self::map(handle, Access::ReadWrite)
@@ -247,20 +255,16 @@ mod imp {
             if handle.is_null() {
                 return Err(MapError::NotFound);
             }
-            match opened_as_expected(handle, label) {
-                Ok(()) => Self::map(handle, access),
-                Err(error) => {
-                    // SAFETY: the handle came from OpenFileMappingW and is closed once.
-                    unsafe { CloseHandle(handle) };
-                    Err(error)
-                }
-            }
+            // SAFETY: the handle came from OpenFileMappingW, is open, and is closed once, on drop.
+            let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+            opened_as_expected(handle.as_raw_handle(), label)?;
+            Self::map(handle, access)
         }
 
         /// Maps the whole of `handle`'s mapping, taking the handle (closed on failure).
-        fn map(handle: HANDLE, access: Access) -> Result<Self, MapError> {
+        fn map(handle: OwnedHandle, access: Access) -> Result<Self, MapError> {
             // SAFETY: a mapping handle; 0 bytes maps all of it.
-            let view = unsafe { MapViewOfFile(handle, rights(access), 0, 0, 0) };
+            let view = unsafe { MapViewOfFile(handle.as_raw_handle(), rights(access), 0, 0, 0) };
             // SAFETY: plain-old-data structure, zero is a valid value.
             let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
             // SAFETY: `info` is the structure of the size passed; a null address only fails the query.
@@ -271,7 +275,7 @@ mod imp {
             // Only committed pages may be read: a reserved-only section (`SEC_RESERVE`) would fault on the first read.
             let usable = queried && info.State == MEM_COMMIT;
             let mapping = Self {
-                handle,
+                _handle: handle,
                 view: view.Value.cast(),
                 len: if usable { info.RegionSize } else { 0 },
             };
@@ -314,8 +318,7 @@ mod imp {
                     })
                 };
             }
-            // SAFETY: the handle came from CreateFileMappingW or OpenFileMappingW and is closed once.
-            unsafe { CloseHandle(self.handle) };
+            // The handle is closed after this, when its field drops.
         }
     }
 

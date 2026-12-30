@@ -1,7 +1,61 @@
 //! The volumes of this PC as File Explorer's «This PC» lists them (`docs/screens.md` § 6.16: Windows is the source of
-//! the drives, their names, type and space). Structured data only: the interface words it.
+//! the drives, their names, type and space), a volume's space and its serial number. Structured data only: the
+//! interface words it.
 
-use crate::VolumeSpace;
+/// A volume's space as Windows reports it (`docs/screens.md` § 4.4: the map's free block, the drive tabs).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct VolumeSpace {
+    /// The volume's size.
+    pub capacity: u64,
+    /// Free bytes on the volume: what the map shows as free space.
+    pub free: u64,
+    /// Free bytes this user may still write: less than `free` under a disk quota, said in the tooltip.
+    pub free_to_user: u64,
+}
+
+impl VolumeSpace {
+    /// A disk quota leaves this user less room than the volume has.
+    pub fn quota_limited(&self) -> bool {
+        self.free_to_user < self.free
+    }
+}
+
+/// The space of the volume holding `path` (a drive root, a folder, a `\\server\share\`), with the user's own
+/// rights. `None` when Windows cannot answer (no such path, no access).
+#[cfg(windows)]
+pub fn volume_space(path: &str) -> Option<VolumeSpace> {
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+    let wide = crate::wide::wide(path);
+    let (mut free_to_user, mut capacity, mut free) = (0u64, 0u64, 0u64);
+    // SAFETY: `wide` is NUL-terminated and outlives the call; the three outputs are local `u64`s.
+    let ok =
+        unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free_to_user, &mut capacity, &mut free) };
+    (ok != 0).then_some(VolumeSpace {
+        capacity,
+        free,
+        free_to_user,
+    })
+}
+
+/// A volume's space: not implemented on this platform yet.
+#[cfg(not(windows))]
+pub fn volume_space(_path: &str) -> Option<VolumeSpace> {
+    None
+}
+
+/// The serial number of the volume whose root is `root` («C:\», «\\server\share\»), with the user's own rights;
+/// `None` when Windows cannot answer.
+#[cfg(windows)]
+pub fn volume_serial(root: &str) -> Option<u32> {
+    imp::information(&crate::wide::wide(root)).map(|information| information.serial)
+}
+
+/// A volume's serial number: not implemented on this platform yet.
+#[cfg(not(windows))]
+pub fn volume_serial(_root: &str) -> Option<u32> {
+    None
+}
 
 /// What a volume is, as the interface shows it: its icon, and whether it gets a drive tab of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +110,7 @@ mod imp {
 
     use super::{Volume, VolumeKind};
     use crate::com::Com;
+    use crate::wide::{NAME_LEN, from_wide_nul, wide};
 
     // `GetDriveTypeW`'s answers (WinBase.h). Written here because windows-sys keeps them behind a feature
     // (`Win32_System_WindowsProgramming`) that nothing else needs.
@@ -64,8 +119,6 @@ mod imp {
     const DRIVE_REMOTE: u32 = 4;
     const DRIVE_CDROM: u32 = 5;
     const DRIVE_RAMDISK: u32 = 6;
-    /// A volume label's and a file system name's buffer: `MAX_PATH + 1`, as `GetVolumeInformationW` asks.
-    const NAME_LEN: usize = 261;
     /// The letters a drive can have.
     const LETTERS: u32 = 26;
 
@@ -111,48 +164,54 @@ mod imp {
         }
     }
 
-    fn wide(text: &str) -> Vec<u16> {
-        text.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-
-    /// A NUL-terminated UTF-16 buffer as text.
-    fn text(buffer: &[u16]) -> String {
-        let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
-        String::from_utf16_lossy(&buffer[..end])
-    }
-
     fn volume(letter: char, system: &str) -> Option<Volume> {
         let name = format!("{letter}:");
         let root = format!("{name}\\");
         let root_wide = wide(&root);
         // SAFETY: `root_wide` is NUL-terminated and outlives the call.
         let kind = kind(unsafe { GetDriveTypeW(root_wide.as_ptr()) })?;
-        let mut label_buffer = [0u16; NAME_LEN];
+        let information = information(&root_wide)?;
+        Some(Volume {
+            kind,
+            label: shell_label(&root_wide, &name).unwrap_or(information.label),
+            file_system: information.file_system,
+            space: super::volume_space(&root),
+            system: name.eq_ignore_ascii_case(system),
+            name,
+        })
+    }
+
+    /// What `GetVolumeInformationW` tells of a volume.
+    pub(super) struct Information {
+        label: String,
+        file_system: String,
+        pub(super) serial: u32,
+    }
+
+    /// The label, file system and serial of the volume whose root is `root` (NUL-terminated), with the user's own
+    /// rights; `None` when Windows cannot answer.
+    pub(super) fn information(root: &[u16]) -> Option<Information> {
+        let mut label = [0u16; NAME_LEN];
         let mut file_system = [0u16; NAME_LEN];
-        // SAFETY: `root_wide` is NUL-terminated; the two buffers are `NAME_LEN` long, as passed; the outputs not
-        // wanted are null, which the function accepts.
+        let mut serial = 0u32;
+        // SAFETY: `root` is NUL-terminated; the two buffers are `NAME_LEN` long, as passed; `serial` is a local `u32`;
+        // the outputs not wanted are null, which the function accepts.
         let read = unsafe {
             GetVolumeInformationW(
-                root_wide.as_ptr(),
-                label_buffer.as_mut_ptr(),
+                root.as_ptr(),
+                label.as_mut_ptr(),
                 NAME_LEN as u32,
-                null_mut(),
+                &mut serial,
                 null_mut(),
                 null_mut(),
                 file_system.as_mut_ptr(),
                 NAME_LEN as u32,
             ) != 0
         };
-        if !read {
-            return None;
-        }
-        Some(Volume {
-            kind,
-            label: shell_label(&root_wide, &name).unwrap_or_else(|| text(&label_buffer)),
-            file_system: text(&file_system),
-            space: crate::volume_space(&root),
-            system: name.eq_ignore_ascii_case(system),
-            name,
+        read.then(|| Information {
+            label: from_wide_nul(&label),
+            file_system: from_wide_nul(&file_system),
+            serial,
         })
     }
 
@@ -170,7 +229,7 @@ mod imp {
                 SHGFI_DISPLAYNAME,
             ) != 0
         };
-        answered.then(|| label(&text(&info.szDisplayName), name))
+        answered.then(|| label(&from_wide_nul(&info.szDisplayName), name))
     }
 
     #[cfg(test)]
@@ -221,6 +280,41 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn volume_space_is_consistent_on_windows() {
+        let here = std::env::current_dir().expect("a working directory");
+        let space = super::volume_space(&here.to_string_lossy());
+        if cfg!(windows) {
+            let s = space.expect("available on Windows");
+            assert!(s.capacity > 0, "a volume has a size");
+            assert!(s.free <= s.capacity, "free within the capacity: {s:?}");
+            assert!(
+                s.free_to_user <= s.free,
+                "the user's share within the free space: {s:?}"
+            );
+        }
+        let missing = here.join("no-such-folder-for-diskdome");
+        assert!(
+            super::volume_space(&missing.to_string_lossy()).is_none(),
+            "no answer for a missing folder"
+        );
+    }
+
+    #[test]
+    fn a_quota_shows_as_less_room_for_the_user() {
+        let open = super::VolumeSpace {
+            capacity: 100,
+            free: 40,
+            free_to_user: 40,
+        };
+        let quota = super::VolumeSpace {
+            free_to_user: 10,
+            ..open
+        };
+        assert!(!open.quota_limited());
+        assert!(quota.quota_limited());
+    }
+
     /// The real call, on this PC: Windows runs from a fixed drive, which has a file system and a size.
     #[test]
     fn the_system_drive_is_listed_on_windows() {

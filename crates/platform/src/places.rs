@@ -1,10 +1,64 @@
 //! The folders the system items and Clean-up's groups are found by (`docs/screens.md` § 6.4 point 3, § 6.8): Windows'
 //! own folders, the user's Temp and Downloads, and the user's folders Clean-up must never take for either, from
 //! `SHGetKnownFolderPath`. Each path is resolved to its long form (`STEFA~1` names, links) so it matches the scanned
-//! tree's names.
+//! tree's names. Also the local application data, where the settings and the scan summaries go.
+
+use std::path::PathBuf;
 
 use diskdome_core::cleanup::UserPlaces;
 use diskdome_core::protected::SystemPlaces;
+
+/// `%LOCALAPPDATA%` from the known folder, not the environment variable a parent process could set.
+#[cfg(windows)]
+pub fn local_app_data() -> Option<PathBuf> {
+    known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData)
+}
+
+/// The local application data: not implemented on this platform yet.
+#[cfg(not(windows))]
+pub fn local_app_data() -> Option<PathBuf> {
+    None
+}
+
+/// A Windows known folder's path (`SHGetKnownFolderPath`), `None` when Windows cannot say.
+#[cfg(windows)]
+pub(crate) fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
+    use std::ptr::null_mut;
+
+    use windows_sys::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+
+    let mut path = null_mut();
+    // SAFETY: a known folder id; `path` receives a NUL-terminated string, taken and freed below even on failure.
+    let result = unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT as u32, null_mut(), &mut path) };
+    // SAFETY: null or the string SHGetKnownFolderPath allocated for the caller, taken once.
+    let folder = unsafe { take_co_task_path(path) };
+    folder.filter(|_| result >= 0)
+}
+
+/// The path in a NUL-terminated string a Windows call allocated for the caller (`CoTaskMemAlloc`), which is freed here;
+/// `None` for a null pointer.
+///
+/// # Safety
+/// `text` is null or a NUL-terminated string from `CoTaskMemAlloc` that nothing else frees or uses afterwards.
+#[cfg(windows)]
+pub(crate) unsafe fn take_co_task_path(text: windows_sys::core::PWSTR) -> Option<PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+
+    let path = (!text.is_null()).then(|| {
+        // SAFETY: `text` is NUL-terminated (the caller's promise).
+        let len = (0..).take_while(|&i| unsafe { *text.add(i) } != 0).count();
+        // SAFETY: `len` characters before the NUL.
+        PathBuf::from(OsString::from_wide(unsafe {
+            std::slice::from_raw_parts(text, len)
+        }))
+    });
+    // SAFETY: allocated with CoTaskMemAlloc for the caller, freed once; null is allowed.
+    unsafe { CoTaskMemFree(text.cast()) };
+    path
+}
 
 /// Windows' own folders as seen from a scan of `scanned` (a drive root `C:\` or a folder).
 #[cfg(windows)]
@@ -58,10 +112,7 @@ pub fn user_places(scanned: &str) -> UserPlaces {
 /// The known folders Windows can name, each in its long form.
 #[cfg(windows)]
 fn known(ids: &[windows_sys::core::GUID]) -> Vec<String> {
-    ids.iter()
-        .filter_map(crate::known_folder)
-        .map(long)
-        .collect()
+    ids.iter().filter_map(known_folder).map(long).collect()
 }
 
 /// `path` with its long names and links resolved, as the scan sees it; as given when Windows cannot resolve it.

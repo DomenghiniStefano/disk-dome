@@ -2,13 +2,13 @@
 //! (`docs/architecture.md` › Administrator rights). Pure Rust: the block is atomics laid out in C order, so the same
 //! code reads it in shared memory and, in the tests, in an ordinary allocation.
 
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use diskdome_core::ScanProgress;
 
 const MAGIC: u32 = u32::from_le_bytes(*b"DDsc");
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 /// A hand-over object's name: this prefix and 128 random bits in hexadecimal, in the session's own namespace.
 const NAME_PREFIX: &str = r"Local\DiskDome-";
 /// How long the scanner keeps going while the interface's heartbeat stands still: the interface beats every 50 ms,
@@ -37,7 +37,14 @@ pub enum Status {
     Stopped = 2,
     NotNtfs = 3,
     NotAdmin = 4,
+    /// An OS call failed, its error code in [`Control::os_error`]; or the tree could not be handed over (code 0).
     Failed = 5,
+    /// The `$MFT` layout is not what was expected.
+    BadMft = 6,
+    /// Memory for the scan's buffers could not be allocated.
+    OutOfMemory = 7,
+    /// Reading a volume's `$MFT` is not available on this platform.
+    Unsupported = 8,
 }
 
 impl Status {
@@ -49,9 +56,20 @@ impl Status {
             3 => Some(Status::NotNtfs),
             4 => Some(Status::NotAdmin),
             5 => Some(Status::Failed),
+            6 => Some(Status::BadMft),
+            7 => Some(Status::OutOfMemory),
+            8 => Some(Status::Unsupported),
             _ => None,
         }
     }
+}
+
+/// How a scan ended without a tree, as the scanner tells the interface: codes only, never the OS message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScanEnd {
+    pub status: Status,
+    /// The failed OS call's error code with [`Status::Failed`], 0 otherwise.
+    pub os_error: i32,
 }
 
 /// The shared block. The interface creates it and calls [`Control::start`]; the scanner checks
@@ -62,6 +80,8 @@ pub struct Control {
     magic: AtomicU32,
     version: AtomicU32,
     status: AtomicU32,
+    /// Scanner → interface: see [`ScanEnd::os_error`].
+    os_error: AtomicI32,
     /// Interface → scanner: non-zero asks the scan to stop.
     stop: AtomicU32,
     /// Interface → scanner: non-zero once the interface holds the tree's mapping, so the scanner may exit.
@@ -140,9 +160,21 @@ impl Control {
         self.status.store(status as u32, Ordering::Release);
     }
 
+    /// Scanner: the scan ended without a tree; the error code is stored before the status that publishes it.
+    pub fn end(&self, end: ScanEnd) {
+        self.os_error.store(end.os_error, Ordering::Relaxed);
+        self.finish(end.status);
+    }
+
     /// Interface: where the scan stands; `None` for a code no scanner writes.
     pub fn status(&self) -> Option<Status> {
         Status::from_code(self.status.load(Ordering::Acquire))
+    }
+
+    /// Interface: the OS error code of a scan that ended [`Status::Failed`], 0 when it has none. Read after
+    /// [`Control::status`], which makes it visible.
+    pub fn os_error(&self) -> i32 {
+        self.os_error.load(Ordering::Relaxed)
     }
 
     /// Interface: it holds the tree's mapping.
@@ -244,8 +276,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        Control, HEARTBEAT_TIMEOUT, Pulse, ScannerArgs, Seen, Status, VERSION, handover_name,
-        parse_args, scanner_parameters, tree_name,
+        Control, HEARTBEAT_TIMEOUT, Pulse, ScanEnd, ScannerArgs, Seen, Status, VERSION,
+        handover_name, parse_args, scanner_parameters, tree_name,
     };
 
     fn args(list: &[&str]) -> Vec<String> {
@@ -354,6 +386,23 @@ mod tests {
         assert!(block.is_taken());
         block.status.store(99, std::sync::atomic::Ordering::Relaxed);
         assert_eq!(block.status(), None, "a code no scanner writes");
+    }
+
+    /// A failed scan tells the interface why, so the interface can log it: the kind, and an OS call's error code.
+    #[test]
+    fn a_failure_reaches_the_interface_with_its_code() {
+        let block = Control::default();
+        block.start();
+        block.end(ScanEnd {
+            status: Status::Failed,
+            os_error: 5,
+        });
+        assert_eq!(block.status(), Some(Status::Failed));
+        assert_eq!(block.os_error(), 5, "the OS call's error code");
+        for status in [Status::BadMft, Status::OutOfMemory, Status::Unsupported] {
+            block.finish(status);
+            assert_eq!(block.status(), Some(status), "each failure is told apart");
+        }
     }
 
     #[test]

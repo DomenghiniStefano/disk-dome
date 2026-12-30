@@ -13,7 +13,6 @@ use std::os::windows::ffi::OsStringExt;
 use std::os::windows::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::ptr::{null, null_mut};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, MAX_PATH};
 use windows_sys::Win32::Storage::FileSystem::{
@@ -32,7 +31,8 @@ use super::win;
 use super::{FileError, Recycled, check_name};
 use crate::com::Com;
 use crate::elevated::mapping::User;
-use crate::{FILETIME_STEPS_PER_SECOND, UNIX_FROM_1601};
+use crate::filetime::{self, STEPS_PER_SECOND};
+use crate::wide::{from_wide_nul, nul_terminated, wide};
 
 /// To the bin, with no progress or error window. No `FOF_NOCONFIRMATION`: it would also answer «Yes» to Windows'
 /// warning before an item it finds too large is deleted for good, so that question, and the delete confirmation when
@@ -63,9 +63,7 @@ const CONTENT_PREFIX: &str = "$R";
 /// A record is a few hundred bytes; anything larger named `$I…` is not one.
 const MAX_RECORD: u64 = 64 * 1024;
 /// The shell stamps the record with its own reading of the clock, a moment after ours.
-const CLOCK_SLACK: u64 = 2 * FILETIME_STEPS_PER_SECOND;
-/// A FILETIME step is 100 ns.
-const NANOS_PER_STEP: u64 = 100;
+const CLOCK_SLACK: u64 = 2 * STEPS_PER_SECOND;
 
 // The shell's own error codes, older than Win32's, which it still answers for some failures (`SHFileOperationW`).
 const DE_ACCESSDENIEDSRC: i32 = 0x78;
@@ -93,7 +91,7 @@ pub fn recycle(path: &Path) -> Result<Recycled, FileError> {
     if !fits_recycle_bin(path, 0) {
         return Err(FileError::TooLargeForBin);
     }
-    let since = filetime_now();
+    let since = filetime::now();
     let mut operation = SHFILEOPSTRUCTW {
         hwnd: null_mut(),
         wFunc: FO_DELETE,
@@ -144,7 +142,7 @@ pub fn recycle_bin_limit(path: &Path) -> Option<u64> {
     if policies("NoRecycleFiles").any(|on| on != 0) {
         return None;
     }
-    let root = win::nul_terminated(&volume_root(path)?);
+    let root = nul_terminated(&volume_root(path)?);
     // SAFETY: `root` is NUL-terminated and outlives the call.
     if unsafe { GetDriveTypeW(root.as_ptr()) } != DRIVE_FIXED {
         return None;
@@ -153,10 +151,8 @@ pub fn recycle_bin_limit(path: &Path) -> Option<u64> {
     if dword(HKEY_CURRENT_USER, &key, "NukeOnDelete").unwrap_or(0) != 0 {
         return None;
     }
-    let capacity = || {
-        crate::volume_space(&String::from_utf16_lossy(&root[..root.len() - 1]))
-            .map_or(0, |space| space.capacity)
-    };
+    let capacity =
+        || crate::volumes::volume_space(&from_wide_nul(&root)).map_or(0, |space| space.capacity);
     Some(
         match (
             policies("RecycleBinSize").next(),
@@ -259,15 +255,6 @@ fn shell_error(code: i32, path: &Path) -> FileError {
     }
 }
 
-/// Now, as a FILETIME.
-fn filetime_now() -> u64 {
-    let since_1970 = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    (since_1970.as_secs() + UNIX_FROM_1601) * FILETIME_STEPS_PER_SECOND
-        + u64::from(since_1970.subsec_nanos()) / NANOS_PER_STEP
-}
-
 /// The root of the volume the item `path` sits on (`C:\`, or the folder a volume is mounted in), with its final
 /// backslash. Read from the item's folder, links resolved: an item that is itself a junction would answer for the
 /// link, and a folder reached through a junction to another drive (a USB stick) is on that drive. A volume Windows
@@ -276,7 +263,7 @@ fn filetime_now() -> u64 {
 fn volume_root(path: &Path) -> Option<Vec<u16>> {
     let parent = path.parent()?;
     let folder = win::resolved(parent).unwrap_or_else(|_| parent.to_path_buf());
-    let plain = win::nul_terminated(&win::plain_units(&folder));
+    let plain = nul_terminated(&win::plain_units(&folder));
     // The root is never longer than the path, plus a backslash.
     let mut root = vec![0u16; plain.len() + 1];
     // SAFETY: `plain` is NUL-terminated; `root` holds the length passed.
@@ -296,20 +283,14 @@ fn bin_key(root: &[u16]) -> Option<Vec<u16>> {
     if !ok {
         return None;
     }
-    let len = name.iter().position(|&c| c == 0).unwrap_or(VOLUME_NAME_LEN);
-    let name = String::from_utf16_lossy(&name[..len]);
+    let name = from_wide_nul(&name);
     let guid = name.get(name.find('{')?..=name.find('}')?)?;
-    Some(
-        format!(r"{BIT_BUCKET}\{guid}")
-            .encode_utf16()
-            .chain([0])
-            .collect(),
-    )
+    Some(wide(format!(r"{BIT_BUCKET}\{guid}")))
 }
 
 /// A DWORD value of the key `key` (NUL-terminated) under `hive`, `None` when it is not there.
 fn dword(hive: HKEY, key: &[u16], value: &str) -> Option<u32> {
-    let value: Vec<u16> = value.encode_utf16().chain([0]).collect();
+    let value = wide(value);
     let mut data = 0u32;
     let mut size = size_of::<u32>() as u32;
     // SAFETY: both names are NUL-terminated; `data` holds the `size` bytes a DWORD needs; the type is not asked for.
@@ -329,7 +310,7 @@ fn dword(hive: HKEY, key: &[u16], value: &str) -> Option<u32> {
 
 /// The File Explorer policy `value` as set, the machine's first, then the user's.
 fn policies(value: &str) -> impl Iterator<Item = u32> {
-    let key: Vec<u16> = POLICIES.encode_utf16().chain([0]).collect();
+    let key = wide(POLICIES);
     POLICY_HIVES
         .into_iter()
         .filter_map(move |hive| dword(hive, &key, value))
@@ -395,7 +376,7 @@ fn record(info: &Path) -> Option<BinRecord> {
 /// A deletion time from `since` (a moment of slack for the shell's clock) up to now: a record dated later than now is
 /// not one Windows wrote for a delete.
 fn dated_since(deleted_at: u64, since: u64) -> bool {
-    (since.saturating_sub(CLOCK_SLACK)..=filetime_now() + CLOCK_SLACK).contains(&deleted_at)
+    (since.saturating_sub(CLOCK_SLACK)..=filetime::now() + CLOCK_SLACK).contains(&deleted_at)
 }
 
 /// The newest deletion time among the records of `original` in the bin folder `bin`, made from `since` up to now.
@@ -442,7 +423,7 @@ fn le_u32(bytes: &[u8], at: usize) -> Option<u32> {
 
 /// Tells File Explorer a folder changed, so an open window or the bin shows the restored item.
 fn notify_changed(folder: &Path) {
-    let wide = win::nul_terminated(&win::plain_units(folder));
+    let wide = nul_terminated(&win::plain_units(folder));
     // SAFETY: a NUL-terminated path, alive for the call, as SHCNF_PATHW asks; no second item.
     unsafe {
         SHChangeNotify(

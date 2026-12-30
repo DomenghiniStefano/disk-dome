@@ -71,7 +71,7 @@ pub fn pick_folder(_owner: Option<Owner>, _start: FolderStart<'_>) -> Option<Pat
 
 /// Windows' Save As over `owner`, opened on `suggested`'s folder with its name filled in, for a file of `kind`: the
 /// path chosen (its extension added when the user left it out; replacing a file was confirmed in the dialog), `None`
-/// when the user cancels.
+/// when the user cancels. Not called yet: it is § 6.18 Export's «Browse…», built with that dialog.
 #[cfg(windows)]
 pub fn pick_save_path(owner: Option<Owner>, suggested: &Path, kind: SaveKind) -> Option<PathBuf> {
     use windows_sys::Win32::UI::Shell::{
@@ -110,7 +110,6 @@ pub fn pick_save_path(
 #[cfg(windows)]
 mod win {
     use std::ffi::{OsStr, c_void};
-    use std::os::windows::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
     use std::ptr::{NonNull, null_mut};
 
@@ -124,7 +123,7 @@ mod win {
     use windows_sys::core::{GUID, HRESULT, PCWSTR, PWSTR};
 
     use crate::elevated::Owner;
-    use crate::file_ops::win::nul_terminated;
+    use crate::wide::wide;
 
     pub(super) const IID_FILE_OPEN_DIALOG: GUID =
         GUID::from_u128(0xd57c7288_d4ad_4768_be02_9d969532d960);
@@ -206,10 +205,6 @@ mod win {
         (result >= 0).then_some(())
     }
 
-    fn wide(text: &OsStr) -> Vec<u16> {
-        nul_terminated(&text.encode_wide().collect::<Vec<_>>())
-    }
-
     /// A shell item: a place in File Explorer.
     pub(super) struct Item(Object<ShellItemTable>);
 
@@ -254,7 +249,7 @@ mod win {
                 (self.0.table().get_display_name)(self.0.this(), SIGDN_FILESYSPATH, &mut name)
             };
             // SAFETY: null or the string the shell allocated for the caller, taken once.
-            let path = unsafe { crate::take_co_task_path(name) };
+            let path = unsafe { crate::places::take_co_task_path(name) };
             path.filter(|_| result >= 0)
         }
     }

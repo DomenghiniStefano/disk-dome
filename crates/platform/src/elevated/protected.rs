@@ -52,7 +52,7 @@ mod imp {
     pub fn program_files() -> Vec<PathBuf> {
         [FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86]
             .iter()
-            .filter_map(crate::known_folder)
+            .filter_map(crate::places::known_folder)
             .collect()
     }
 }

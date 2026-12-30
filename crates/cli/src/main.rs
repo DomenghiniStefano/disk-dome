@@ -418,7 +418,8 @@ fn cmd_summary(args: &Args) -> Result<(), String> {
         secs(start.elapsed()),
         walk.tree.len()
     );
-    let space = diskdome_platform::volume_space(&root).map(|space| (space.capacity, space.free));
+    let space =
+        diskdome_platform::volumes::volume_space(&root).map(|space| (space.capacity, space.free));
     summary::run(&walk.tree, space, out)
 }
 

@@ -9,7 +9,7 @@ use diskdome_core::{ScanProgress, Tree};
 
 use super::control::{
     self, Control, EXIT_BAD_ARGUMENTS, EXIT_CALLER_REJECTED, EXIT_NO_CONTROL, EXIT_OK, Pulse,
-    Status,
+    ScanEnd, Status,
 };
 use super::handover;
 use super::mapping::{Access, Label, MapError, Mapping};
@@ -24,7 +24,7 @@ const TAKEN_POLL: Duration = Duration::from_millis(10);
 /// Returns the process's exit code ([`control`]'s `EXIT_*`).
 pub fn serve(
     args: &[String],
-    scan: impl FnOnce(char, &ScanProgress) -> Result<Tree, Status>,
+    scan: impl FnOnce(char, &ScanProgress) -> Result<Tree, ScanEnd>,
 ) -> u8 {
     let Some(args) = control::parse_args(args) else {
         return EXIT_BAD_ARGUMENTS;
@@ -61,7 +61,7 @@ pub fn serve(
             }
             Err(_) => block.finish(Status::Failed),
         },
-        Err(status) => block.finish(status),
+        Err(end) => block.end(end),
     }
     EXIT_OK
 }

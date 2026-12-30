@@ -125,7 +125,6 @@ mod imp {
     use std::os::windows::io::AsRawHandle;
     use std::path::Path;
     use std::ptr::null_mut;
-    use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     use windows_sys::Win32::Foundation::ERROR_NO_MORE_FILES;
     use windows_sys::Win32::Storage::FileSystem::{
@@ -136,22 +135,16 @@ mod imp {
     };
 
     use super::{Item, ItemKind};
-    use crate::{FILETIME_STEPS_PER_SECOND, UNIX_FROM_1601};
+    use crate::file_ops::win::NAME_SURROGATE;
+    use crate::filetime::to_system_time;
+    use crate::wide::{NAME_LEN, from_wide_nul};
 
     /// The listing buffer, in `u64`s so the records' 8-byte fields are aligned: 64 KiB, the most one call returns
     /// over SMB, many items per call on a local drive.
     const BUFFER_WORDS: usize = 64 * 1024 / size_of::<u64>();
     /// Where a record's name starts: the fixed part before it.
     const NAME_AT: usize = offset_of!(FILE_ID_EXTD_DIR_INFO, FileName);
-    /// A reparse tag with this bit names another place (a symlink, a junction, a mount point): the walk lists it and
-    /// does not follow it, as `std::fs::FileType::is_symlink` (`IsReparseTagNameSurrogate`, winnt.h).
-    const NAME_SURROGATE: u32 = 0x2000_0000;
-    /// An NTFS file id: the record number in the low 48 bits, its sequence number above.
-    const RECORD_MASK: u64 = 0x0000_FFFF_FFFF_FFFF;
-    /// A file system name's buffer: `MAX_PATH + 1`, as `GetVolumeInformationByHandleW` asks.
-    const NAME_LEN: usize = 261;
     const DOT: u16 = b'.' as u16;
-    const NANOS_PER_STEP: u64 = 100;
 
     /// Opens a folder for listing only: nothing is read from its files, nothing changes on disk.
     fn open_dir(dir: &Path) -> io::Result<File> {
@@ -183,8 +176,7 @@ mod imp {
                 NAME_LEN as u32,
             )
         };
-        let len = name.iter().position(|&c| c == 0).unwrap_or(NAME_LEN);
-        ok != 0 && String::from_utf16_lossy(&name[..len]) == "NTFS"
+        ok != 0 && from_wide_nul(&name) == "NTFS"
     }
 
     /// Lists `dir` with each file's record number, reusing `buffer` and `name` across folders.
@@ -280,8 +272,8 @@ mod imp {
             name,
             kind,
             size: u64::try_from(info.EndOfFile).unwrap_or(0),
-            modified: system_time(info.LastWriteTime),
-            created: system_time(info.CreationTime),
+            modified: to_system_time(info.LastWriteTime),
+            created: to_system_time(info.CreationTime),
             attributes: a,
             record: u32::try_from(record_number(&info.FileId)).ok(),
         }
@@ -292,14 +284,6 @@ mod imp {
     fn record_number(id: &FILE_ID_128) -> u64 {
         let mut low = [0u8; size_of::<u64>()];
         low.copy_from_slice(&id.Identifier[..size_of::<u64>()]);
-        u64::from_le_bytes(low) & RECORD_MASK
-    }
-
-    /// A FILETIME (100 ns steps since 1601) as a time; `None` before 1970, which the walk stores as unknown anyway.
-    fn system_time(filetime: i64) -> Option<SystemTime> {
-        let steps = u64::try_from(filetime).ok()?;
-        let seconds = (steps / FILETIME_STEPS_PER_SECOND).checked_sub(UNIX_FROM_1601)?;
-        let nanos = (steps % FILETIME_STEPS_PER_SECOND) * NANOS_PER_STEP;
-        UNIX_EPOCH.checked_add(Duration::new(seconds, nanos as u32))
+        crate::usn::record_number(u64::from_le_bytes(low))
     }
 }

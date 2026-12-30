@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use diskdome_platform::VolumeSpace;
+use diskdome_platform::volumes::VolumeSpace;
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use slint::{ComponentHandle, SharedString};
 

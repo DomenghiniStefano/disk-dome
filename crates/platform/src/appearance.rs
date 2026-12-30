@@ -71,12 +71,10 @@ mod registry {
         HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
     };
 
+    use crate::wide::wide;
+
     /// The longest text value read, in UTF-16 units with its NUL: a separator is at most 3 characters.
     const TEXT_UNITS: usize = 16;
-
-    fn wide(text: &str) -> Vec<u16> {
-        text.encode_utf16().chain(std::iter::once(0)).collect()
-    }
 
     /// A `REG_DWORD` under `HKEY_CURRENT_USER\key`.
     pub fn dword(key: &str, value: &str) -> Option<u32> {

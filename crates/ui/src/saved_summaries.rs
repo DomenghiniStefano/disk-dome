@@ -36,10 +36,11 @@ impl Store {
     /// The app's own: `%LOCALAPPDATA%`, Windows' serial numbers and free space; none when Windows has no such folder.
     pub fn system() -> Option<Self> {
         Some(Self {
-            base: summaries::local_app_data()?,
-            serial: summaries::volume_serial,
+            base: diskdome_platform::places::local_app_data()?,
+            serial: diskdome_platform::volumes::volume_serial,
             space: |root| {
-                diskdome_platform::volume_space(root).map(|space| (space.capacity, space.free))
+                diskdome_platform::volumes::volume_space(root)
+                    .map(|space| (space.capacity, space.free))
             },
         })
     }

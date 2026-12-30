@@ -253,6 +253,7 @@ pub use win::Journal;
 mod win {
     use std::ffi::c_void;
     use std::mem::offset_of;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::ptr::{null, null_mut};
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -281,6 +282,7 @@ mod win {
     use super::{
         Found, RECORD_VERSION, UsnCall, UsnError, UsnFailure, UsnRecord, file_name, parse, u32_at,
     };
+    use crate::wide::wide;
 
     /// One read's records at most: about 2,500 changes.
     const BUFFER_BYTES: usize = 256 * 1024;
@@ -315,10 +317,7 @@ mod win {
         /// Opens drive `letter`'s journal with the user's own rights, at its end: the changes from now on.
         pub fn open(letter: char) -> Result<Self, UsnFailure> {
             // The root folder, not the volume: a standard user's journal calls are refused on `\\.\C:`.
-            let path: Vec<u16> = format!(r"{letter}:\")
-                .encode_utf16()
-                .chain(std::iter::once(0))
-                .collect();
+            let path = wide(format!(r"{letter}:\"));
             // SAFETY: `path` is NUL-terminated and outlives the call.
             let volume = unsafe {
                 CreateFileW(
@@ -427,10 +426,11 @@ mod win {
             if handle == INVALID_HANDLE_VALUE {
                 return None;
             }
-            let info = crate::handle_info(handle);
-            let name = self.name_of(handle).unwrap_or_default();
-            // SAFETY: the handle came from OpenFileById and is closed once.
-            unsafe { CloseHandle(handle) };
+            // SAFETY: the handle came from OpenFileById, is open, and is closed once, on drop.
+            let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+            let info = crate::handle_info(handle.as_raw_handle());
+            let name = self.name_of(handle.as_raw_handle()).unwrap_or_default();
+            drop(handle);
             info.map(|i| Found {
                 name,
                 stat: Stat {

@@ -50,12 +50,9 @@ fn offset_in(
         FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTimeEx,
     };
 
-    use crate::{FILETIME_STEPS_PER_SECOND as STEPS_PER_SECOND, UNIX_FROM_1601};
+    use crate::filetime::{self, STEPS_PER_SECOND};
 
-    let steps = u64::try_from(unix)
-        .ok()?
-        .checked_add(UNIX_FROM_1601)?
-        .checked_mul(STEPS_PER_SECOND)?;
+    let steps = filetime::from_unix(unix)?;
     let utc = FILETIME {
         dwLowDateTime: steps as u32,
         dwHighDateTime: (steps >> 32) as u32,
