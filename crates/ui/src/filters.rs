@@ -727,8 +727,9 @@ pub(crate) fn split(written: &str) -> (Vec<String>, String) {
 }
 
 /// Now, as `parse_search` counts ages back from it (its dates are local days, in this PC's zone: `offset_at`).
+/// A clock outside the tree's range reads as 0, as everywhere else in the app.
 pub(crate) fn now() -> u32 {
-    u32::try_from(crate::scan_time::now()).unwrap_or(u32::MAX)
+    u32::try_from(crate::scan_time::now()).unwrap_or(0)
 }
 
 /// What `search` asks for: the filter with its name search, whether a name is searched and alone, and the first problem
