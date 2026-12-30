@@ -573,6 +573,7 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         // § 6.17: what Undo puts back may be inside the folder read again, whose content is about to be replaced.
         Command::Undo if folder_read => CommandReason::ScanRunning,
         Command::CloseTab if !current_tab_closes(window) => CommandReason::TabStaysOpen,
+        Command::ReopenTab if !crate::main_window::can_reopen() => CommandReason::NothingToReopen,
         Command::MoveTabLeft if !current_tab_moves(window, -1) => CommandReason::TabAtEnd,
         Command::MoveTabRight if !current_tab_moves(window, 1) => CommandReason::TabAtEnd,
         Command::Back
@@ -904,7 +905,7 @@ fn percent_encoded(text: &str) -> String {
 }
 
 /// Wires the window's commands: the handlers built so far (Back, Forward, the sections, Tree and File list, Explore's
-/// layouts and side panel, the drive tabs' but Reopen, Scan again, Rescan this folder and the drive, Stop, Help, Report
+/// layouts and side panel, the drive tabs', Scan again, Rescan this folder and the drive, Stop, Help, Report
 /// a problem), the menu's choices, the window's keys and the shortcuts' texts, and lists the app menu. Help and Report
 /// open the silent browser until `use_browser` gives another.
 pub fn install(window: &MainWindow) {
@@ -946,15 +947,12 @@ pub fn install(window: &MainWindow) {
             );
         }
     }
-    // The drive tabs' (§ 6.2), run by the tabs themselves. Reopen waits for the main window to keep its closed tabs:
-    // without a handler it says «Not available yet».
+    // The drive tabs' (§ 6.2), run by the tabs themselves.
     for (command, tab) in TAB_COMMANDS {
-        if command != Command::ReopenTab {
-            on(
-                command,
-                Box::new(move |window: &MainWindow| ask_tabs(window, tab)),
-            );
-        }
+        on(
+            command,
+            Box::new(move |window: &MainWindow| ask_tabs(window, tab)),
+        );
     }
     // Ctrl+Alt+P (§ 6.2): Explore, its side panel shown or hidden.
     on(

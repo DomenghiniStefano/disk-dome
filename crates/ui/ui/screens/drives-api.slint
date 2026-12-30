@@ -28,6 +28,8 @@ export global DrivesApi {
     callback drive-chosen(index: int);
     // A closable tab's `x`, middle click, Ctrl+W (`crates/ui/ui/components/drive-tabs.slint`).
     callback close-requested(index: int);
+    // Ctrl+Shift+T: the last tab closed opens again (§ 6.2).
+    callback reopen-requested();
     // A tab dragged to another place or moved by Ctrl+Shift+PgUp / PgDn: Rust moves it in `tabs`.
     callback moved(from: int, to: int);
     // «Choose a folder…» / «Scan a folder…» and «Network path…».

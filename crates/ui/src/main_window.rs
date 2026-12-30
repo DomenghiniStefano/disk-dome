@@ -1,29 +1,42 @@
 //! The main window (`ui/app.slint`, `docs/screens.md` § 2.1, § 2.2): this PC's drives in the tabs, on Start and in the
 //! call to action, read from Windows on a worker thread; the own title bar; and the answers to what the screens ask
-//! (`DrivesApi`, `WindowApi`). «Scan» reads the drive, its index or its folders (`scan.rs`); Explore shows the result
-//! (`explore.rs`).
+//! (`DrivesApi`, `WindowApi`), the tabs closed kept for Ctrl+Shift+T among them (§ 6.2). «Scan» reads the drive, its
+//! index or its folders (`scan.rs`); Explore shows the result (`explore.rs`).
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::sync::Arc;
 
 use diskdome_platform::titlebar::{self, Event, MenuPlace, NativeCommand, Regions};
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use slint::platform::WindowEvent;
-use slint::{ComponentHandle, SharedString, Weak};
+use slint::{ComponentHandle, Weak};
 
 use crate::drives::{self, close_tab, from_volume, item_at, rows};
-use crate::generated::{Drive, DriveKind, DriveScanState, DrivesApi, MainWindow, WindowApi};
+use crate::generated::{
+    Drive, DriveKind, DriveScanState, DrivesApi, MainWindow, Section, WindowApi,
+};
 use crate::settings::{self, Settings};
-use crate::{design_system, explore, model, operations, scan, table_cells, title_bar, to_int};
+use crate::{
+    design_system, explore, model, navigation, operations, scan, table_cells, title_bar, to_int,
+};
 
 /// A drive fuller than this is recommended before the system drive (§ 6.16); the same share turns its usage bar
 /// `warning` (`Size.usage-warning`).
 const ALMOST_FULL: f64 = 0.9;
 
+/// A tab closed, kept for Ctrl+Shift+T (§ 6.2): its row, and the section it showed when it had a scan.
+struct ClosedTab {
+    drive: Drive,
+    section: Option<Section>,
+}
+
 thread_local! {
     // The volumes Windows listed for the window, hidden ones included (§ 6.10 Scan lists them all); the window's thread
     // only, as its settings.
     static VOLUMES: RefCell<Vec<Volume>> = const { RefCell::new(Vec::new()) };
+    // The tabs closed, the last on top (`drives::keep_closed`).
+    static CLOSED: RefCell<Vec<ClosedTab>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Opens the main window on this PC's drives, with the settings saved on this PC (`settings.rs`), and runs it until it
@@ -120,15 +133,18 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
 
     let api = window.global::<DrivesApi>();
     api.on_drive_chosen(with_api(window.as_weak(), open_picked));
+    CLOSED.set(Vec::new());
     let weak = window.as_weak();
     api.on_close_requested(move |index| {
         if let Some(window) = weak.upgrade()
             && let Some(drive) = close_picked(&window, index)
         {
             // A closed tab keeps no scan (its tree is hundreds of MB): opened again, it is scanned again.
-            scanner.forget(&drive);
+            scanner.forget(&drive.name);
+            keep_closed(&window, drive);
         }
     });
+    api.on_reopen_requested(with_window(window.as_weak(), reopen));
     let weak = window.as_weak();
     api.on_moved(move |from, to| {
         if let Some(window) = weak.upgrade() {
@@ -318,18 +334,17 @@ fn open_picked(api: &DrivesApi<'_>, index: i32) {
 }
 
 /// A closable tab closed: a drive opened from the «+» menu goes back to the menu, in the letters' order; a folder or a
-/// network path is forgotten, back among the recent ones. The tab's name.
-fn close_picked(window: &MainWindow, index: i32) -> Option<SharedString> {
+/// network path is forgotten, back among the recent ones. The tab's row.
+fn close_picked(window: &MainWindow, index: i32) -> Option<Drive> {
     let api = window.global::<DrivesApi>();
     let mut tabs = rows(&api.get_tabs());
     let (drive, current) = close_tab(&mut tabs, api.get_current_index(), index)?;
-    let name = drive.name.clone();
     let opened = drives::opened_path(&drive);
     if !opened {
         let mut picker = rows(&api.get_picker_drives());
         picker.push(Drive {
             closable: false,
-            ..drive
+            ..drive.clone()
         });
         picker.sort_by(|a, b| a.name.cmp(&b.name));
         api.set_picker_drives(model(picker));
@@ -339,7 +354,72 @@ fn close_picked(window: &MainWindow, index: i32) -> Option<SharedString> {
     if opened {
         drives::show_recent(window);
     }
-    Some(name)
+    Some(drive)
+}
+
+/// `drive`'s tab, just closed, kept for Ctrl+Shift+T with the section to reopen it on (`navigation::closed`).
+fn keep_closed(window: &MainWindow, drive: Drive) {
+    let section = navigation::closed(&drive.name, drive.has_scan);
+    CLOSED.with_borrow_mut(|closed| {
+        // Closed again after a reopen, the path is kept once, on top.
+        closed.retain(|kept| !drives::same_path(&kept.drive.path, &drive.path));
+        drives::keep_closed(closed, ClosedTab { drive, section });
+    });
+    crate::commands::refresh(window);
+}
+
+/// Whether Ctrl+Shift+T has a closed tab to reopen.
+pub fn can_reopen() -> bool {
+    CLOSED.with_borrow(|closed| !closed.is_empty())
+}
+
+/// Ctrl+Shift+T (§ 6.2): the last tab closed opens again and becomes the current one. One whose drive left the «+»
+/// menu since (hidden in Settings › Scan) is passed over for the one closed before it.
+fn reopen(window: &MainWindow) {
+    while let Some(closed) = CLOSED.with_borrow_mut(Vec::pop) {
+        if reopen_tab(window, closed) {
+            break;
+        }
+    }
+    crate::commands::refresh(window);
+}
+
+/// Opens `closed` again: a folder or a network path as `drives::open_folder` opens it (walked again), a drive from the
+/// «+» menu as the menu gives it, scanned again if it had a scan; a tab opened again meanwhile is chosen as it is. A
+/// tab scanned again shows, once read to its end, the section it closed on. Whether it opened.
+fn reopen_tab(window: &MainWindow, closed: ClosedTab) -> bool {
+    let api = window.global::<DrivesApi>();
+    let ClosedTab { drive, section } = closed;
+    let tabs = rows(&api.get_tabs());
+    if let Some(at) = tabs
+        .iter()
+        .position(|tab| drives::same_path(&tab.path, &drive.path))
+    {
+        api.set_current_index(to_int(at + 1));
+        return true;
+    }
+    if drives::opened_path(&drive) {
+        let place = drives::open_folder(window, Path::new(drive.path.as_str()));
+        // The tab's own name: another tab may have taken the folder's, and the scans know a tab by it.
+        let opened = rows(&api.get_tabs());
+        if let (Some(section), Some(at)) = (section, drives::tab_at(&opened, place)) {
+            navigation::reopen_on(&opened[at].name, section);
+        }
+        return true;
+    }
+    let picker = rows(&api.get_picker_drives());
+    let Some(at) = picker.iter().position(|row| row.name == drive.name) else {
+        return false;
+    };
+    open_picked(&api, to_int(at));
+    // A section is kept only for a tab that had a scan, or was closed while its reopened scan ran.
+    if let Some(section) = section
+        && let Some(row) = rows(&api.get_tabs()).pop()
+    {
+        navigation::reopen_on(&row.name, section);
+        api.invoke_scan_requested(row);
+    }
+    true
 }
 
 /// The title bar's own controls for Windows' hit test, from where the bar placed them (`WindowApi`).

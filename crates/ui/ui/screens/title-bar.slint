@@ -113,6 +113,9 @@ export component TitleBar inherits Rectangle {
             close-requested(index) => {
                 DrivesApi.close-requested(index);
             }
+            reopen-requested => {
+                DrivesApi.reopen-requested();
+            }
             moved(from, to) => {
                 DrivesApi.moved(from, to);
             }

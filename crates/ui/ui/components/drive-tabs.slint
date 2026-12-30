@@ -36,10 +36,11 @@
 // A tab is moved as in Edge and Windows Terminal: pressed and moved past `drag-start` it becomes the current one and
 // follows the pointer along the strip, held between Start (which never moves) and the last tab shown, over its
 // neighbours (`z-drag-ghost`), which glide `Motion.fast` out of its way once it passes their middle; let go, it lands
-// there; Esc, or a press taken away, puts it back; a press that stays under `drag-start` is a click. Ctrl+Shift+PgUp /
-// PgDn move the current tab one place left / right. Both say `moved(from, to)` and keep the tab current; the screen
-// moves it in its list (`drives::move_tab`), so a screen reader hears the tab at its new place. The «+», the «⋯» and the
-// title bar's drag area stay where they are: the window does not move with a tab.
+// there; Esc, or a press taken away, puts it back; a tab closed meanwhile (Ctrl+W) ends the drag, nothing moved; a press
+// that stays under `drag-start` is a click. Ctrl+Shift+PgUp / PgDn move the current tab one place left / right. Both
+// say `moved(from, to)` and keep the tab current; the screen moves it in its list (`drives::move_tab`), so a screen
+// reader hears the tab at its new place. The «+», the «⋯» and the title bar's drag area stay where they are: the window
+// does not move with a tab.
 //
 // Each tab measures itself (`TabSize`) and Rust lays them out (`src/drive_fit.rs`): a tab is shown whole or not at
 // all. Short of room the labels give way whole, the widest tab's first (a label that would make its tab wider than
@@ -471,6 +472,12 @@ export component DriveTabs {
         root.dragged = false;
     }
 
+    // The dragged tab goes back to its place and the press ends; `dragged` stays, so its release is no click.
+    function cancel-drag() {
+        root.drag-from = -1;
+        root.press-index = -1;
+    }
+
     function move-tab(from: int, to: int) {
         if (from >= 1 && from < root.count && to >= 1 && to < root.count && from != to) {
             root.moved(from, to);
@@ -481,6 +488,10 @@ export component DriveTabs {
     // Asks to close the tab at `index` if it closes; whether it did.
     function close(index: int) -> bool {
         if (!Modal.active && index >= 1 && index < root.count && root.tabs[index - 1].closable) {
+            // A drag in hand (Ctrl+W on the tab dragged) ends here: its places would name other tabs once one is gone,
+            // and the closed tab's press may never see its release, so the next click is a click again.
+            root.cancel-drag();
+            root.dragged = false;
             root.close-requested(index);
             return true;
         }
@@ -535,9 +546,7 @@ export component DriveTabs {
         }
         key-pressed(event) => {
             if (event.text == Key.Escape && root.drag-from >= 0) {
-                // The dragged tab goes back; the press stays no click.
-                root.drag-from = -1;
-                root.press-index = -1;
+                root.cancel-drag();
                 return accept;
             }
             return root.shortcut(event);

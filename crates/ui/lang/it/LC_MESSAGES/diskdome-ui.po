@@ -600,6 +600,10 @@ msgid "No scan is running"
 msgstr "Nessuna analisi in corso"
 
 msgctxt "CommandTexts"
+msgid "No tab to reopen"
+msgstr "Nessuna scheda da riaprire"
+
+msgctxt "CommandTexts"
 msgid "Not available yet"
 msgstr "Non ancora disponibile"
 

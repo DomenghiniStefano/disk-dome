@@ -738,6 +738,10 @@ keys that need no Shift on the Italian keyboard (owner, 2026-11-25): «/», «?�
 Shift+0 there, so the shortcuts list is Ctrl+\ (the key left of 1), not Ctrl+/. A binding matches the character,
 not the key's position, so Ctrl+\ works on other layouts too (above Enter on a US keyboard).
 
+Ctrl+Shift+T reopens the last 10 tabs closed, the last first, each the current tab: a folder or a network path is walked
+again; a drive back from the «+» menu is scanned again if it had a scan. A tab scanned again shows, once read to its end,
+the section it closed on. With no tab closed it is disabled, «No tab to reopen».
+
 ### 6.3 Context menu (tree, file list, map, lists)
 
 In Explorer's order, the verbs Windows uses (Italian on an Italian Windows):
