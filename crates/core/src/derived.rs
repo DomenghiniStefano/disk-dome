@@ -39,7 +39,7 @@ impl ExtensionIds {
     pub fn of(&self, tree: &Tree, i: usize) -> Key {
         match self.keys.get(usize::from(self.ids[i])) {
             Some(&key) => key,
-            None => classify(tree.names.get(tree.name_off[i], tree.name_len[i])),
+            None => classify(tree.name_bytes(i as u32)),
         }
     }
 
@@ -159,10 +159,7 @@ impl Tree {
     }
 
     fn key_of(&self, i: u32) -> Key {
-        classify(
-            self.names
-                .get(self.name_off[i as usize], self.name_len[i as usize]),
-        )
+        classify(self.name_bytes(i))
     }
 }
 
@@ -174,10 +171,10 @@ fn number_extensions(tree: &Tree) -> ExtensionIds {
     let mut index: HashMap<Key, u16, BuildHasherDefault<Fnv>> = HashMap::default();
     let mut last: Option<(Key, u16)> = None;
     for (i, &flags) in tree.flags.iter().enumerate() {
-        if flags & flag::LINKED == 0 || flags & flag::DIR != 0 {
+        if !flag::is_linked_file(flags) {
             continue;
         }
-        let key = classify(tree.names.get(tree.name_off[i], tree.name_len[i]));
+        let key = classify(tree.name_bytes(i as u32));
         let id = match last {
             Some((k, id)) if k == key => id,
             Some(_) | None => match index.get(&key) {
@@ -231,7 +228,7 @@ mod tests {
     }
 
     fn linked_files(t: &Tree) -> impl Iterator<Item = usize> + '_ {
-        (0..t.len()).filter(|&i| t.flags[i] & flag::LINKED != 0 && t.flags[i] & flag::DIR == 0)
+        (0..t.len()).filter(|&i| flag::is_linked_file(t.flags[i]))
     }
 
     #[test]
@@ -239,7 +236,7 @@ mod tests {
         let t = drive();
         let ext = t.extension_ids();
         for i in linked_files(&t) {
-            let name = t.names.get(t.name_off[i], t.name_len[i]);
+            let name = t.name_bytes(i as u32);
             assert_eq!(ext.of(&t, i), classify(name), "{}", t.name(i as u32));
         }
         assert_eq!(

@@ -17,3 +17,21 @@ pub const FRAGMENTED: u8 = 1 << 5;
 /// directory walk only; the drive's «folders not read» count is the number of these, and a folder scanned again (F5)
 /// takes its count out with them.
 pub const UNREADABLE: u8 = 1 << 6;
+
+/// Whether `flags` say the entry is linked to the root (set by [`super::Tree::finish`]).
+#[inline]
+pub const fn is_linked(flags: u8) -> bool {
+    flags & LINKED != 0
+}
+
+/// Whether `flags` say a file linked to the root: what the filters, the statistics and the extensions count.
+#[inline]
+pub const fn is_linked_file(flags: u8) -> bool {
+    flags & (LINKED | DIR) == LINKED
+}
+
+/// Whether `flags` say a folder linked to the root.
+#[inline]
+pub const fn is_linked_folder(flags: u8) -> bool {
+    flags & (LINKED | DIR) == LINKED | DIR
+}

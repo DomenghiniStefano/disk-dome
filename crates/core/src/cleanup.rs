@@ -6,7 +6,7 @@
 use crate::filter_parse::DAY;
 use crate::protected::{below, chain, find, is_share, names_of, same_name, starts_with};
 use crate::views::Scope;
-use crate::{FilteredTotals, NONE, Totals, Tree, attr, flag};
+use crate::{FilteredTotals, Totals, Tree, attr, flag};
 
 /// Temporary files modified more recently than this are left out (§ 6.8: «modified in the last 24 hours»).
 pub const TEMP_MIN_AGE: u32 = DAY;
@@ -308,20 +308,8 @@ fn topmost_rebuildable(scope: &Scope) -> Vec<u32> {
 
 /// Whether `from` or a folder above it is in `set` (sorted).
 fn within(tree: &Tree, from: u32, set: &[u32]) -> bool {
-    let mut node = from;
-    for _ in 0..tree.len() {
-        if node == NONE {
-            return false;
-        }
-        if set.binary_search(&node).is_ok() {
-            return true;
-        }
-        if node == tree.root {
-            return false;
-        }
-        node = tree.parent[node as usize];
-    }
-    false
+    tree.ancestors(from)
+        .any(|node| set.binary_search(&node).is_ok())
 }
 
 /// The names from the top of the scanned path down to entry `i`: the root's own path first, which a folder scan names

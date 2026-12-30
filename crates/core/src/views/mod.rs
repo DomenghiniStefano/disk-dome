@@ -15,7 +15,7 @@ pub use statistics::{
 };
 
 use crate::parallel::in_ranges;
-use crate::{FilteredTotals, NONE, Tree, flag};
+use crate::{FilteredTotals, Tree, flag};
 
 /// What [`Scope::largest`] walks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,7 +84,7 @@ impl<'a> Scope<'a> {
         let tree = self.tree;
         if self.root == tree.root {
             for (i, &flags) in (self.from..).zip(&tree.flags[self.from..self.to]) {
-                if flags & flag::LINKED != 0 && i != tree.root as usize && self.passes(i) {
+                if flag::is_linked(flags) && i != tree.root as usize && self.passes(i) {
                     visit(i);
                 }
             }
@@ -146,18 +146,7 @@ impl<'a> Scope<'a> {
 
     /// Whether entry `i` is the root or below it, walking up its parents.
     pub fn holds(&self, i: u32) -> bool {
-        let tree = self.tree;
-        let mut node = i;
-        for _ in 0..tree.len() {
-            if node == self.root {
-                return true;
-            }
-            if node == tree.root || node == NONE {
-                return false;
-            }
-            node = tree.parent[node as usize];
-        }
-        false
+        self.tree.ancestors(i).any(|n| n == self.root)
     }
 }
 

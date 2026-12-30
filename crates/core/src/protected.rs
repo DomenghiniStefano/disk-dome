@@ -2,7 +2,7 @@
 //! root holds for Windows, which every deletion leaves out until the user includes them. Also the path helpers Clean-up
 //! shares (`crate::cleanup`): names compared as Windows compares them, a place's path seen from the scanned root.
 
-use crate::{NONE, Tree};
+use crate::Tree;
 
 /// The files a drive's root holds that Windows keeps open while it runs (the page, hibernation and swap files): a
 /// delete fails on them, they are shrunk in Windows' settings (§ 6.4 point 3).
@@ -129,12 +129,7 @@ pub(crate) fn below(scanned: &str, path: &str) -> Option<Vec<String>> {
 
 /// The entries from the root's child down to `i` (empty for the root), walking up the parents.
 pub(crate) fn chain(tree: &Tree, i: u32) -> Vec<u32> {
-    let mut chain = Vec::new();
-    let mut node = i;
-    while node != tree.root && node != NONE && chain.len() < tree.len() {
-        chain.push(node);
-        node = tree.parent[node as usize];
-    }
+    let mut chain: Vec<u32> = tree.ancestors(i).take_while(|&n| n != tree.root).collect();
     chain.reverse();
     chain
 }

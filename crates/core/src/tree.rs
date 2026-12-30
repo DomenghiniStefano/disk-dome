@@ -24,6 +24,13 @@ pub struct Entry {
 /// Sentinel for "no entry" in `u32` index arrays.
 pub const NONE: u32 = u32::MAX;
 
+/// `bytes` on disk in clusters of `cluster_size` bytes, the last one partly used; the inverse of
+/// [`Tree::alloc_bytes`]. A cluster size of 0 counts bytes; a count beyond `u32` saturates.
+#[inline]
+pub fn clusters(bytes: u64, cluster_size: u32) -> u32 {
+    u32::try_from(bytes.div_ceil(u64::from(cluster_size.max(1)))).unwrap_or(u32::MAX)
+}
+
 /// The scanned tree.
 ///
 /// Every `Vec` indexed by entry has the same length (`len()`); `child_start` has one more element, `child_end` none
@@ -154,10 +161,14 @@ impl Tree {
 
     /// The name of entry `i` (empty if the bytes are not valid UTF-8, which a scanner never writes).
     pub fn name(&self, i: u32) -> &str {
-        let bytes = self
-            .names
-            .get(self.name_off[i as usize], self.name_len[i as usize]);
-        std::str::from_utf8(bytes).unwrap_or("")
+        std::str::from_utf8(self.name_bytes(i)).unwrap_or("")
+    }
+
+    /// The name of entry `i` as stored, UTF-8 bytes.
+    #[inline]
+    pub fn name_bytes(&self, i: u32) -> &[u8] {
+        self.names
+            .get(self.name_off[i as usize], self.name_len[i as usize])
     }
 
     pub fn is_dir(&self, i: u32) -> bool {
@@ -192,15 +203,26 @@ impl Tree {
         self.files.get(i as usize).copied()
     }
 
+    /// Entry `i`, its parent, and so on up to the root, which comes last. Stops early at [`NONE`] (an entry not linked
+    /// to the root) and after `len()` entries, so a damaged parent chain that loops cannot hang a caller.
+    #[inline]
+    pub fn ancestors(&self, i: u32) -> impl Iterator<Item = u32> + '_ {
+        let up = move |&node: &u32| {
+            if node == self.root {
+                return None;
+            }
+            self.parent
+                .get(node as usize)
+                .copied()
+                .filter(|&parent| parent != NONE)
+        };
+        std::iter::successors((i != NONE).then_some(i), up).take(self.len())
+    }
+
     /// The path of entry `i` below the root, with `separator` between names (the root's own name is
     /// not included). Walks up the parents: nothing stores full paths.
     pub fn path(&self, i: u32, separator: char) -> String {
-        let mut chain = Vec::new();
-        let mut node = i;
-        while node != self.root && node != NONE && chain.len() < 4096 {
-            chain.push(node);
-            node = self.parent[node as usize];
-        }
+        let chain: Vec<u32> = self.ancestors(i).take_while(|&n| n != self.root).collect();
         let mut out = String::new();
         for (k, node) in chain.iter().rev().enumerate() {
             if k > 0 {
@@ -236,7 +258,50 @@ impl Tree {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, Tree};
+    use super::{Entry, NONE, Tree, clusters};
+
+    /// Slots: 0 the root (its own parent), 1 below it, 2 below 1, 3 an orphan.
+    fn chain() -> Tree {
+        let mut t = Tree::default();
+        for parent in [0, 0, 1, NONE] {
+            t.push(Entry {
+                parent,
+                ..Entry::default()
+            });
+        }
+        t
+    }
+
+    #[test]
+    fn the_ancestors_go_from_the_entry_up_to_the_root() {
+        let t = chain();
+        assert_eq!(t.ancestors(2).collect::<Vec<_>>(), [2, 1, 0]);
+        assert_eq!(t.ancestors(0).collect::<Vec<_>>(), [0]);
+        assert_eq!(
+            t.ancestors(3).collect::<Vec<_>>(),
+            [3],
+            "an orphan stops at NONE"
+        );
+        assert_eq!(t.ancestors(NONE).count(), 0);
+    }
+
+    #[test]
+    fn the_ancestors_of_a_parent_loop_stop_after_len_entries() {
+        let mut t = chain();
+        // 1 and 2 are each other's parent: the walk never reaches the root.
+        t.parent[1] = 2;
+        assert_eq!(t.ancestors(2).count(), t.len());
+    }
+
+    #[test]
+    fn bytes_become_clusters_rounded_up() {
+        assert_eq!(clusters(0, 4096), 0);
+        assert_eq!(clusters(1, 4096), 1);
+        assert_eq!(clusters(4096, 4096), 1);
+        assert_eq!(clusters(4097, 4096), 2);
+        assert_eq!(clusters(10, 0), 10, "a cluster size of 0 counts bytes");
+        assert_eq!(clusters(u64::MAX, 1), u32::MAX, "saturates");
+    }
 
     #[test]
     fn an_entry_keeps_its_creation_time_beside_its_modification_time() {

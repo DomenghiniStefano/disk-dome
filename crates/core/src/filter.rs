@@ -8,7 +8,7 @@ use std::ops::RangeInclusive;
 
 use crate::derived::ExtensionIds;
 use crate::parallel::in_chunks;
-use crate::{Extension, FileCategory, NONE, NameQuery, Tree, attr, flag};
+use crate::{Extension, FileCategory, NameQuery, Tree, attr, flag};
 
 /// The attributes the Filters panel and `attr:` ask about, each `All · Only · Without` (§ 6.6, Attributes; the last
 /// four are the Statistics' drill-downs, § 4.6).
@@ -148,10 +148,9 @@ impl Inherited {
             // A clone per chunk: each gets its own name search, whose engine keeps one cache per clone and makes the
             // threads that share one wait for it.
             let filter = filter.clone();
-            let linked_folder = flag::LINKED | flag::DIR;
             for (i, bits) in (start..).zip(chunk) {
                 // Every byte written: an edit may have turned a folder's slot into a file's.
-                if tree.flags[i] & linked_folder != linked_folder {
+                if !flag::is_linked_folder(tree.flags[i]) {
                     *bits = 0;
                     continue;
                 }
@@ -166,7 +165,7 @@ impl Inherited {
                 if filter
                     .name
                     .as_ref()
-                    .is_some_and(|q| q.matches_bytes(own_name(tree, i)))
+                    .is_some_and(|q| q.matches_bytes(tree.name_bytes(node)))
                 {
                     *bits |= NAMED;
                 }
@@ -204,10 +203,6 @@ impl Inherited {
     }
 }
 
-pub(crate) fn own_name(tree: &Tree, i: usize) -> &[u8] {
-    tree.names.get(tree.name_off[i], tree.name_len[i])
-}
-
 /// The attributes an entry passes down to what it holds.
 fn own_bits(attrs: u16) -> u8 {
     let mut bits = 0;
@@ -225,16 +220,15 @@ fn own_bits(attrs: u16) -> u8 {
 
 /// Whether folder `i` is the one `pattern` names: its last names are the pattern's, case ignored.
 fn names_folder(tree: &Tree, i: u32, pattern: &str) -> bool {
-    let mut node = i;
+    let mut folders = tree.ancestors(i).take_while(|&n| n != tree.root);
     let mut matched = false;
     for part in pattern.rsplit(['\\', '/']).filter(|part| !part.is_empty()) {
-        if node == tree.root || node == NONE {
+        let Some(node) = folders.next() else {
+            return false;
+        };
+        if !same_name(tree.name_bytes(node), part) {
             return false;
         }
-        if !same_name(own_name(tree, node as usize), part) {
-            return false;
-        }
-        node = tree.parent[node as usize];
         matched = true;
     }
     matched
@@ -270,7 +264,7 @@ impl Filter {
         numbers: &ExtensionIds,
     ) -> bool {
         let flags = tree.flags[i];
-        if flags & flag::LINKED == 0 || flags & flag::DIR != 0 {
+        if !flag::is_linked_file(flags) {
             return false;
         }
         // The file's own fields first: they are read in order, its folder's bits out of it.
@@ -296,7 +290,7 @@ impl Filter {
                 || self
                     .name
                     .as_ref()
-                    .is_some_and(|q| q.matches_bytes(own_name(tree, i))))
+                    .is_some_and(|q| q.matches_bytes(tree.name_bytes(i as u32))))
     }
 
     fn type_holds(&self, tree: &Tree, i: usize, numbers: &ExtensionIds) -> bool {

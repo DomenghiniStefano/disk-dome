@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use crate::{Entry, NONE, Tree, flag};
+use crate::{Entry, NONE, Tree, clusters, flag};
 
 /// What one MFT record is now. A change carries the record's end state, not a difference, so a change applied twice (one
 /// the scan already saw) leaves the tree as it is.
@@ -74,7 +74,7 @@ impl Records {
         };
         tree.flags
             .get(slot as usize)
-            .is_some_and(|f| f & flag::LINKED != 0)
+            .is_some_and(|&f| flag::is_linked(f))
             .then_some(slot)
     }
 }
@@ -159,7 +159,7 @@ fn update(tree: &mut Tree, slot: u32, folder: u32, name: &str, attrs: u16, stat:
     let k = slot as usize;
     let now = (tree.size[k], tree.alloc[k], tree.mtime[k], tree.attrs[k]);
     let wanted = match stat {
-        Some(s) => (s.size, clusters(tree, s.alloc), s.mtime, attrs),
+        Some(s) => (s.size, clusters(s.alloc, tree.cluster_size), s.mtime, attrs),
         None => (now.0, now.1, now.2, attrs),
     };
     if wanted != now {
@@ -172,7 +172,7 @@ fn update(tree: &mut Tree, slot: u32, folder: u32, name: &str, attrs: u16, stat:
 fn add(tree: &mut Tree, folder: u32, name: &str, dir: bool, attrs: u16, stat: Option<Stat>) -> u32 {
     let stat = stat.unwrap_or_default();
     let name_off = tree.names.push(name.as_bytes());
-    let alloc = clusters(tree, stat.alloc);
+    let alloc = clusters(stat.alloc, tree.cluster_size);
     tree.insert(
         folder,
         Entry {
@@ -188,11 +188,6 @@ fn add(tree: &mut Tree, folder: u32, name: &str, dir: bool, attrs: u16, stat: Op
             security: 0,
         },
     )
-}
-
-/// `bytes` on disk in the tree's clusters.
-fn clusters(tree: &Tree, bytes: u64) -> u32 {
-    u32::try_from(bytes.div_ceil(u64::from(tree.cluster_size.max(1)))).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]
