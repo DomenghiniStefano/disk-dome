@@ -724,7 +724,7 @@ impl Explore {
             }
         });
         Some(TableRow {
-            depth: i32::try_from(place.depth).unwrap_or(i32::MAX),
+            depth: dome_ui::to_int(place.depth),
             parent: place.parent.map_or(-1, dome_ui::to_int),
             expandable,
             expanded,

@@ -111,7 +111,7 @@ pub fn install(window: &MainWindow) {
             return;
         };
         let saved = settings::current(&window).saved_filters;
-        if let Some(filter) = usize::try_from(index).ok().and_then(|at| saved.get(at)) {
+        if let Some(filter) = crate::at(&saved, index) {
             filters::put_chips(&window, &filter.written);
         }
     });

@@ -545,11 +545,7 @@ fn wire(window: &MainWindow, api: &FiltersApi<'_>) {
         apply(window, drive);
     });
     api.on_search_requested(move |_| searched());
-    let weak = window.as_weak();
-    api.on_chip_requested(move |text| {
-        let Some(window) = weak.upgrade() else {
-            return false;
-        };
+    api.on_chip_requested(on_window!(window, |window, text| {
         let Some(drive) = shown_drive() else {
             return false;
         };
@@ -560,68 +556,43 @@ fn wire(window: &MainWindow, api: &FiltersApi<'_>) {
         add_chip(&window, &drive, chip);
         write_field(&window);
         true
-    });
-    let weak = window.as_weak();
-    api.on_chip_removed(move |index| {
-        if let Some(window) = weak.upgrade() {
-            edit_chips(&window, |search| {
-                remove_at(&mut search.chips, index);
-            });
-        }
-    });
-    let weak = window.as_weak();
-    api.on_chip_clicked(move |index| {
-        if let Some(window) = weak.upgrade() {
-            edit_chips(&window, |search| {
-                if let Some(chip) = remove_at(&mut search.chips, index) {
-                    search.text = [chip.as_str(), search.text.trim()]
-                        .join(SPACE)
-                        .trim()
-                        .to_owned();
-                }
-            });
-            write_field(&window);
-        }
-    });
-    let weak = window.as_weak();
-    api.on_chips_cleared(move || {
-        if let Some(window) = weak.upgrade() {
-            edit_chips(&window, |search| search.chips.clear());
-        }
-    });
-    let weak = window.as_weak();
-    api.on_suggestion_chosen(move |index| {
-        if let Some(window) = weak.upgrade() {
-            choose(&window, index);
-        }
-    });
-    let weak = window.as_weak();
-    api.on_recent_chosen(move |index| {
-        let Some(window) = weak.upgrade() else {
-            return;
-        };
+    }));
+    api.on_chip_removed(on_window!(window, |window, index| {
+        edit_chips(&window, |search| {
+            remove_at(&mut search.chips, index);
+        });
+    }));
+    api.on_chip_clicked(on_window!(window, |window, index| {
+        edit_chips(&window, |search| {
+            if let Some(chip) = remove_at(&mut search.chips, index) {
+                search.text = [chip.as_str(), search.text.trim()]
+                    .join(SPACE)
+                    .trim()
+                    .to_owned();
+            }
+        });
+        write_field(&window);
+    }));
+    api.on_chips_cleared(on_window!(window, |window| {
+        edit_chips(&window, |search| search.chips.clear());
+    }));
+    api.on_suggestion_chosen(on_window!(window, |window, index| choose(&window, index)));
+    api.on_recent_chosen(on_window!(window, |window, index| {
         let recent = settings::current(&window).recent_searches;
-        let (Some(drive), Some(written)) = (
-            shown_drive(),
-            usize::try_from(index).ok().and_then(|at| recent.get(at)),
-        ) else {
+        let (Some(drive), Some(written)) = (shown_drive(), crate::at(&recent, index)) else {
             return;
         };
         // The field searches right after (`search-requested`): only the chips and the text are put in place here.
         with(|filters| filters.search_mut(&drive).put(written));
         show(&window);
         write_field(&window);
-    });
-    let weak = window.as_weak();
-    api.on_recent_removed(move |index| {
-        let Some(window) = weak.upgrade() else {
-            return;
-        };
+    }));
+    api.on_recent_removed(on_window!(window, |window, index| {
         settings::update(&window, |settings| {
             remove_at(&mut settings.recent_searches, index);
         });
         show_recent(&window);
-    });
+    }));
     let left = on_shown(window, |window, drive| {
         if let Some(written) = with(|filters| filters.search(drive).map(Search::written)).flatten()
         {
@@ -1049,7 +1020,7 @@ fn show(window: &MainWindow) {
         })
     });
     let (passed, all_files, all_size) = figures.unwrap_or_default();
-    api.set_passed_files(dome_ui::to_int(passed.files as usize));
+    api.set_passed_files(dome_ui::to_int(passed.files));
     api.set_passed_files_text(whole_count_text(u64::from(passed.files)).into());
     api.set_passed_size_text(size_text(passed.size as f64).into());
     api.set_all_files_text(whole_count_text(all_files).into());
@@ -1108,7 +1079,7 @@ fn suggestions(window: &MainWindow, drive: &str) {
 fn hint(texts: &FiltersTexts<'_>, kind: SuggestionKind) -> SharedString {
     let files = |totals: diskdome_core::Totals| {
         texts.invoke_files(
-            i32::try_from(totals.files).unwrap_or(i32::MAX),
+            dome_ui::to_int(totals.files),
             whole_count_text(totals.files).into(),
             size_text(totals.size as f64).into(),
         )
@@ -1133,9 +1104,7 @@ fn choose(window: &MainWindow, index: i32) {
     let text = api.get_text().to_string();
     let Some(suggestion) = with(|filters| {
         let search = filters.search_mut(&drive);
-        usize::try_from(index)
-            .ok()
-            .and_then(|at| search.suggested.get(at).cloned())
+        crate::at(&search.suggested, index).cloned()
     })
     .flatten() else {
         return;

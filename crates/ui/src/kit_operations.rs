@@ -11,10 +11,10 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use crate::generated::{
     KitOperationsData, KitWindow, NoticeKind, Operation, OperationKind, OperationState, ToastNotice,
 };
-use crate::{model, table_cells};
+use crate::model;
 
-/// The fake sizes are written in GiB (`table_cells::GIB`), as an operation's `f32` bytes.
-const GIB: f32 = table_cells::GIB as f32;
+/// The fake sizes are written in GiB, as an operation's `f32` bytes.
+const GIB: f32 = diskdome_core::GIB as f32;
 /// How far one click of «Advance» takes every operation, as a share of its total.
 const STEP: f32 = 0.25;
 /// The total a scan finds on its first step: until then it is not known.

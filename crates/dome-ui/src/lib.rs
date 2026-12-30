@@ -25,13 +25,18 @@ pub mod tool_bar;
 pub mod typeahead;
 
 /// A count or a place as Slint's `int`: saturated rather than a panic if it ever did not fit.
-pub fn to_int(count: usize) -> i32 {
-    i32::try_from(count).unwrap_or(i32::MAX)
+pub fn to_int(count: impl TryInto<i32>) -> i32 {
+    count.try_into().unwrap_or(i32::MAX)
 }
 
 /// A count or a place from Slint's `int`, as a `usize`: never negative, 0 for one that is.
 pub fn to_count(count: i32) -> usize {
     usize::try_from(count).unwrap_or(0)
+}
+
+/// The item at a place Slint gives as an `int`: none for a negative place or one past the end.
+pub fn at<T>(list: &[T], index: i32) -> Option<&T> {
+    list.get(usize::try_from(index).ok()?)
 }
 
 /// Writes `pub fn install(window)` in the calling module, with every component's `install_*` function: it wires all of
@@ -142,4 +147,28 @@ macro_rules! install {
             install_child_widths(window);
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{at, to_int};
+
+    #[test]
+    fn a_place_inside_the_list_gives_its_item() {
+        assert_eq!(at(&[10, 20, 30], 0), Some(&10));
+        assert_eq!(at(&[10, 20, 30], 2), Some(&30));
+    }
+
+    #[test]
+    fn a_negative_place_or_one_past_the_end_gives_none() {
+        assert_eq!(at(&[10, 20, 30], -1), None);
+        assert_eq!(at(&[10, 20, 30], 3), None);
+    }
+
+    #[test]
+    fn a_count_too_large_for_an_int_is_saturated() {
+        assert_eq!(to_int(7_u64), 7);
+        assert_eq!(to_int(u64::MAX), i32::MAX);
+        assert_eq!(to_int(usize::MAX), i32::MAX);
+    }
 }

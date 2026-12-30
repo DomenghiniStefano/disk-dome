@@ -228,7 +228,7 @@ pub fn install(window: &MainWindow) {
     api.on_row_activated(move |card, row| {
         let target = with(|s| {
             let table = s.shown.as_ref()?.tables.iter().find(|t| t.card == card)?;
-            table.targets.get(usize::try_from(row).ok()?)?.clone()
+            crate::at(&table.targets, row)?.clone()
         })
         .flatten();
         open(&weak, target);
@@ -239,7 +239,7 @@ pub fn install(window: &MainWindow) {
     api.on_owner_activated(move |index| {
         let chip = with(|s| {
             let owners = &s.shown.as_ref()?.owners;
-            owners.get(usize::try_from(index).ok()?)?.0.clone()
+            crate::at(owners, index)?.0.clone()
         })
         .flatten();
         open(&weak, chip.map(|chip| Target::List(Some(chip))));
@@ -504,11 +504,6 @@ fn whole(count: u64) -> SharedString {
     whole_count_text(count).into()
 }
 
-/// A count as Slint's plurals take it.
-fn plural(count: u64) -> i32 {
-    to_int(usize::try_from(count).unwrap_or(usize::MAX))
-}
-
 /// A row's label.
 fn label(words: &StatisticsWords, row: StatRow) -> SharedString {
     words.invoke_label(row)
@@ -516,7 +511,7 @@ fn label(words: &StatisticsWords, row: StatRow) -> SharedString {
 
 /// «1,234 files».
 fn files(words: &StatisticsWords, count: u64) -> SharedString {
-    words.invoke_files(plural(count), whole(count))
+    words.invoke_files(to_int(count), whole(count))
 }
 
 fn missing() -> SharedString {
@@ -649,7 +644,7 @@ fn space_rows(words: &StatisticsWords, st: &Statistics) -> Vec<Row> {
             .detail(words.invoke_of(bytes(sparse.size)))
             .opens(attr_chip(Attribute::Sparse), sparse.files > 0),
         Row::new(label(words, StatRow::HardLinks), bytes(sp.extra_links.size))
-            .detail(words.invoke_names(plural(sp.extra_links.files), whole(sp.extra_links.files))),
+            .detail(words.invoke_names(to_int(sp.extra_links.files), whole(sp.extra_links.files))),
         Row::new(label(words, StatRow::OnlineOnly), bytes(online_only.size))
             .detail(files(words, online_only.files))
             .kind(TableEntryKind::OnlineFile)
@@ -725,7 +720,7 @@ fn name_rows(words: &StatisticsWords, counted: &Counted) -> Vec<Row> {
         match nm.longest_path {
             Some((entry, length)) => Row::new(
                 label(words, StatRow::LongestPath),
-                words.invoke_characters(plural(u64::from(length)), whole(u64::from(length))),
+                words.invoke_characters(to_int(u64::from(length)), whole(u64::from(length))),
             )
             .detail(counted.names.longest_path.as_str())
             .opens(Target::Select(entry), true),
@@ -735,7 +730,7 @@ fn name_rows(words: &StatisticsWords, counted: &Counted) -> Vec<Row> {
         match nm.deepest_folder {
             Some((folder, depth)) => Row::new(
                 label(words, StatRow::DeepestFolder),
-                words.invoke_levels(plural(u64::from(depth)), whole(u64::from(depth))),
+                words.invoke_levels(to_int(u64::from(depth)), whole(u64::from(depth))),
             )
             .detail(counted.names.deepest_folder.as_str())
             .opens(Target::Select(folder), true),
@@ -781,12 +776,12 @@ fn ntfs_rows(words: &StatisticsWords, counted: &Counted) -> Vec<Row> {
             bytes(u64::from(volume.cluster)),
         ),
         Row::new(label(words, StatRow::Mft), bytes(volume.mft_bytes)).detail(words.invoke_records(
-            plural(volume.mft_records_in_use),
+            to_int(volume.mft_records_in_use),
             whole(volume.mft_records_in_use),
         )),
         Row::new(label(words, StatRow::Usn), bytes(volume.usn_bytes)).detail(
             usn_days.map_or_else(SharedString::default, |days| {
-                words.invoke_days(plural(days), whole(days))
+                words.invoke_days(to_int(days), whole(days))
             }),
         ),
     ]
@@ -932,7 +927,7 @@ fn show_headline(api: &StatisticsApi, words: &StatisticsWords, st: &Statistics) 
     let (c, sp) = (&st.content, &st.space);
     let headline = words.invoke_headline(
         files(words, c.files),
-        words.invoke_folders(plural(c.folders), whole(c.folders)),
+        words.invoke_folders(to_int(c.folders), whole(c.folders)),
         bytes(sp.size),
     );
     api.set_headline(headline.clone());

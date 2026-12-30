@@ -35,8 +35,7 @@ pub use super::table::{HEIGHT, WIDTH};
 pub const FILES: u64 = 3_789_066;
 pub const FOLDERS: u64 = 270_761;
 
-/// `table_cells::GIB` as a volume's `u64` bytes.
-pub const GIB: u64 = diskdome_ui::table_cells::GIB as u64;
+pub use diskdome_core::GIB;
 /// Each fake drive: 100 GB, 60 used and 40 free.
 pub const CAPACITY: u64 = 100 * GIB;
 pub const FREE: u64 = 40 * GIB;

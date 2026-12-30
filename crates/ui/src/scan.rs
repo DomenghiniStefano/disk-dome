@@ -401,86 +401,130 @@ enum Read {
     Folders,
 }
 
+/// What a drive's worker reads with: the window's engines, cloned for its thread.
+struct Readers {
+    walk: Walk,
+    index: IndexScan,
+    save: Save,
+}
+
 /// «Scan» on a drive: its scan starts on a worker thread, unless one already runs for it. A drive of the «+» menu
 /// gets its tab; from Start, the drive's tab becomes the current one (§ 6.16).
 fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
     let Some(window) = shared.window.upgrade() else {
         return;
     };
-    // A FAT, exFAT or network drive has no index to read (`Drive.fast`): it always walks, with no message.
-    let read = if way == Way::AsChosen
+    let read = choose_read(&window, drive, way);
+    // Summaries are kept per volume: a folder or a network path leaves none (§ 4.8).
+    let whole_drive = letter_of(drive).is_some();
+    let progress = Arc::new(ScanProgress::default());
+    let Some((id, has_scan, readers)) = register(shared, drive, &read, &progress, whole_drive)
+    else {
+        return;
+    };
+    let sender = shared.sender.clone();
+    spawn_worker(
+        sender,
+        root_of(drive),
+        id,
+        read,
+        whole_drive,
+        progress,
+        readers,
+    );
+    show_started(shared, &window, drive, id, has_scan);
+}
+
+/// How `drive` is read: a FAT, exFAT or network drive has no index to read (`Drive.fast`), so it always walks, with no
+/// message.
+fn choose_read(window: &MainWindow, drive: &Drive, way: Way) -> Read {
+    if way == Way::AsChosen
         && window.global::<ScanApi>().get_mode() == ScanMode::Index
         && drive.fast
         && let Some(letter) = letter_of(drive)
     {
-        Read::Index(letter, owner_of(&window))
+        Read::Index(letter, owner_of(window))
     } else {
         Read::Folders
-    };
-    // Summaries are kept per volume: a folder or a network path leaves none (§ 4.8).
-    let whole_drive = letter_of(drive).is_some();
-    let progress = Arc::new(ScanProgress::default());
-    let (id, has_scan, walk, index, save) = {
-        let mut scans = shared.scans.borrow_mut();
-        // A drive's scan of a closed tab still stopping counts too: two reads of one drive never run together (§ 6.17).
-        // A folder's or a network path's does not: its walk may hang on a server for minutes, and its tab opened again
-        // (or another folder of the same name) is a new scan, whose end the dropped one's never takes.
-        if scans
-            .running
-            .iter()
-            .any(|running| running.drive == drive.name && (whole_drive || !running.dropped))
-        {
-            return;
-        }
-        let id = operations::new_id();
-        let total = drive.used.max(0.0) as u64;
-        scans.running.push(Running {
-            id,
-            drive: drive.name.clone(),
-            total,
-            progress: progress.clone(),
-            root: root_of(drive),
-            started: Instant::now(),
-            before: (drive.state, drive.progress, drive.progress_text.clone()),
-            index: matches!(read, Read::Index(..)),
-            first_read: None,
-            seconds_left: None,
-            network: drive.kind == DriveKind::Network,
-            dropped: false,
-            rescan: None,
-        });
-        let record = scans.record_mut(&drive.name);
-        // A new scan says nothing of the last one's end.
-        record.notice = ScanNotice::None;
-        record.unreadable = 0;
-        let has_scan = record.tree.is_some();
-        (
-            id,
-            has_scan,
-            scans.walk.clone(),
-            scans.index.clone(),
-            scans.save.clone(),
-        )
-    };
+    }
+}
 
-    let root = root_of(drive);
+/// Records `drive`'s scan as running and clears its last end's notice: its operation's id, whether the drive already
+/// had a tree, and the engines for its worker; none when a scan of it already runs.
+fn register(
+    shared: &Shared,
+    drive: &Drive,
+    read: &Read,
+    progress: &Arc<ScanProgress>,
+    whole_drive: bool,
+) -> Option<(i32, bool, Readers)> {
+    let mut scans = shared.scans.borrow_mut();
+    // A drive's scan of a closed tab still stopping counts too: two reads of one drive never run together (§ 6.17).
+    // A folder's or a network path's does not: its walk may hang on a server for minutes, and its tab opened again
+    // (or another folder of the same name) is a new scan, whose end the dropped one's never takes.
+    if scans
+        .running
+        .iter()
+        .any(|running| running.drive == drive.name && (whole_drive || !running.dropped))
+    {
+        return None;
+    }
+    let id = operations::new_id();
+    let total = drive.used.max(0.0) as u64;
+    scans.running.push(Running {
+        id,
+        drive: drive.name.clone(),
+        total,
+        progress: progress.clone(),
+        root: root_of(drive),
+        started: Instant::now(),
+        before: (drive.state, drive.progress, drive.progress_text.clone()),
+        index: matches!(read, Read::Index(..)),
+        first_read: None,
+        seconds_left: None,
+        network: drive.kind == DriveKind::Network,
+        dropped: false,
+        rescan: None,
+    });
+    let record = scans.record_mut(&drive.name);
+    // A new scan says nothing of the last one's end.
+    record.notice = ScanNotice::None;
+    record.unreadable = 0;
+    let has_scan = record.tree.is_some();
+    let readers = Readers {
+        walk: scans.walk.clone(),
+        index: scans.index.clone(),
+        save: scans.save.clone(),
+    };
+    Some((id, has_scan, readers))
+}
+
+/// Reads the drive at `root` on a worker thread as `read` says, hands the result to `sender` under `id`, then saves the
+/// summary of a whole drive read to its end.
+fn spawn_worker(
+    sender: Sender<Ended>,
+    root: PathBuf,
+    id: i32,
+    read: Read,
+    whole_drive: bool,
+    progress: Arc<ScanProgress>,
+    Readers { walk, index, save }: Readers,
+) {
     // shortcut: the worker is detached; a window closed mid-scan lets it finish into a channel nobody reads.
-    let sender = shared.sender.clone();
-    let worker_progress = progress;
     std::thread::spawn(move || {
         // Here, not on the interface's thread: it opens the root; the tree is shown only after this worker sends.
         diskdome_platform::places::resolve_system_places(&root.display().to_string());
         let walked =
             |progress: &ScanProgress| walk(&root, progress).map(Walked::of).map_err(Failure::Walk);
         let result = match read {
-            Read::Index(letter, owner) => match index(letter, owner, &worker_progress) {
+            Read::Index(letter, owner) => match index(letter, owner, &progress) {
                 Ok(tree) => Ok(Walked::of_index(tree)),
                 // Not NTFS after all: its folders are walked, with no message (§ 6.14 says it only for a drive the
                 // user chose to read by its index; here Windows itself called it NTFS).
-                Err(ElevatedError::NotNtfs) => walked(&worker_progress),
+                Err(ElevatedError::NotNtfs) => walked(&progress),
                 Err(error) => Err(Failure::Index(error)),
             },
-            Read::Folders => walked(&worker_progress),
+            Read::Folders => walked(&progress),
         };
         // A stopped walk is not the drive: only a scan read to its end leaves a summary.
         let finished = match &result {
@@ -509,9 +553,12 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
             );
         }
     });
+}
 
-    open_tab(&window, drive);
-    update_drive(&window, &drive.name, |row| Drive {
+/// A scan just started: its tab, its row scanning, its operation in the status bar, the poll timer.
+fn show_started(shared: &Rc<Shared>, window: &MainWindow, drive: &Drive, id: i32, has_scan: bool) {
+    open_tab(window, drive);
+    update_drive(window, &drive.name, |row| Drive {
         state: DriveScanState::Scanning,
         has_scan,
         progress: 0.0,
@@ -826,7 +873,7 @@ struct Reading {
 
 /// The time left as Slint takes it: -1 while it is not known.
 fn seconds_or_unknown(seconds: Option<u64>) -> i32 {
-    seconds.map_or(-1, |seconds| i32::try_from(seconds).unwrap_or(i32::MAX))
+    seconds.map_or(-1, to_int)
 }
 
 /// A scan ended: its tree is kept (all of it, or what a stopped walk read) and shown if its tab is the current one; an
@@ -858,100 +905,106 @@ fn end(
         return None;
     }
     match result {
-        Ok(scan) => {
-            let (ratio, text) = if scan.stopped {
-                running.share()
-            } else {
-                (1.0, percent_text(1, 1).into())
-            };
-            {
-                let mut scans = shared.scans.borrow_mut();
-                let record = scans.record_mut(&running.drive);
-                record.tree = Some(scan.tree);
-                record.prepared = Some(scan.prepared);
-                record.scanned_at = scan_time::now();
-                record.unreadable = scan.unreadable;
-                record.notice = if scan.stopped {
-                    ScanNotice::Stopped
-                } else {
-                    ScanNotice::None
-                };
-            }
-            // The tree just replaced leaves memory now, not when its tab is opened again; the current tab shows the
-            // new one below.
-            crate::explore::forget(&running.drive);
-            crate::filters::forget_scan(&running.drive);
-            crate::overview::forget(&running.drive);
-            update_drive(window, &running.drive, |row| Drive {
-                state: if scan.stopped {
-                    DriveScanState::Stopped
-                } else {
-                    DriveScanState::Scanned
-                },
-                has_scan: true,
-                progress: ratio,
-                progress_text: text.clone(),
-                ..row
-            });
-            crate::navigation::scan_ended(
-                window,
-                &running.drive,
-                crate::navigation::ScanEnd {
-                    stopped: scan.stopped,
-                    files: running.progress.files(),
-                    folders: running.progress.folders(),
-                },
-            );
-            if is_current(window, &running.drive) {
-                show_tree(shared, &running.drive);
-            }
-            // After the hand-over, so the time includes what Explore does with the tree.
-            let took = running.started.elapsed();
-            shared
-                .scans
-                .borrow_mut()
-                .record_mut(&running.drive)
-                .took_seconds = whole_seconds(took);
-            eprintln!(
-                "{}",
-                scan_log_line(
-                    &running.root,
-                    scan.mode,
-                    scan.stopped,
-                    took,
-                    running.progress.files() + running.progress.folders(),
-                    // Committed memory, the figure `docs/architecture.md` gives for a scan.
-                    diskdome_platform::memory().map(|memory| memory.peak_private),
-                )
-            );
-        }
-        Err(error) => {
-            eprintln!("scan: {} was not read: {error:?}", running.root.display());
-            if let Some(rescan) = running.rescan {
-                crate::explore::set_reading(window, &running.drive, None);
-                notices::show(
-                    window,
-                    NoticeData {
-                        what: NoticeWhat::RescanFailed,
-                        drive: running.drive,
-                        name: rescan.name,
-                        ..NoticeData::default()
-                    },
-                );
-                return None;
-            }
-            shared.scans.borrow_mut().record_mut(&running.drive).notice =
-                notice_of(error, running.network);
-            let (state, progress, text) = running.before.clone();
-            update_drive(window, &running.drive, |row| Drive {
-                state,
-                progress,
-                progress_text: text.clone(),
-                ..row
-            });
-        }
+        Ok(scan) => end_ok(shared, window, running, scan),
+        Err(error) => end_failed(shared, window, running, error),
     }
     None
+}
+
+/// A drive's scan gave its tree: kept, its row scanned or stopped, its end said, and shown if its tab is the current one.
+fn end_ok(shared: &Shared, window: &MainWindow, running: Running, scan: Walked) {
+    let (ratio, text) = if scan.stopped {
+        running.share()
+    } else {
+        (1.0, percent_text(1, 1).into())
+    };
+    {
+        let mut scans = shared.scans.borrow_mut();
+        let record = scans.record_mut(&running.drive);
+        record.tree = Some(scan.tree);
+        record.prepared = Some(scan.prepared);
+        record.scanned_at = scan_time::now();
+        record.unreadable = scan.unreadable;
+        record.notice = if scan.stopped {
+            ScanNotice::Stopped
+        } else {
+            ScanNotice::None
+        };
+    }
+    // The tree just replaced leaves memory now, not when its tab is opened again; the current tab shows the
+    // new one below.
+    crate::explore::forget(&running.drive);
+    crate::filters::forget_scan(&running.drive);
+    crate::overview::forget(&running.drive);
+    update_drive(window, &running.drive, |row| Drive {
+        state: if scan.stopped {
+            DriveScanState::Stopped
+        } else {
+            DriveScanState::Scanned
+        },
+        has_scan: true,
+        progress: ratio,
+        progress_text: text.clone(),
+        ..row
+    });
+    crate::navigation::scan_ended(
+        window,
+        &running.drive,
+        crate::navigation::ScanEnd {
+            stopped: scan.stopped,
+            files: running.progress.files(),
+            folders: running.progress.folders(),
+        },
+    );
+    if is_current(window, &running.drive) {
+        show_tree(shared, &running.drive);
+    }
+    // After the hand-over, so the time includes what Explore does with the tree.
+    let took = running.started.elapsed();
+    shared
+        .scans
+        .borrow_mut()
+        .record_mut(&running.drive)
+        .took_seconds = whole_seconds(took);
+    eprintln!(
+        "{}",
+        scan_log_line(
+            &running.root,
+            scan.mode,
+            scan.stopped,
+            took,
+            running.progress.files() + running.progress.folders(),
+            // Committed memory, the figure `docs/architecture.md` gives for a scan.
+            diskdome_platform::memory().map(|memory| memory.peak_private),
+        )
+    );
+}
+
+/// A scan gave no tree: a folder read again says so in the notice; a drive keeps its previous tree and its tab as they
+/// were, with the error's notice.
+fn end_failed(shared: &Shared, window: &MainWindow, running: Running, error: Failure) {
+    eprintln!("scan: {} was not read: {error:?}", running.root.display());
+    if let Some(rescan) = running.rescan {
+        crate::explore::set_reading(window, &running.drive, None);
+        notices::show(
+            window,
+            NoticeData {
+                what: NoticeWhat::RescanFailed,
+                drive: running.drive,
+                name: rescan.name,
+                ..NoticeData::default()
+            },
+        );
+        return;
+    }
+    shared.scans.borrow_mut().record_mut(&running.drive).notice = notice_of(error, running.network);
+    let (state, progress, text) = running.before.clone();
+    update_drive(window, &running.drive, |row| Drive {
+        state,
+        progress,
+        progress_text: text.clone(),
+        ..row
+    });
 }
 
 /// A folder read again ended (F5, § 6.17): read to its end, its tree replaces the folder's content in the scan, under
@@ -1155,7 +1208,7 @@ fn view(scans: &Scans, drive: &str) -> ScanView {
     }
     if let Some(record) = scans.record(drive) {
         view.notice = record.notice;
-        view.unreadable = i32::try_from(record.unreadable).unwrap_or(i32::MAX);
+        view.unreadable = to_int(record.unreadable);
         if record.tree.is_some() {
             let at = scan_time::local_at(record.scanned_at);
             view.scanned = true;
@@ -1358,7 +1411,7 @@ mod tests {
     /// byte (the notice then says «no difference»).
     #[test]
     fn a_folders_change_in_size_is_signed_and_empty_when_none() {
-        let gib = GIB as u64;
+        let gib = diskdome_core::GIB;
         let grown = size_text(1.2 * GIB);
         assert_eq!(
             size_change_text(gib, gib + gib * 6 / 5),

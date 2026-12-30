@@ -12,6 +12,19 @@ pub mod generated {
     slint::include_modules!();
 }
 
+/// A callback of a window's global that runs with the window while it is open, and once the window is gone returns
+/// its type's default: `api.on_x(on_window!(window, |window, index| { … }))`, `window` a `&MainWindow`. Defined before
+/// the modules, which see a `macro_rules!` only below it.
+macro_rules! on_window {
+    ($window:expr, |$w:ident $(, $arg:pat_param)*| $body:expr) => {{
+        let weak = slint::ComponentHandle::as_weak($window);
+        move |$($arg),*| match weak.upgrade() {
+            Some($w) => $body,
+            None => Default::default(),
+        }
+    }};
+}
+
 pub mod about;
 pub mod commands;
 pub mod context_menu;
@@ -77,4 +90,4 @@ pub fn model<T: Clone + 'static>(rows: Vec<T>) -> slint::ModelRc<T> {
     slint::ModelRc::new(slint::VecModel::from(rows))
 }
 
-pub use dome_ui::to_int;
+pub use dome_ui::{at, to_int};

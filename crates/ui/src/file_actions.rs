@@ -230,50 +230,25 @@ pub fn install(window: &MainWindow) {
     commands::on(Command::Undo, Box::new(undo::undo_shown));
 
     let api = window.global::<DeleteApi>();
-    let weak = window.as_weak();
-    api.on_include_toggled(move || {
-        if let Some(window) = weak.upgrade() {
-            delete_dialogs::ticked(&window);
-        }
-    });
-    let weak = window.as_weak();
-    api.on_answered(move |confirm| {
-        if let Some(window) = weak.upgrade() {
-            delete_dialogs::answered(&window, confirm);
-        }
-    });
-    let weak = window.as_weak();
-    api.on_too_large_requested(move || {
-        if let Some(window) = weak.upgrade() {
-            delete_dialogs::too_large_requested(&window);
-        }
-    });
-    let weak = window.as_weak();
-    api.on_closed(move || {
-        if let Some(window) = weak.upgrade() {
-            delete_dialogs::closed(&window);
-        }
-    });
-    let weak = window.as_weak();
-    api.on_system_answered(move |confirm| {
-        if let Some(window) = weak.upgrade() {
-            delete_dialogs::system_answered(&window, confirm);
-        }
-    });
-    let weak = window.as_weak();
-    api.on_retry_requested(move || {
-        if let Some(window) = weak.upgrade() {
-            failures::retry(&window);
-        }
-    });
+    api.on_include_toggled(on_window!(window, |window| delete_dialogs::ticked(&window)));
+    api.on_answered(on_window!(window, |window, confirm| {
+        delete_dialogs::answered(&window, confirm);
+    }));
+    api.on_too_large_requested(on_window!(window, |window| {
+        delete_dialogs::too_large_requested(&window);
+    }));
+    api.on_closed(on_window!(window, |window| delete_dialogs::closed(&window)));
+    api.on_system_answered(on_window!(window, |window, confirm| {
+        delete_dialogs::system_answered(&window, confirm);
+    }));
+    api.on_retry_requested(on_window!(window, |window| failures::retry(&window)));
     api.on_show_failed_requested(failures::show_failed);
-    let weak = window.as_weak();
-    api.on_close_answered(move |answer| {
-        if answer && let Some(window) = weak.upgrade() {
+    api.on_close_answered(on_window!(window, |window, answer| {
+        if answer {
             stop_all();
             close(&window);
         }
-    });
+    }));
     notices::on_action(window, notice_action);
     let weak = window.as_weak();
     window.window().on_close_requested(move || {

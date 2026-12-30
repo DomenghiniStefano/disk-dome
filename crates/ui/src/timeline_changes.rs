@@ -151,7 +151,7 @@ pub fn install(window: &MainWindow) {
         chosen: Vec::new(),
     }));
     let api = window.global::<ChangesApi>();
-    api.set_trend_weeks(crate::to_int(TREND_WEEKS as usize));
+    api.set_trend_weeks(crate::to_int(TREND_WEEKS));
     let weak = window.as_weak();
     api.on_scan_chosen(move |id| {
         let Some(window) = weak.upgrade() else {
@@ -187,7 +187,7 @@ pub fn install(window: &MainWindow) {
         };
         let target = with(|c| {
             let targets = &c.shown.as_ref()?.targets;
-            targets.get(usize::try_from(index).ok()?).cloned().flatten()
+            crate::at(targets, index).cloned().flatten()
         })
         .flatten();
         if let Some(path) = target {

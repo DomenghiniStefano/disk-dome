@@ -35,8 +35,8 @@ const NARROW: u32 = 360;
 const TIGHT: u32 = 160;
 /// `statusbar-item-min-w`: the item never gets shorter than this with its bar beside it.
 const ITEM_MIN: f32 = 48.0;
-/// `table_cells::GIB` as an operation's `f32` bytes.
-const GIB: f32 = diskdome_ui::table_cells::GIB as f32;
+/// A GiB as an operation's `f32` bytes.
+const GIB: f32 = diskdome_core::GIB as f32;
 /// The popup is 360 wide and 4 px (`popup-gap`) above the status bar.
 const POPUP_W: f32 = 360.0;
 const POPUP_GAP: f32 = 4.0;

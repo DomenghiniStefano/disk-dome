@@ -22,8 +22,8 @@ const BINARY_UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
 /// Sizes step by 1024, or by 1000 in decimal units; counts by 1000.
 const SIZE_STEP: f64 = 1024.0;
 const DECIMAL_STEP: f64 = 1000.0;
-/// One GiB in bytes, the unit File Explorer calls GB.
-pub const GIB: f64 = SIZE_STEP * SIZE_STEP * SIZE_STEP;
+/// One GiB in bytes, the unit File Explorer calls GB, for the sizes written from an `f64`.
+pub const GIB: f64 = diskdome_core::GIB as f64;
 
 /// How sizes are written (§ 4.1, Settings › General «Units», § 6.10): binary steps labelled as File Explorer does (the
 /// default: «931 GB» for a 1 TB drive, the numbers Windows shows), binary with honest labels («931 GiB»), or decimal

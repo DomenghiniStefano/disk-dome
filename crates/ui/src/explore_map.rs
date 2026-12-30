@@ -25,7 +25,7 @@ use crate::generated::{
     MapNamesChoice, MapShape, MapStyle as UiStyle, TreemapLabel, TreemapLabelTier,
 };
 use crate::map_view::{
-    Colours, EMPTY_RECT, LegendMetrics, MapOptions, MapView, map_direction, rect, rgb,
+    Colours, EMPTY_RECT, LegendMetrics, MapOptions, MapView, SelectMode, map_direction, rect, rgb,
 };
 use crate::settings;
 use crate::table_cells::{percent_text, size_text};
@@ -360,7 +360,7 @@ pub(crate) fn wire<C: ExploreWindow>(this: &Rc<Explorer<C>>, api: &ExploreApi<'_
     let e = this.clone();
     api.on_map_clicked(move |x, y, control, shift| {
         e.map_change(|map| {
-            map.click(x, y, control, shift);
+            map.click(x, y, SelectMode::of(control, shift));
             Show::Selection
         });
     });
@@ -382,14 +382,19 @@ pub(crate) fn wire<C: ExploreWindow>(this: &Rc<Explorer<C>>, api: &ExploreApi<'_
     api.on_map_stepped(move |direction, control, shift| {
         e.map_change(|map| {
             shown_if(
-                map.step(map_direction(direction), control, shift),
+                map.step(map_direction(direction), SelectMode::of(control, shift)),
                 Show::Selection,
             )
         });
     });
     let e = this.clone();
     api.on_map_cursor_selected(move |control, shift| {
-        e.map_change(|map| shown_if(map.select_cursor(control, shift), Show::Selection));
+        e.map_change(|map| {
+            shown_if(
+                map.select_cursor(SelectMode::of(control, shift)),
+                Show::Selection,
+            )
+        });
     });
     let e = this.clone();
     api.on_map_double_clicked(move |x, y| e.map_change(|map| zoom_at(map, x, y)));
@@ -422,9 +427,7 @@ pub(crate) fn wire<C: ExploreWindow>(this: &Rc<Explorer<C>>, api: &ExploreApi<'_
     let e = this.clone();
     api.on_trail_activated(move |index| {
         e.map_change(|map| {
-            let folder = usize::try_from(index)
-                .ok()
-                .and_then(|at| map.trail().get(at).copied());
+            let folder = crate::at(&map.trail(), index).copied();
             shown_if(
                 folder.is_some_and(|folder| map.zoom_back_to(folder)),
                 Show::Map,

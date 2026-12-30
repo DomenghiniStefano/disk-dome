@@ -17,7 +17,8 @@ use slint::{
 use crate::file_types::{Highlight, WindowLook};
 use crate::generated::{FileTypesFilter, KitTreemapData, KitWindow};
 use crate::map_view::{
-    Colours, EMPTY_RECT, MapOptions, MapView, NAMES, TreeDrive, map_direction, rect, rgb,
+    Colours, EMPTY_RECT, MapOptions, MapView, NAMES, SelectMode, TreeDrive, map_direction, rect,
+    rgb,
 };
 use crate::table_cells::size_text;
 use crate::test_tree::{add, empty};
@@ -238,7 +239,18 @@ pub fn install(kit: &KitWindow) {
         kit: kit.as_weak(),
     };
     let data = kit.global::<KitTreemapData>();
+    wire_options(&data, &wired);
+    wire_pointer(&data, &wired);
+    wire_keys(&data, &wired);
+    wire_zoom(&data, &wired);
+    wire_side_panel(kit, &data, &wired, &stats);
+    // The map measured itself while the window was built, before these handlers: the section says its size again
+    // once `wired` is set (`docs/slint.md` › Slint 1.19 traps), so this goes last.
+    data.set_wired(true);
+}
 
+/// The map's size, its style and its «Names» choice.
+fn wire_options(data: &KitTreemapData<'_>, wired: &Wired) {
     let w = wired.clone();
     data.on_resized(move |width, height| {
         w.run(|map, _| {
@@ -258,6 +270,31 @@ pub fn install(kit: &KitWindow) {
             Show::Map
         });
     });
+    // The «Names» choice (§ 4.4): its segments are `NamesMode::ALL` in order, the map's own default chosen first.
+    data.set_names(
+        NamesMode::ALL
+            .iter()
+            .position(|&mode| mode == NAMES)
+            .and_then(|at| i32::try_from(at).ok())
+            .unwrap_or(0),
+    );
+    let w = wired.clone();
+    data.on_names_chosen(move |index| {
+        w.run(|map, data| {
+            let Some(&mode) = crate::at(&NamesMode::ALL, index) else {
+                return Show::Nothing;
+            };
+            if !map.set_names(mode) {
+                return Show::Nothing;
+            }
+            say(data, format!("names: {}", mode.key()));
+            Show::Names
+        });
+    });
+}
+
+/// The pointer: hover, clicks, the release of a press and the context menu.
+fn wire_pointer(data: &KitTreemapData<'_>, wired: &Wired) {
     let w = wired.clone();
     data.on_pointer_moved(move |x, y| {
         w.run(|map, _| {
@@ -275,7 +312,7 @@ pub fn install(kit: &KitWindow) {
     let w = wired.clone();
     data.on_clicked(move |x, y, control, shift| {
         w.run(|map, data| {
-            map.click(x, y, control, shift);
+            map.click(x, y, SelectMode::of(control, shift));
             say(data, format!("{} selected", map.selected.len()));
             Show::Selection
         });
@@ -291,9 +328,24 @@ pub fn install(kit: &KitWindow) {
         });
     });
     let w = wired.clone();
+    data.on_context_menu(move |x, y| {
+        w.run(|map, data| {
+            let text = match map.context_menu(x, y) {
+                Some(entry) => format!("menu asked on {}", describe(map, entry)),
+                None => "menu asked on nothing".to_owned(),
+            };
+            say(data, text);
+            Show::Selection
+        });
+    });
+}
+
+/// The keys: the arrows and Space on the cursor.
+fn wire_keys(data: &KitTreemapData<'_>, wired: &Wired) {
+    let w = wired.clone();
     data.on_stepped(move |direction, control, shift| {
         w.run(|map, data| {
-            if !map.step(map_direction(direction), control, shift) {
+            if !map.step(map_direction(direction), SelectMode::of(control, shift)) {
                 say(data, "no rectangle that way".to_owned());
                 return Show::Nothing;
             }
@@ -304,7 +356,7 @@ pub fn install(kit: &KitWindow) {
     let w = wired.clone();
     data.on_cursor_selected(move |control, shift| {
         w.run(|map, data| {
-            if !map.select_cursor(control, shift) {
+            if !map.select_cursor(SelectMode::of(control, shift)) {
                 say(data, "Space: no cursor yet".to_owned());
                 return Show::Nothing;
             }
@@ -312,6 +364,10 @@ pub fn install(kit: &KitWindow) {
             Show::Selection
         });
     });
+}
+
+/// The zoom: a double click, Ctrl+wheel, Enter and Backspace.
+fn wire_zoom(data: &KitTreemapData<'_>, wired: &Wired) {
     let w = wired.clone();
     data.on_double_clicked(move |x, y| w.run(|map, data| zoom_at(map, data, x, y)));
     let w = wired.clone();
@@ -338,36 +394,16 @@ pub fn install(kit: &KitWindow) {
             }
         });
     });
-    // The «Names» choice (§ 4.4): its segments are `NamesMode::ALL` in order, the map's own default chosen first.
-    data.set_names(
-        NamesMode::ALL
-            .iter()
-            .position(|&mode| mode == NAMES)
-            .and_then(|at| i32::try_from(at).ok())
-            .unwrap_or(0),
-    );
-    let w = wired.clone();
-    data.on_names_chosen(move |index| {
-        w.run(|map, data| {
-            let Some(&mode) = usize::try_from(index)
-                .ok()
-                .and_then(|at| NamesMode::ALL.get(at))
-            else {
-                return Show::Nothing;
-            };
-            if !map.set_names(mode) {
-                return Show::Nothing;
-            }
-            say(data, format!("names: {}", mode.key()));
-            Show::Names
-        });
-    });
+}
+
+/// The side panel of file types beside the map, and its filter bar.
+fn wire_side_panel(kit: &KitWindow, data: &KitTreemapData<'_>, wired: &Wired, stats: &Stats) {
     // The side panel totals the same drive the map draws; its clicks highlight in the map, its double clicks add a chip
     // to the filter bar (the map does not filter yet).
     let (highlighting, filtering) = (wired.clone(), wired.clone());
     crate::file_types::install(
         kit,
-        &stats,
+        stats,
         move |highlight| {
             highlighting.run(|map, data| {
                 map.highlight = highlight;
@@ -416,20 +452,6 @@ pub fn install(kit: &KitWindow) {
             Show::Nothing
         });
     });
-    let w = wired;
-    data.on_context_menu(move |x, y| {
-        w.run(|map, data| {
-            let text = match map.context_menu(x, y) {
-                Some(entry) => format!("menu asked on {}", describe(map, entry)),
-                None => "menu asked on nothing".to_owned(),
-            };
-            say(data, text);
-            Show::Selection
-        });
-    });
-    // The map measured itself while the window was built, before these handlers: the section says its size again
-    // once `wired` is set (`docs/slint.md` › Slint 1.19 traps), so this goes last.
-    data.set_wired(true);
 }
 
 /// What the line under the map calls a highlight: `.mp4`, or the category's name.
@@ -543,25 +565,25 @@ mod tests {
             (other.rect.x0 + other.rect.x1) / 2,
             (other.rect.y0 + other.rect.y1) / 2,
         );
-        map.click(x, y, false, false);
+        map.click(x, y, SelectMode::Replace);
         assert_eq!(map.selected, [file.entry]);
-        map.click(ox, oy, true, false);
+        map.click(ox, oy, SelectMode::Toggle);
         assert_eq!(map.selected, [file.entry, other.entry]);
-        map.click(x, y, true, false);
+        map.click(x, y, SelectMode::Toggle);
         assert_eq!(map.selected, [other.entry], "Ctrl+click removes it");
-        map.click(ox, oy, false, false);
+        map.click(ox, oy, SelectMode::Replace);
         assert_eq!(
             map.selected,
             [other.entry],
             "a click on a selected item keeps it"
         );
-        map.click(-1, -1, true, false);
+        map.click(-1, -1, SelectMode::Toggle);
         assert_eq!(
             map.selected,
             [other.entry],
             "Ctrl+click on nothing keeps the selection"
         );
-        map.click(-1, -1, false, false);
+        map.click(-1, -1, SelectMode::Replace);
         assert!(map.selected.is_empty(), "a click on nothing clears");
     }
 
@@ -589,9 +611,9 @@ mod tests {
     fn an_arrow_selects_the_neighbour_and_shift_extends_from_the_anchor() {
         let mut map = drawn();
         let (first, way, next) = first_and_neighbour(&map);
-        assert!(map.step(Direction::Right, false, false));
+        assert!(map.step(Direction::Right, SelectMode::Replace));
         assert_eq!(map.selected, [first], "nothing selected: the first drawn");
-        assert!(map.step(way, false, true));
+        assert!(map.step(way, SelectMode::Extend));
         assert_eq!(
             map.selected,
             map.range(first, next),
@@ -605,9 +627,9 @@ mod tests {
     fn ctrl_arrow_moves_the_cursor_without_selecting() {
         let mut map = drawn();
         let (first, way, next) = first_and_neighbour(&map);
-        assert!(map.step(Direction::Right, false, false));
+        assert!(map.step(Direction::Right, SelectMode::Replace));
 
-        assert!(map.step(way, true, false));
+        assert!(map.step(way, SelectMode::Toggle));
         assert_eq!(map.selected, [first], "Ctrl+arrow selects nothing new");
         assert_eq!(map.cursor, Some(next), "the cursor moved");
         assert!(map.cursor_rect().is_some(), "the map rings the cursor");
@@ -623,14 +645,14 @@ mod tests {
     fn space_selects_the_cursor_and_ctrl_space_adds_or_removes_it() {
         let mut map = drawn();
         let (first, way, next) = first_and_neighbour(&map);
-        assert!(map.step(Direction::Right, false, false));
-        assert!(map.step(way, true, false));
+        assert!(map.step(Direction::Right, SelectMode::Replace));
+        assert!(map.step(way, SelectMode::Toggle));
 
-        assert!(map.select_cursor(true, false));
+        assert!(map.select_cursor(SelectMode::Toggle));
         assert_eq!(map.selected, [first, next], "Ctrl+Space adds the cursor");
-        assert!(map.select_cursor(true, false));
+        assert!(map.select_cursor(SelectMode::Toggle));
         assert_eq!(map.selected, [first], "Ctrl+Space again removes it");
-        assert!(map.select_cursor(false, false));
+        assert!(map.select_cursor(SelectMode::Replace));
         assert_eq!(map.selected, [next], "Space selects only the cursor");
     }
 
@@ -991,7 +1013,7 @@ mod tests {
     fn selected_items_are_outlined_where_they_are_drawn() {
         let mut map = drawn();
         let (file, x, y) = first_file(&map);
-        map.click(x, y, false, false);
+        map.click(x, y, SelectMode::Replace);
         let rects = map.selected_rects();
         assert_eq!(rects.len(), 1);
         assert_eq!(rects[0].x, file.rect.x0);
@@ -1024,21 +1046,21 @@ mod tests {
     fn shift_selects_from_the_anchor_in_the_maps_order() {
         let mut map = drawn();
         let f = items(&map, 5);
-        map.click(f[1].1, f[1].2, false, false);
-        map.click(f[3].1, f[3].2, false, true);
+        map.click(f[1].1, f[1].2, SelectMode::Replace);
+        map.click(f[3].1, f[3].2, SelectMode::Extend);
         assert_eq!(
             map.selected,
             [f[1].0, f[2].0, f[3].0],
             "from the anchor to here"
         );
-        map.click(f[0].1, f[0].2, false, true);
+        map.click(f[0].1, f[0].2, SelectMode::Extend);
         assert_eq!(
             map.selected,
             [f[0].0, f[1].0],
             "the anchor stays: backwards it is the range up to it, instead of the last"
         );
-        map.click(f[4].1, f[4].2, true, false);
-        map.click(f[3].1, f[3].2, true, true);
+        map.click(f[4].1, f[4].2, SelectMode::Toggle);
+        map.click(f[3].1, f[3].2, SelectMode::ExtendAdd);
         assert_eq!(
             map.selected,
             [f[0].0, f[1].0, f[4].0, f[3].0],
@@ -1047,7 +1069,7 @@ mod tests {
         assert!(map.zoom_to(f[0].0));
         map.draw(&colours());
         let inside = items(&map, 1);
-        map.click(inside[0].1, inside[0].2, false, true);
+        map.click(inside[0].1, inside[0].2, SelectMode::Extend);
         assert_eq!(
             map.selected,
             [inside[0].0],
@@ -1059,16 +1081,16 @@ mod tests {
     fn a_press_on_a_selection_keeps_it_for_a_drag_and_a_click_keeps_only_that_item() {
         let mut map = drawn();
         let f = items(&map, 3);
-        map.click(f[0].1, f[0].2, false, false);
-        map.click(f[2].1, f[2].2, false, true);
+        map.click(f[0].1, f[0].2, SelectMode::Replace);
+        map.click(f[2].1, f[2].2, SelectMode::Extend);
         assert_eq!(map.selected.len(), 3);
 
-        map.click(f[1].1, f[1].2, false, false);
+        map.click(f[1].1, f[1].2, SelectMode::Replace);
         assert_eq!(map.selected.len(), 3, "the press keeps the selection whole");
         map.release(true);
         assert_eq!(map.selected.len(), 3, "a drag takes them all");
 
-        map.click(f[1].1, f[1].2, false, false);
+        map.click(f[1].1, f[1].2, SelectMode::Replace);
         map.release(false);
         assert_eq!(map.selected, [f[1].0], "a click keeps only the item");
         map.release(false);

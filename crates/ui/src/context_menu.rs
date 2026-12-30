@@ -247,14 +247,6 @@ pub(crate) fn full_path(root: &Path, tree: &Tree, entry: u32) -> PathBuf {
     }
 }
 
-/// The folder `entry` is in (the root's is the root).
-fn parent_of(tree: &Tree, entry: u32) -> u32 {
-    tree.parent
-        .get(entry as usize)
-        .copied()
-        .unwrap_or(tree.root)
-}
-
 /// «Copy the selection as a list» (§ 6.3): a tab-separated table with a header row, then one row per item of
 /// `entries` in their order, nested items counted once: name, folder, size as shown (in the units setting), exact
 /// bytes, bytes allocated, modified (ISO 8601 local date and time, empty when unknown). Paths are whole, however long.
@@ -273,7 +265,7 @@ pub fn copy_list(tree: &Tree, root: &Path, entries: &[u32], texts: &ListTexts) -
         let (name, folder) = if entry == tree.root {
             (root.display().to_string(), String::new())
         } else {
-            let folder = full_path(root, tree, parent_of(tree, entry));
+            let folder = full_path(root, tree, tree.parent_or_root(entry));
             (tree.name(entry).to_owned(), folder.display().to_string())
         };
         let modified = match tree.mtime[at] {
@@ -338,12 +330,7 @@ impl Target {
     fn folder(&self) -> PathBuf {
         let tree = read(&self.tree);
         let entry = self.items[0];
-        let folder = if tree.is_dir(entry) {
-            entry
-        } else {
-            parent_of(&tree, entry)
-        };
-        full_path(&self.root, &tree, folder)
+        full_path(&self.root, &tree, tree.folder_of(entry))
     }
 }
 
@@ -466,7 +453,7 @@ fn copy_parent(window: &MainWindow) {
         target
             .items
             .iter()
-            .map(|&entry| parent_of(&tree, entry))
+            .map(|&entry| tree.parent_or_root(entry))
             .filter(|&folder| seen.insert(folder))
             .map(|folder| full_path(&target.root, &tree, folder).display().to_string())
             .collect()
@@ -490,7 +477,7 @@ fn copy_list_verb(window: &MainWindow) {
         window,
         NoticeData {
             what: NoticeWhat::RowsCopied,
-            count: i32::try_from(rows).unwrap_or(i32::MAX),
+            count: to_int(rows),
             count_text: whole_count_text(rows).into(),
             ..Default::default()
         },
@@ -551,7 +538,7 @@ pub fn refresh(window: &MainWindow) {
                 api.set_category(ui_category(category_of(tree.name(only))));
             }
             let files = u64::from(tree.files_inside(tree.root).unwrap_or(0));
-            api.set_files(i32::try_from(files).unwrap_or(i32::MAX));
+            api.set_files(to_int(files));
             api.set_files_text(count_text(files).into());
             picked
         }

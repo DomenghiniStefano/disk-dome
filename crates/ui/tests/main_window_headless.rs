@@ -39,7 +39,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use diskdome_core::{ScanProgress, Summary, Tree};
+use diskdome_core::{GIB, ScanProgress, Summary, Tree};
 use diskdome_platform::clock::local_offset_seconds;
 use diskdome_platform::elevated::{ElevatedError, Owner};
 use diskdome_platform::titlebar::{Event, MenuPlace};
@@ -68,9 +68,6 @@ const SMALL: (u32, u32) = (960, 600);
 const LARGE: (u32, u32) = (1920, 1080);
 /// Into a button from its start, past its rounded corner and before its icon or text: its fill.
 const FILL_DX: f32 = 2.0;
-
-/// `table_cells::GIB` as a volume's `u64` bytes.
-const GIB: u64 = diskdome_ui::table_cells::GIB as u64;
 
 /// A content screen as the test finds it: its tab, its title (the empty state's accessible name), the label of its
 /// lowest control, and the name of its shots.

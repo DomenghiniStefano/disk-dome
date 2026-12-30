@@ -518,7 +518,7 @@ Redrawn only on resize, zoom or a change of style: the CPU draws into an RGBA bu
 integration sits behind an `unstable-wgpu-*` feature) only where the profiler asks for it.
 
 `diskdome-treemap`, reading any tree through `MapSource` (`CoreSource` reads `diskdome_core::Tree` in place; the
-interface's `TreeDrive`, `crates/ui/src/map_view.rs`, holds the scan's `SharedTree` and keeps a copy of the two colour
+interface's `TreeDrive`, `crates/ui/src/map_view/drive.rs`, holds the scan's `SharedTree` and keeps a copy of the two colour
 bytes per entry `CoreSource` computes, since a borrowing source cannot sit beside the `Arc`; it reads the tree as
 `DriveRead`, under the read lock, and an entry added since takes its colour from its name):
 

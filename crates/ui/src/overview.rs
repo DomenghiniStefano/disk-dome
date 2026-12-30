@@ -39,7 +39,7 @@ use crate::generated::{
 use crate::map_view::{MapOptions, MapView};
 use crate::navigation::{self, Drill};
 use crate::table_cells::{percent_text, size_text};
-use crate::{explore, model};
+use crate::{explore, model, to_int};
 
 /// Clean-up's groups, in the order the Overview shows them; the group rows' totals and `Shown::groups` follow it.
 const GROUPS: [OverviewGroup; 3] = [
@@ -160,24 +160,11 @@ pub fn install(window: &MainWindow) {
         legend_room: 0.0,
     }));
     let api = window.global::<OverviewApi>();
-    let weak = window.as_weak();
-    api.on_map_resized(move |width, height| {
-        if let Some(window) = weak.upgrade() {
-            draw_map(&window, |map| map.resize(width, height));
-        }
-    });
-    let weak = window.as_weak();
-    api.on_map_restyled(move || {
-        if let Some(window) = weak.upgrade() {
-            draw_map(&window, |_| true);
-        }
-    });
-    let weak = window.as_weak();
-    api.on_map_repainted(move || {
-        if let Some(window) = weak.upgrade() {
-            paint_map(&window);
-        }
-    });
+    api.on_map_resized(on_window!(window, |window, width, height| {
+        draw_map(&window, |map| map.resize(width, height));
+    }));
+    api.on_map_restyled(on_window!(window, |window| draw_map(&window, |_| true)));
+    api.on_map_repainted(on_window!(window, |window| paint_map(&window)));
     let weak = window.as_weak();
     api.on_legend_room(move |room| {
         with(|o| o.legend_room = room);
@@ -185,39 +172,26 @@ pub fn install(window: &MainWindow) {
             show_legend_columns(&window);
         }
     });
-    let weak = window.as_weak();
-    api.on_category_activated(move |index| {
-        let category = shown(|s| at(&s.categories, index));
-        if let (Some(window), Some(category)) = (weak.upgrade(), category) {
+    api.on_category_activated(on_window!(window, |window, index| {
+        if let Some(category) = shown(|s| crate::at(&s.categories, index).copied()) {
             highlight(&window, Highlight::Category(category));
         }
-    });
-    let weak = window.as_weak();
-    api.on_legend_activated(move |row| {
-        let target = shown(|s| s.legend.target(usize::try_from(row).ok()?));
-        if let (Some(window), Some(target)) = (weak.upgrade(), target) {
+    }));
+    api.on_legend_activated(on_window!(window, |window, row| {
+        if let Some(target) = shown(|s| s.legend.target(usize::try_from(row).ok()?)) {
             highlight(&window, target);
         }
-    });
-    let weak = window.as_weak();
-    api.on_place_activated(move |index| {
-        if let Some(window) = weak.upgrade() {
-            drill(&window, shown(|s| at(&s.places, index)));
-        }
-    });
-    let weak = window.as_weak();
-    api.on_file_activated(move |index| {
-        if let Some(window) = weak.upgrade() {
-            drill(&window, shown(|s| at(&s.files, index)));
-        }
-    });
-    let weak = window.as_weak();
-    api.on_group_shown(move |group| {
-        if let Some(window) = weak.upgrade() {
-            let slot = GROUPS.iter().position(|&g| g == group);
-            drill(&window, slot.and_then(|slot| shown(|s| s.groups[slot])));
-        }
-    });
+    }));
+    api.on_place_activated(on_window!(window, |window, index| {
+        drill(&window, shown(|s| crate::at(&s.places, index).copied()));
+    }));
+    api.on_file_activated(on_window!(window, |window, index| {
+        drill(&window, shown(|s| crate::at(&s.files, index).copied()));
+    }));
+    api.on_group_shown(on_window!(window, |window, group| {
+        let slot = GROUPS.iter().position(|&g| g == group);
+        drill(&window, slot.and_then(|slot| shown(|s| s.groups[slot])));
+    }));
     api.on_tool_opened(|part| {
         let tool = tool(part);
         // Through the app's shell: Windows' own only from the app's run, silent in every test.
@@ -230,13 +204,6 @@ pub fn install(window: &MainWindow) {
 /// `read` of the rows on screen; none before a count is shown.
 fn shown<T>(read: impl FnOnce(&Shown) -> Option<T>) -> Option<T> {
     with(|o| o.shown.as_ref().and_then(read)).flatten()
-}
-
-/// The item at `index` of a list shown.
-fn at<T: Copy>(list: &[T], index: i32) -> Option<T> {
-    usize::try_from(index)
-        .ok()
-        .and_then(|i| list.get(i).copied())
 }
 
 /// Explore with `select` selected, a step of the tab's history (§ 6.11).
@@ -571,7 +538,7 @@ fn show_file_types(window: &MainWindow, counted: &Counted) -> (Vec<FileCategory>
             .collect(),
     ));
     let file_count: u64 = counted.stats.categories.iter().map(|t| t.files).sum();
-    api.set_file_count(i32::try_from(file_count).unwrap_or(i32::MAX));
+    api.set_file_count(to_int(file_count));
     // The side panel's list of the same figures, by category: the legend's swatch rows.
     let legend = FileTypes::new(&counted.stats, Box::new(WindowLook(window.as_weak())));
     legend.set_mode(FileTypesMode::Categories);
@@ -592,7 +559,7 @@ fn show_lists(api: &OverviewApi, counted: &Counted) {
             .zip([totals.rebuildable, totals.temp, totals.old_downloads])
             .map(|(group, totals)| OverviewGroupRow {
                 group,
-                count: i32::try_from(totals.files).unwrap_or(i32::MAX),
+                count: to_int(totals.files),
                 size_text: size_text(totals.alloc as f64).into(),
             })
             .collect(),

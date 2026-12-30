@@ -11,7 +11,7 @@ use std::ops::RangeInclusive;
 
 use diskdome_core::{
     AGE_EDGES_DAYS, AGES, AttrState, Attribute, DAY, Extension, FileCategory, Filter, FilterKey,
-    civil_from_days, filter_key, local_day, parse_search, search_words, written_amount,
+    GIB, MIB, civil_from_days, filter_key, local_day, parse_search, search_words, written_amount,
 };
 use diskdome_platform::clock::offset_at;
 use slint::{ComponentHandle, ModelRc, SharedString};
@@ -34,17 +34,14 @@ pub const PANEL_ATTRIBUTES: [Attribute; 5] = [
     Attribute::Compressed,
 ];
 
-const MB: u64 = 1 << 20;
-const GB: u64 = 1 << 30;
-
 /// The size choices of § 6.6, in the panel's order: Any, ≥ 100 MB, ≥ 1 GB, ≥ 10 GB, < 1 MB. «≥» is written `size:>`,
 /// one byte above the round size, as the spec's own chip «Size: ≥ 1 GB» reads `size:>1GB` (`filter_written`).
 pub const SIZE_CHOICES: [RangeInclusive<u64>; 5] = [
     0..=u64::MAX,
-    100 * MB + 1..=u64::MAX,
-    GB + 1..=u64::MAX,
-    10 * GB + 1..=u64::MAX,
-    0..=MB - 1,
+    100 * MIB + 1..=u64::MAX,
+    GIB + 1..=u64::MAX,
+    10 * GIB + 1..=u64::MAX,
+    0..=MIB - 1,
 ];
 
 /// Before an extension in its chip («.mp4»), as Windows writes one.
@@ -474,38 +471,24 @@ pub fn install(window: &MainWindow) {
     api.on_toggles(|text, control, alt, shift, meta| {
         Command::Filters.is_key(&text, control, alt, shift, meta)
     });
-    let weak = window.as_weak();
-    api.on_bar_chip_clicked(move |index| {
-        let Some(window) = weak.upgrade() else {
-            return;
-        };
+    api.on_bar_chip_clicked(on_window!(window, |window, index| {
         let chips = filters::shown_chips();
-        let Some(chip) = usize::try_from(index).ok().and_then(|at| chips.get(at)) else {
+        let Some(chip) = crate::at(&chips, index) else {
             return;
         };
         let api = window.global::<FilterPanelApi>();
         api.set_open_group(group_of(chip));
         api.set_open_asked(api.get_open_asked().wrapping_add(1));
-    });
-    let weak = window.as_weak();
-    api.on_category_toggled(move |index, on| {
-        let (Some(window), Some(&category)) = (
-            weak.upgrade(),
-            usize::try_from(index)
-                .ok()
-                .and_then(|at| FileCategory::ALL.get(at)),
-        ) else {
+    }));
+    api.on_category_toggled(on_window!(window, |window, index, on| {
+        let Some(&category) = crate::at(&FileCategory::ALL, index) else {
             return;
         };
         change(&window, FilterGroup::Type, |panel| {
             set_listed(&mut panel.filter.categories, category, on);
         });
-    });
-    let weak = window.as_weak();
-    api.on_extensions_typed(move |text| {
-        let Some(window) = weak.upgrade() else {
-            return false;
-        };
+    }));
+    api.on_extensions_typed(on_window!(window, |window, text| {
         let Some(typed) = typed_extensions(&text, filters::now()) else {
             return false;
         };
@@ -515,58 +498,38 @@ pub fn install(window: &MainWindow) {
             }
         });
         true
-    });
-    let weak = window.as_weak();
-    api.on_extension_removed(move |index| {
-        if let Some(window) = weak.upgrade() {
-            change(&window, FilterGroup::Type, |panel| {
-                filters::remove_at(&mut panel.filter.extensions, index);
-            });
-        }
-    });
-    let weak = window.as_weak();
-    api.on_size_chosen(move |index| {
-        let (Some(window), Some(choice)) = (
-            weak.upgrade(),
-            usize::try_from(index)
-                .ok()
-                .and_then(|at| SIZE_CHOICES.get(at)),
-        ) else {
+    }));
+    api.on_extension_removed(on_window!(window, |window, index| {
+        change(&window, FilterGroup::Type, |panel| {
+            filters::remove_at(&mut panel.filter.extensions, index);
+        });
+    }));
+    api.on_size_chosen(on_window!(window, |window, index| {
+        let Some(choice) = crate::at(&SIZE_CHOICES, index) else {
             return;
         };
         change(&window, FilterGroup::Size, |panel| {
             panel.filter.size = choice.clone();
         });
-    });
-    let weak = window.as_weak();
-    api.on_size_typed(move |from, to| {
-        let Some(window) = weak.upgrade() else {
-            return false;
-        };
+    }));
+    api.on_size_typed(on_window!(window, |window, from, to| {
         let Some(size) = typed_size(&from, &to, filters::now()) else {
             return false;
         };
         change(&window, FilterGroup::Size, |panel| panel.filter.size = size);
         true
-    });
-    let weak = window.as_weak();
-    api.on_inside_typed(move |text| {
-        if let Some(window) = weak.upgrade() {
-            let inside = field(&text);
-            change(&window, FilterGroup::Path, |panel| {
-                panel.filter.inside = if inside.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![inside]
-                };
-            });
-        }
-    });
-    let weak = window.as_weak();
-    api.on_excluded_typed(move |text| {
-        let Some(window) = weak.upgrade() else {
-            return;
-        };
+    }));
+    api.on_inside_typed(on_window!(window, |window, text| {
+        let inside = field(&text);
+        change(&window, FilterGroup::Path, |panel| {
+            panel.filter.inside = if inside.is_empty() {
+                Vec::new()
+            } else {
+                vec![inside]
+            };
+        });
+    }));
+    api.on_excluded_typed(on_window!(window, |window, text| {
         let excluded = field(&text);
         if excluded.is_empty() {
             return;
@@ -574,18 +537,14 @@ pub fn install(window: &MainWindow) {
         change(&window, FilterGroup::Path, |panel| {
             set_listed(&mut panel.filter.excluded, excluded, true);
         });
-    });
-    let weak = window.as_weak();
-    api.on_excluded_removed(move |index| {
-        if let Some(window) = weak.upgrade() {
-            change(&window, FilterGroup::Path, |panel| {
-                filters::remove_at(&mut panel.filter.excluded, index);
-            });
-        }
-    });
-    let weak = window.as_weak();
-    api.on_age_toggled(move |index, on| {
-        let (Some(window), Ok(bucket)) = (weak.upgrade(), usize::try_from(index)) else {
+    }));
+    api.on_excluded_removed(on_window!(window, |window, index| {
+        change(&window, FilterGroup::Path, |panel| {
+            filters::remove_at(&mut panel.filter.excluded, index);
+        });
+    }));
+    api.on_age_toggled(on_window!(window, |window, index, on| {
+        let Ok(bucket) = usize::try_from(index) else {
             return;
         };
         if bucket >= AGES {
@@ -594,12 +553,8 @@ pub fn install(window: &MainWindow) {
         change(&window, FilterGroup::Modified, |panel| {
             toggle_age(&mut panel.filter.modified, bucket, on, filters::now());
         });
-    });
-    let weak = window.as_weak();
-    api.on_dates_typed(move |from, to| {
-        let Some(window) = weak.upgrade() else {
-            return false;
-        };
+    }));
+    api.on_dates_typed(on_window!(window, |window, from, to| {
         let Some(modified) = typed_dates(&from, &to, filters::now()) else {
             return false;
         };
@@ -607,41 +562,32 @@ pub fn install(window: &MainWindow) {
             panel.filter.modified = modified;
         });
         true
-    });
-    let weak = window.as_weak();
-    api.on_attribute_chosen(move |row, state| {
-        let (Some(window), Ok(row)) = (weak.upgrade(), usize::try_from(row)) else {
+    }));
+    api.on_attribute_chosen(on_window!(window, |window, row, state| {
+        let Ok(row) = usize::try_from(row) else {
             return;
         };
         change(&window, FilterGroup::Attributes, |panel| {
             set_attribute(&mut panel.filter, row, attr_state(state));
         });
-    });
-    let weak = window.as_weak();
-    api.on_owner_chosen(move |index| {
-        let Some(window) = weak.upgrade() else {
-            return;
-        };
+    }));
+    api.on_owner_chosen(on_window!(window, |window, index| {
         let owners = filters::shown_drive()
             .map(|drive| crate::owners::of(&drive))
             .unwrap_or_default();
         // Entry 0 is «All owners»; the others are the owners in their order.
-        let chosen = usize::try_from(index)
-            .ok()
-            .and_then(|at| at.checked_sub(1))
-            .and_then(|at| owners.get(at))
-            .map(|owner| owner.short.clone());
+        let chosen = crate::at(&owners, index.saturating_sub(1)).map(|owner| owner.short.clone());
         change(&window, FilterGroup::Owner, |panel| {
             panel.owners = chosen.into_iter().collect();
         });
-    });
+    }));
     // Ctrl+Shift+F has its handler now: the app menu and the shortcuts say so.
     commands::refresh(window);
 }
 
 #[cfg(test)]
 mod tests {
-    use diskdome_core::{AttrState, Attribute, FileCategory, age_bucket, local_day};
+    use diskdome_core::{AttrState, Attribute, FileCategory, GIB, MIB, age_bucket, local_day};
     use diskdome_platform::clock::offset_at;
 
     use super::{
@@ -652,8 +598,6 @@ mod tests {
 
     /// 2026-12-27 00:00 UTC.
     const NOW: u32 = 1_798_329_600;
-    const MB: u64 = 1 << 20;
-    const GB: u64 = 1 << 30;
 
     fn words(chips: &[&str]) -> Vec<String> {
         chips.iter().map(|&chip| chip.to_owned()).collect()
@@ -716,7 +660,7 @@ mod tests {
             filter.categories,
             [FileCategory::Video, FileCategory::Image]
         );
-        assert_eq!(filter.size, GB + 1..=u64::MAX);
+        assert_eq!(filter.size, GIB + 1..=u64::MAX);
     }
 
     /// A change in one group writes only that group: a chip of another group stays as it was written (`age:` is not
@@ -759,19 +703,19 @@ mod tests {
     #[test]
     fn the_size_choices_and_fields_say_the_same_size() {
         assert_eq!(size_choice(&SIZE_CHOICES[1]), 1);
-        assert_eq!(size_choice(&(0..=MB - 1)), 4, "< 1 MB");
+        assert_eq!(size_choice(&(0..=MIB - 1)), 4, "< 1 MB");
         assert_eq!(size_choice(&(5..=6)), -1, "a span of the fields");
         assert_eq!(
             size_fields(&SIZE_CHOICES[2]),
             ("1GB".to_owned(), String::new())
         );
         assert_eq!(
-            size_fields(&(0..=MB - 1)),
+            size_fields(&(0..=MIB - 1)),
             (String::new(), "1MB".to_owned())
         );
         assert_eq!(
             typed_size("500 MB", "2 GB", NOW),
-            Some(500 * MB..=2 * GB),
+            Some(500 * MIB..=2 * GIB),
             "both ends included"
         );
         assert_eq!(
