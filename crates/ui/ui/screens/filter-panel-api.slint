@@ -11,6 +11,9 @@ import { FiltersApi } from "filters-api.slint";
 // with the name field; `none` opens it at its top.
 export enum FilterGroup { none, saved, type, size, path, modified, attributes, owner }
 
+// An attribute's choice (§ 6.6 «Attributes»), in its control's order: «All · Only · Without».
+export enum AttributeState { all, only, without }
+
 export global FilterPanelApi {
     // The saved filters' names, in the order kept, and the one the active filters are (-1: none).
     in property <[string]> saved;
@@ -29,8 +32,8 @@ export global FilterPanelApi {
     in property <[ChipGroupItem]> ages;
     in property <string> modified-from;
     in property <string> modified-to;
-    // Attributes: each one's state (0 All, 1 Only, 2 Without), in the panel's order.
-    in property <[int]> attributes;
+    // Attributes: each one's state, in the panel's order (`PANEL_ATTRIBUTES`).
+    in property <[AttributeState]> attributes;
     // Owner: «All» then the owners found on the drive, the one chosen, and whether the scan knows them (a walk does not:
     // «Not available folder by folder»).
     in property <[MenuEntry]> owners;
@@ -59,7 +62,7 @@ export global FilterPanelApi {
     callback excluded-removed(index: int);
     callback age-toggled(index: int, on: bool);
     callback dates-typed(from: string, to: string) -> bool;
-    callback attribute-chosen(row: int, state: int);
+    callback attribute-chosen(row: int, state: AttributeState);
     callback owner-chosen(index: int);
     // A chip of the filter bar clicked: Rust opens the panel at its group.
     callback bar-chip-clicked(index: int);

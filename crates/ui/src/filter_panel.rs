@@ -20,8 +20,8 @@ use crate::commands::{self, Command};
 use crate::file_types::{ui_age, ui_category};
 use crate::filters::{self, KEY_END, WITHOUT, model};
 use crate::generated::{
-    ChipGroupItem, ChipSwatch, FileTypesTexts, FilterGroup, FilterPanelApi, FilterPanelTexts,
-    FiltersTexts, MainWindow, MenuEntry, TextJoin,
+    AttributeState, ChipGroupItem, ChipSwatch, FileTypesTexts, FilterGroup, FilterPanelApi,
+    FilterPanelTexts, FiltersTexts, MainWindow, MenuEntry, TextJoin,
 };
 
 /// The attributes the panel shows, in § 6.6's order, each `All · Only · Without`; the others (`attr:readonly`…, the
@@ -33,9 +33,6 @@ pub const PANEL_ATTRIBUTES: [Attribute; 5] = [
     Attribute::Link,
     Attribute::Compressed,
 ];
-
-/// The states of an attribute's control, in its order.
-const ATTRIBUTE_STATES: [AttrState; 3] = [AttrState::All, AttrState::Only, AttrState::Without];
 
 const MB: u64 = 1 << 20;
 const GB: u64 = 1 << 30;
@@ -334,26 +331,37 @@ pub fn date_fields(modified: &RangeInclusive<u32>) -> (String, String) {
     )
 }
 
-/// Attribute row `row`'s control at `state` (0 All, 1 Only, 2 Without).
-pub fn set_attribute(filter: &mut Filter, row: usize, state: usize) {
-    if let (Some(&attribute), Some(&state)) =
-        (PANEL_ATTRIBUTES.get(row), ATTRIBUTE_STATES.get(state))
-    {
+/// Attribute row `row`'s control at `state`.
+pub fn set_attribute(filter: &mut Filter, row: usize, state: AttrState) {
+    if let Some(&attribute) = PANEL_ATTRIBUTES.get(row) {
         filter.attributes[attribute as usize] = state;
     }
 }
 
-/// The state index of each of the panel's attributes.
-fn attribute_states(filter: &Filter) -> Vec<i32> {
+/// The state of each of the panel's attributes.
+fn attribute_states(filter: &Filter) -> Vec<AttributeState> {
     PANEL_ATTRIBUTES
         .iter()
-        .map(|&attribute| {
-            ATTRIBUTE_STATES
-                .iter()
-                .position(|&state| state == filter.attributes[attribute as usize])
-                .map_or(0, dome_ui::to_int)
-        })
+        .map(|&attribute| ui_state(filter.attributes[attribute as usize]))
         .collect()
+}
+
+/// The panel's word for an attribute's state.
+fn ui_state(state: AttrState) -> AttributeState {
+    match state {
+        AttrState::All => AttributeState::All,
+        AttrState::Only => AttributeState::Only,
+        AttrState::Without => AttributeState::Without,
+    }
+}
+
+/// The engine's state for the panel's choice.
+fn attr_state(state: AttributeState) -> AttrState {
+    match state {
+        AttributeState::All => AttrState::All,
+        AttributeState::Only => AttrState::Only,
+        AttributeState::Without => AttrState::Without,
+    }
 }
 
 /// Removable chips of `values`, as the panel lists extensions and excluded folders.
@@ -602,13 +610,11 @@ pub fn install(window: &MainWindow) {
     });
     let weak = window.as_weak();
     api.on_attribute_chosen(move |row, state| {
-        let (Some(window), Ok(row), Ok(state)) =
-            (weak.upgrade(), usize::try_from(row), usize::try_from(state))
-        else {
+        let (Some(window), Ok(row)) = (weak.upgrade(), usize::try_from(row)) else {
             return;
         };
         change(&window, FilterGroup::Attributes, |panel| {
-            set_attribute(&mut panel.filter, row, state);
+            set_attribute(&mut panel.filter, row, attr_state(state));
         });
     });
     let weak = window.as_weak();
@@ -729,7 +735,7 @@ mod tests {
     fn an_attribute_changed_keeps_the_others() {
         let chips = words(&["attr:readonly"]);
         let chips = edited(&chips, FilterGroup::Attributes, NOW, |panel| {
-            set_attribute(&mut panel.filter, 1, 2);
+            set_attribute(&mut panel.filter, 1, AttrState::Without);
         });
         assert_eq!(chips, ["attr:readonly", "-attr:system"]);
         let filter = read(&chips, NOW).filter;

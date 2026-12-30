@@ -36,6 +36,7 @@ import {
 import { CommandLook, CommandName, CommandTexts } from "commands.slint";
 import { FiltersApi } from "filters-api.slint";
 import {
+    AttributeState,
     FilterGroup,
     FilterPanelApi,
     FilterPanelTexts,
@@ -166,11 +167,22 @@ component AttributeRow inherits HorizontalLayout {
     in property <string> name;
     in property <int> index;
     in property <int> tooltip-host;
-    // Rust's state for it; a click moves the control at once, and Rust's answer is put back (`changed`).
-    property <int> state: FilterPanelApi.attributes[root.index];
+    // Stepped to put the keys on the first row: the group opened at Attributes.
+    in property <int> focus-asked;
+    // The states in the control's order, the order's only copy (Slint cannot search an array).
+    property <[AttributeState]> choices: [AttributeState.all, AttributeState.only, AttributeState.without];
+    // Rust's state for it, as the control's index; a click moves the control at once, and Rust's answer is put back
+    // (`changed`).
+    property <AttributeState> state: FilterPanelApi.attributes[root.index];
+    property <int> state-index: root.choices[1] == root.state ? 1 : root.choices[2] == root.state ? 2 : 0;
 
-    changed state => {
-        states.current-index = self.state;
+    changed state-index => {
+        states.current-index = self.state-index;
+    }
+    changed focus-asked => {
+        if root.index == 0 {
+            states.focus();
+        }
     }
 
     forward-focus: states;
@@ -183,12 +195,12 @@ component AttributeRow inherits HorizontalLayout {
 
     states := SegmentedControl {
         items: [{ text: @tr("All") }, { text: @tr("Only") }, { text: @tr("Without") }];
-        current-index: root.state;
+        current-index: root.state-index;
         size: ControlSize.small;
         tooltip-host: root.tooltip-host;
         accessible-label: root.name;
         selected(index) => {
-            FilterPanelApi.attribute-chosen(root.index, index);
+            FilterPanelApi.attribute-chosen(root.index, root.choices[index]);
         }
     }
 }
@@ -299,6 +311,16 @@ component FilterPanelContent {
     property <int> open-asked: FilterPanelOpen.asked;
     property <int> size-index: FilterPanelApi.size-index;
     property <int> owner-index: FilterPanelApi.owner-index;
+    // The attributes the panel shows, in Rust's order (`PANEL_ATTRIBUTES`), and the counter that puts the keys on the
+    // first one's row (rows of a `for` have no id).
+    property <[string]> attribute-names: [
+        @tr("Hidden"),
+        @tr("System"),
+        @tr("Online only"),
+        @tr("Links"),
+        @tr("Compressed")
+    ];
+    property <int> attributes-focus-asked;
 
     changed open-asked => {
         root.focus-group(FilterPanelOpen.group);
@@ -323,7 +345,7 @@ component FilterPanelContent {
         } else if (group == FilterGroup.modified) {
             ages.focus();
         } else if (group == FilterGroup.attributes) {
-            hidden.focus();
+            root.attributes-focus-asked += 1;
         } else if (group == FilterGroup.owner) {
             owner.focus();
         }
@@ -526,33 +548,10 @@ component FilterPanelContent {
                         text: @tr("Attributes");
                     }
 
-                    hidden := AttributeRow {
-                        name: @tr("Hidden");
-                        index: 0;
-                        tooltip-host: root.tooltip-host;
-                    }
-
-                    AttributeRow {
-                        name: @tr("System");
-                        index: 1;
-                        tooltip-host: root.tooltip-host;
-                    }
-
-                    AttributeRow {
-                        name: @tr("Online only");
-                        index: 2;
-                        tooltip-host: root.tooltip-host;
-                    }
-
-                    AttributeRow {
-                        name: @tr("Links");
-                        index: 3;
-                        tooltip-host: root.tooltip-host;
-                    }
-
-                    AttributeRow {
-                        name: @tr("Compressed");
-                        index: 4;
+                    for name[index] in root.attribute-names: AttributeRow {
+                        name: name;
+                        index: index;
+                        focus-asked: root.attributes-focus-asked;
                         tooltip-host: root.tooltip-host;
                     }
 

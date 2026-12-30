@@ -151,6 +151,24 @@ fn a_chip_of_the_bar_opens_its_group() {
     assert_eq!(api.get_open_asked(), asked + 1);
 }
 
+/// § 6.6 Keyboard: the panel opened at Attributes puts the keys on the first row, so → chooses «Only» there. The chip
+/// is on System (the second row), so the keys on another row would change another chip.
+#[test]
+fn an_attribute_chip_opens_the_panel_on_the_first_row() {
+    let (mut headless, window) = panel_on_c();
+    let filters = window.global::<FiltersApi>();
+    filters.set_text("attr:system".into());
+    assert!(filters.invoke_chip_requested("attr:system".into()));
+    applied(&mut headless, &window);
+    window.global::<FilterPanelApi>().invoke_bar_chip_clicked(0);
+    headless.wait(PAST_BASE);
+    headless.key(Key::RightArrow);
+    applied(&mut headless, &window);
+    let chips = written(&window);
+    assert!(chips.contains(&"attr:hidden".to_string()), "{chips:?}");
+    assert!(chips.contains(&"attr:system".to_string()), "{chips:?}");
+}
+
 /// § 6.6 Saved filters: three come ready, and one chosen replaces the active filters and is marked.
 #[test]
 fn a_ready_filter_chosen_replaces_the_filters() {
