@@ -1,9 +1,10 @@
 // Table: the virtual table. Only the rows in view exist: the table reads `rows[first-row + n]` for the few
 // rows that fit, so a Rust model over millions of rows builds one screenful. Its place is a whole row, `first-row`,
-// and the pixels of it scrolled out of view, `row-offset`, so 14 million rows reach the last one exactly (decision of
-// 2026-11-24, test 3c); the scroll bar is measured in rows, one unit each. A move up to a page away (the wheel, the
-// keys) glides there in `Motion.fast`, so the eye sees what moved (owner, 2026-11-29). The selection lives in Rust
-// (`dome_ui::table`): the table reports each gesture and draws the `selected` its model gives back.
+// and the pixels of it scrolled out of view, `row-offset`, so 14 million rows reach the last one exactly
+// (`docs/decisions.md`: our own virtual scrolling, test 3c); the scroll bar is measured in rows, one unit each. A move
+// up to a page away (the wheel, the keys) glides there in `Motion.fast`, so the eye sees what moved
+// (`docs/decisions.md`: the table glides). The selection lives in Rust (`dome_ui::table`): the table reports each
+// gesture and draws the `selected` its model gives back.
 // The columns (order, widths, visibility) live in Rust too (`dome_ui::table_columns`): the header reports a resize, a
 // drag or a menu choice, and the app gives back the `columns` to draw. Name is pinned on the left; the others scroll
 // sideways under it when the table is narrower than them.
@@ -57,7 +58,6 @@ import { Wait } from "../../primitives/wait.slint";
 import { Typeahead } from "../../primitives/typeahead.slint";
 import { FocusKeys } from "../../primitives/focus-keys.slint";
 import { PointerDrag } from "../../primitives/pointer-drag.slint";
-import { PopupAlign } from "../../popup.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { EmptyState } from "../empty-state/empty-state.slint";
 import { ScrollBar } from "../scroll-bar/scroll-bar.slint";
@@ -70,7 +70,6 @@ import {
 } from "../menu/menu-list.slint";
 import {
     TableColumn,
-    TableColumnKind,
     TableGesture,
     TableRow,
     TableRowState,
@@ -81,6 +80,7 @@ import { TableLook, TableNav, TableTexts } from "table-look.slint";
 import { TableHeaderCell } from "table-header.slint";
 import { TableRowView } from "table-row.slint";
 import { TableColumnFit } from "table-fit.slint";
+import { TableActions } from "table-actions.slint";
 
 // The table's public types and globals, from the files of its parts.
 export {
@@ -170,7 +170,7 @@ export component Table {
     // How much of `first-row` is scrolled out of view at the top, under a row: with `first-row`, the exact place.
     out property <length> row-offset;
     // How far the rows still are from that place while they glide there, for anything laid over a row.
-    out property <length> glide: root.gliding ? root.glide-from * pow(1 - root.glide-progress, 3) : 0px;
+    out property <length> glide: root.gliding ? root.glide-from * pow(1 - root.glide-progress, root.glide-power) : 0px;
     // The room the columns have: the width less the band at the right end (see `side-band`). The app lays the
     // stretch column in it (`room-reported`).
     out property <length> room: max(0px, root.width - root.side-band);
@@ -220,32 +220,17 @@ export component Table {
     property <int> count: root.rows.length;
     // The rows are drawn active (the selection in its focused colour, the cursor row's actions shown) while the table
     // has the focus, is drawn focused in the Kit, or a menu of its own or of the screen holds the focus over it.
-    property <bool> active: scope.has-focus || scope.show-focus || columns-popup.is-open || actions-popup.is-open
+    property <bool> active: scope.has-focus || scope.show-focus || columns-popup.is-open || actions.menu-open
         || root.menu-open;
     // Whether the field of the rename under way was edited or committed: only then is the owner's error its own.
     property <bool> rename-touched;
 
-    // The keys' place in the cursor row's actions: the actions column and the stop in it, its buttons then its
-    // «…»; -1 while the keys are on the row. It stays as the cursor moves up and down, as a grid keeps its column.
-    out property <int> action-column: -1;
-    out property <int> action-stop: -1;
+    // The keys' place in the cursor row's actions (`TableActions`): the actions column and the stop in it, -1 while the
+    // keys are on the row. It stays as the cursor moves up and down, as a grid keeps its column.
+    out property <int> action-column <=> actions.column;
+    out property <int> action-stop <=> actions.stop;
     // Whether the «…» menu of a row's actions is open (the tests read it).
-    out property <bool> actions-menu-open: actions-popup.is-open;
-    property <int> cursor-stops: root.stops-at(root.cursor-row, root.action-column);
-    // The keys are in the actions while the cursor row has some there; on a row without, they act on the row.
-    property <bool> in-actions: root.action-column >= 0 && root.cursor-stops > 0;
-    property <int> focus-stop: min(root.action-stop, root.cursor-stops - 1);
-    // The cell whose «…» menu is open, and its actions.
-    property <int> menu-row: -1;
-    property <int> menu-column: -1;
-    property <[MenuEntry]> menu-actions;
-
-    // The stops of an actions cell: its buttons and its «…»; 0 outside the rows or in another kind of column.
-    pure function stops-at(row: int, column: int) -> int {
-        return row < 0 || row >= root.count || column < 0 || column >= root.columns.length
-            || root.columns[column].kind != TableColumnKind.actions ? 0
-            : TableLook.stops(root.rows[row].cells[column].actions, root.columns[column].inline-actions, root.columns[column].width, root.row-height);
-    }
+    out property <bool> actions-menu-open: actions.menu-open;
 
     // How many whole rows fit in `height`, at least one; and whether the rows are more than that, so they scroll.
     pure function rows-in(height: length) -> int {
@@ -283,6 +268,9 @@ export component Table {
     property <length> glide-from;
     property <duration> glide-start;
     property <float> glide-progress: root.glide-duration > 0 ? clamp((animation-tick() - root.glide-start) / root.glide-duration, 0, 1) : 1;
+    // The ease-out's curve: what is left of the distance falls as the cube of the time left. Written here, not as an
+    // `animate` with `Motion.ease-out`: a new step during a glide carries on from where the rows are drawn.
+    property <float> glide-power: 3;
 
     // The rows drawn: every row that shows, even in part, also those still gliding in from above or below. The rows
     // above are counted from where the glide started, not from `glide`: read from `glide`, `start-row` is evaluated
@@ -425,110 +413,6 @@ export component Table {
         return entry.expandable && x >= left && x < left + Size.icon;
     }
 
-    // Puts the keys on `stop` of the cursor row's actions in `column`, scrolled into view.
-    function focus-actions(column: int, stop: int) {
-        InputMode.keyboard = true;
-        root.action-column = column;
-        root.action-stop = stop;
-        root.reveal-column(column);
-    }
-
-    // The keys enter the cursor row's first actions cell, if it has one (→ on a row the tree has nothing to do with,
-    // Tab from the rows: WAI-ARIA's treegrid, where → on a row without children moves into its cells).
-    function enter-actions() -> bool {
-        let column = TableNav.actions-column(root.columns, root.rows[root.cursor-row].cells, 0, 1);
-        if (column < 0) {
-            return false;
-        }
-        root.focus-actions(column, 0);
-        return true;
-    }
-
-    // The keys in a row's actions, as WAI-ARIA's grid: → ← and Tab / Shift+Tab between the stops and on to the
-    // next actions column, ← or Shift+Tab before the first back to the row, Tab after the last on to the header, Home
-    // and End, Enter or Space run (the «…» opens its menu), Esc back to the row. Whether the key was taken: the others
-    // (↑ ↓, PgUp, PgDn, Shift+F10…) act on the rows, and the keys stay in the same column.
-    function actions-key(event: KeyEvent) -> bool {
-        let stop = root.focus-stop;
-        let cells = root.rows[root.cursor-row].cells;
-        let back = FocusKeys.backwards(event);
-        if (event.text == Key.RightArrow || (event.text == Key.Tab && !back)) {
-            InputMode.keyboard = true;
-            let next = TableNav.actions-column(root.columns, cells, root.action-column, 1);
-            if (stop + 1 < root.cursor-stops) {
-                root.action-stop = stop + 1;
-            } else if (next >= 0) {
-                root.focus-actions(next, 0);
-            } else if (event.text == Key.Tab) {
-                root.action-column = -1;
-                root.header-cursor = 0;
-            }
-            return true;
-        }
-        if (event.text == Key.LeftArrow || back) {
-            InputMode.keyboard = true;
-            let previous = TableNav.actions-column(root.columns, cells, root.action-column, -1);
-            if (stop > 0) {
-                root.action-stop = stop - 1;
-            } else if (previous >= 0) {
-                root.focus-actions(previous, root.stops-at(root.cursor-row, previous) - 1);
-            } else {
-                root.action-column = -1;
-            }
-            return true;
-        }
-        if (event.text == Key.Home || event.text == Key.End) {
-            InputMode.keyboard = true;
-            root.action-stop = event.text == Key.Home ? 0 : root.cursor-stops - 1;
-            return true;
-        }
-        if ((event.text == Key.Return || event.text == Key.Space) && !event.modifiers.control && !event.modifiers.shift) {
-            InputMode.keyboard = true;
-            root.run-stop(stop);
-            return true;
-        }
-        if (event.text == Key.Escape) {
-            root.action-column = -1;
-            return true;
-        }
-        return false;
-    }
-
-    // Enter or Space on a stop: its button's action, or the «…» menu on its first item, under the «…» (at the cell's end
-    // less its padding, where the row ends up).
-    function run-stop(stop: int) {
-        let column = root.columns[root.action-column];
-        let actions = root.rows[root.cursor-row].cells[root.action-column].actions;
-        if (stop < TableLook.buttons(actions, column.inline-actions, column.width, root.row-height)) {
-            root.run-action(root.cursor-row, root.action-column, actions[TableLook.action-at(actions, column.inline-actions, stop)]);
-        } else {
-            root.open-actions-menu(
-                root.cursor-row,
-                root.action-column,
-                TableNav.column-x(root.columns, root.action-column) - root.scroll-x + column.width - Size.cell-pad-x - root.row-height,
-                root.header-height + (root.cursor-row - root.first-row) * root.row-height - root.row-offset,
-                root.row-height,
-                MenuStart.first);
-        }
-    }
-
-    // A disabled action never runs, nor any in a disabled table.
-    function run-action(row: int, column: int, action: MenuEntry) {
-        if (root.enabled && !action.disabled) {
-            root.cell-action(row, column, action.id);
-        }
-    }
-
-    // The «…» of `row` in `column` opens the table's one actions menu under it (`x`, `y` in the table, `side` square).
-    // The cell is noted after `open-for`: a menu still fading closes first, and its choice and `closed` run on its own
-    // cell.
-    function open-actions-menu(row: int, column: int, x: length, y: length, side: length, start: MenuStart) {
-        root.menu-actions = root.rows[row].cells[column].actions;
-        actions-popup.open-for(x, y, side, side, start);
-        root.menu-row = row;
-        root.menu-column = column;
-    }
-
     // Scrolls the columns sideways, as little as needed, so `column` is wholly in view.
     function reveal-column(column: int) {
         let start = TableNav.column-x(root.columns, column) - root.pinned-width;
@@ -541,34 +425,34 @@ export component Table {
     }
 
     // The tree's keys on the cursor's row: → opens a closed folder, or goes to its first child when it is open;
-    // ← closes an open folder, or goes to the parent; both are rejected where they do nothing. On a row with nothing to
-    // open, → enters its actions.
-    function tree-right(event: KeyEvent) -> EventResult {
+    // ← closes an open folder, or goes to the parent; both are left where they do nothing. On a row with nothing to
+    // open, → enters its actions. Whether the key was taken.
+    function tree-right(event: KeyEvent) -> bool {
         let entry = root.rows[root.cursor-row];
         if (!entry.expandable) {
-            return root.enter-actions() ? accept : reject;
+            return actions.enter();
         }
         if (!entry.expanded) {
             root.tree-requested(root.cursor-row, TableTreeAction.expand);
-            return accept;
+            return true;
         }
         if (root.cursor-row + 1 < root.count && root.rows[root.cursor-row + 1].parent == root.cursor-row) {
             root.go(root.cursor-row + 1, event);
         }
-        return accept;
+        return true;
     }
 
-    function tree-left(event: KeyEvent) -> EventResult {
+    function tree-left(event: KeyEvent) -> bool {
         let entry = root.rows[root.cursor-row];
         if (entry.expandable && entry.expanded) {
             root.tree-requested(root.cursor-row, TableTreeAction.collapse);
-            return accept;
+            return true;
         }
         if (entry.parent >= 0) {
             root.go(entry.parent, event);
-            return accept;
+            return true;
         }
-        return reject;
+        return false;
     }
 
     // Shift extends from the anchor (adding to the selection with Ctrl too); Ctrl alone toggles when `toggles`.
@@ -580,33 +464,101 @@ export component Table {
     // The row the keys start from: the cursor, or the first row wholly in view before there is one.
     property <int> from: root.cursor-row >= 0 ? root.cursor-row : root.first-whole;
 
-    // § 6.2, the rows' keys.
-    function key(event: KeyEvent) -> EventResult {
-        // While a row is renamed the keys belong to its field: what it leaves does nothing here, Esc gives up, and Tab
-        // or Shift+Tab go on to the focus walk, whose leaving the field cancels.
-        if (root.editing-row >= 0) {
-            if (event.text == Key.Escape) {
-                root.cancel-rename(true);
-            }
-            if (FocusKeys.moves-focus(event)) {
-                return reject;
-            }
-            return accept;
+    // While a row is renamed the keys belong to its field: what it leaves does nothing here, Esc gives up, and Tab or
+    // Shift+Tab go on to the focus walk, whose leaving the field cancels.
+    function rename-key(event: KeyEvent) -> EventResult {
+        if (event.text == Key.Escape) {
+            root.cancel-rename(true);
         }
-        // A grip being dragged: Esc puts the column back as wide as the press found it, and ends the resize (Windows'
-        // rule, as a header drag and the Splitter).
+        if (FocusKeys.moves-focus(event)) {
+            return reject;
+        }
+        return accept;
+    }
+
+    // A grip or a header being dragged: Esc puts a grip's column back as wide as the press found it and ends the resize
+    // (Windows' rule, as the Splitter), or cancels a header's drag; nothing else reaches the table while a drag runs.
+    // Whether the key was taken.
+    function drag-key(event: KeyEvent) -> bool {
         if (root.resize-column >= 0 && event.text == Key.Escape) {
             root.resize-to(root.resize-column, root.resize-start);
             root.resize-column = -1;
-            return accept;
+            return true;
         }
-        // A drag is cancelled by Esc; nothing else reaches the table while one runs.
         if (root.drag-from >= 0) {
             if (event.text == Key.Escape) {
                 root.drag-from = -1;
                 // The press is over too: the pointer's moves and its release do nothing more.
                 root.press-index = -1;
             }
+            return true;
+        }
+        return false;
+    }
+
+    // The keys that move the cursor: ↑ ↓, PgUp PgDn, Home End, and Space on the row it starts from. Whether the key was
+    // taken.
+    function cursor-key(event: KeyEvent) -> bool {
+        if (event.text == Key.DownArrow) {
+            root.go(root.cursor-row >= 0 ? root.cursor-row + 1 : root.first-whole, event);
+            return true;
+        }
+        if (event.text == Key.UpArrow) {
+            root.go(root.cursor-row >= 0 ? root.cursor-row - 1 : root.first-whole, event);
+            return true;
+        }
+        // PgDn goes to the last row in view, then a page further (Windows); PgUp the same way up.
+        if (event.text == Key.PageDown) {
+            root.go(root.from < root.last-whole ? root.last-whole : root.from + root.page-rows - 1, event);
+            return true;
+        }
+        if (event.text == Key.PageUp) {
+            root.go(root.from > root.first-whole ? root.first-whole : root.from - root.page-rows + 1, event);
+            return true;
+        }
+        if (event.text == Key.Home) {
+            root.go(0, event);
+            return true;
+        }
+        if (event.text == Key.End) {
+            root.go(root.count - 1, event);
+            return true;
+        }
+        // Space while letters are being typed is one of them (a name with a space), as in the menus.
+        if (event.text == Key.Space && letters.typed == "" && root.count > 0) {
+            InputMode.keyboard = true;
+            root.cursor-row = root.from;
+            root.reveal(root.cursor-row);
+            root.select-if-selectable(root.cursor-row, root.gesture(event.modifiers, true));
+            return true;
+        }
+        return false;
+    }
+
+    // The tree: → and ← on the cursor's row, Num * (the `*` text) opens everything under it. Whether the key was taken:
+    // a → or ← left here goes on to the window, as no later key of the rows reads it.
+    function tree-key(event: KeyEvent) -> bool {
+        if (root.has-cursor-row && root.rows[root.cursor-row].expandable && event.text == "*") {
+            root.tree-requested(root.cursor-row, TableTreeAction.expand-all);
+            return true;
+        }
+        if (root.has-cursor-row && !event.modifiers.control && !event.modifiers.shift) {
+            if (event.text == Key.RightArrow) {
+                return root.tree-right(event);
+            }
+            if (event.text == Key.LeftArrow) {
+                return root.tree-left(event);
+            }
+        }
+        return false;
+    }
+
+    // § 6.2, the rows' keys.
+    function key(event: KeyEvent) -> EventResult {
+        if (root.editing-row >= 0) {
+            return root.rename-key(event);
+        }
+        if (root.drag-key(event)) {
             return accept;
         }
         // The window's own chords are never the table's (§ 6.2: Ctrl+Tab between the drive tabs, Alt+← → back and
@@ -617,40 +569,10 @@ export component Table {
         if (root.header-cursor >= 0) {
             return root.header-key(event);
         }
-        if (root.in-actions && root.actions-key(event)) {
+        if (actions.in-actions && actions.key(event)) {
             return accept;
         }
-        if (event.text == Key.DownArrow) {
-            root.go(root.cursor-row >= 0 ? root.cursor-row + 1 : root.first-whole, event);
-            return accept;
-        }
-        if (event.text == Key.UpArrow) {
-            root.go(root.cursor-row >= 0 ? root.cursor-row - 1 : root.first-whole, event);
-            return accept;
-        }
-        // PgDn goes to the last row in view, then a page further (Windows); PgUp the same way up.
-        if (event.text == Key.PageDown) {
-            root.go(root.from < root.last-whole ? root.last-whole : root.from + root.page-rows - 1, event);
-            return accept;
-        }
-        if (event.text == Key.PageUp) {
-            root.go(root.from > root.first-whole ? root.first-whole : root.from - root.page-rows + 1, event);
-            return accept;
-        }
-        if (event.text == Key.Home) {
-            root.go(0, event);
-            return accept;
-        }
-        if (event.text == Key.End) {
-            root.go(root.count - 1, event);
-            return accept;
-        }
-        // Space while letters are being typed is one of them (a name with a space), as in the menus.
-        if (event.text == Key.Space && letters.typed == "" && root.count > 0) {
-            InputMode.keyboard = true;
-            root.cursor-row = root.from;
-            root.reveal(root.cursor-row);
-            root.select-if-selectable(root.cursor-row, root.gesture(event.modifiers, true));
+        if (root.cursor-key(event)) {
             return accept;
         }
         // Ctrl+A selects the cursor's level (§ 6.1): in a tree the app answers `level` with the cursor row's siblings;
@@ -675,23 +597,13 @@ export component Table {
             root.activated(root.cursor-row);
             return accept;
         }
-        // The tree: → and ← on the cursor's row, Num * (the `*` text) opens everything under it.
-        if (root.has-cursor-row && root.rows[root.cursor-row].expandable && event.text == "*") {
-            root.tree-requested(root.cursor-row, TableTreeAction.expand-all);
+        if (root.tree-key(event)) {
             return accept;
-        }
-        if (root.has-cursor-row && !event.modifiers.control && !event.modifiers.shift) {
-            if (event.text == Key.RightArrow) {
-                return root.tree-right(event);
-            }
-            if (event.text == Key.LeftArrow) {
-                return root.tree-left(event);
-            }
         }
         // Tab from the rows reaches the cursor row's actions, then the header: one stop, its first cell.
         if (event.text == Key.Tab && !event.modifiers.shift && root.columns.length > 0) {
             InputMode.keyboard = true;
-            if (root.has-cursor-row && root.enter-actions()) {
+            if (root.has-cursor-row && actions.enter()) {
                 return accept;
             }
             root.header-cursor = 0;
@@ -958,7 +870,7 @@ export component Table {
     function click-more(row: int, column: int, x: length, y: length, side: length) {
         root.action-column = -1;
         scope.focus();
-        root.open-actions-menu(row, column, x - root.absolute-position.x, y - root.absolute-position.y, side, InputMode.keyboard ? MenuStart.first : MenuStart.none);
+        actions.open-menu(row, column, x - root.absolute-position.x, y - root.absolute-position.y, side, InputMode.keyboard ? MenuStart.first : MenuStart.none);
     }
 
     // The rows or the size changed: keep the place within the rows. Rows inserted or removed would move the renamed
@@ -1203,10 +1115,10 @@ export component Table {
                         cursor: scope.show-focus && root.start-row + slot == root.cursor-row;
                         current: root.active && root.start-row + slot == root.cursor-row;
                         enabled: root.enabled;
-                        action-column: root.in-actions && scope.show-focus && root.start-row + slot == root.cursor-row ? root.action-column : -1;
-                        action-stop: root.focus-stop;
+                        action-column: actions.in-actions && scope.show-focus && root.start-row + slot == root.cursor-row ? root.action-column : -1;
+                        action-stop: actions.focus-stop;
                         // Open only: a menu fading after a choice or Esc is already closed for the user.
-                        menu-column: actions-popup.is-open && root.menu-row == root.start-row + slot ? root.menu-column : -1;
+                        menu-column: actions.menu-open && actions.menu-row == root.start-row + slot ? actions.menu-column : -1;
                         editing: root.editing-row == root.start-row + slot;
                         rename-error: root.rename-touched ? root.rename-error : "";
                         rename-edited(text) => {
@@ -1357,25 +1269,31 @@ export component Table {
                 }
             }
 
-            // The row actions' menu: one for the table, opened under the «…» of a row; it lists every action of
-            // the cell, and a disabled one is never chosen.
-            // Aligned on the «…»'s right edge, at the row's end: the menu stays over the table (it still flips and shifts at
-            // the window's edges).
-            actions-popup := Menu {
-                align: PopupAlign.end;
-                entries: root.menu-actions;
-                // A choice arrives after the menu's fade (`menu.slint`), before `closed` clears `menu-row`.
-                activated(entry, index) => {
-                    root.run-action(root.menu-row, root.menu-column, entry);
+            // The keys in the rows' actions and their «…» menu. As large as the table, from its corner: the menu opens at
+            // `x`, `y` in the table, and an element with no size of its own would sit at the centre.
+            actions := TableActions {
+                width: 100%;
+                height: 100%;
+                columns: root.columns;
+                rows: root.rows;
+                cursor-row: root.cursor-row;
+                first-row: root.first-row;
+                row-offset: root.row-offset;
+                row-height: root.row-height;
+                header-height: root.header-height;
+                scroll-x: root.scroll-x;
+                enabled: root.enabled;
+                cell-action(row, column, id) => {
+                    root.cell-action(row, column, id);
                 }
-                // The keys reach the table again as the menu starts fading.
-                changed is-open => {
-                    if (!self.is-open) {
-                        scope.focus();
-                    }
+                column-reached(column) => {
+                    root.reveal-column(column);
                 }
-                closed => {
-                    root.menu-row = -1;
+                header-requested => {
+                    root.header-cursor = 0;
+                }
+                focus-requested => {
+                    scope.focus();
                 }
             }
         }

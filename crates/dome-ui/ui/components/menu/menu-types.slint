@@ -1,0 +1,139 @@
+// The menu's public types and globals: what an entry is, the answers Rust computes (`MenuNav`), a menu's keys
+// (`MenuKeys`) and its rows' look (`MenuLook`). Re-exported by `menu-list.slint`.
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Border } from "../../tokens/border.slint";
+import { InkTone } from "../../tones.slint";
+
+// What a menu entry is: a plain item, an item with a check box or a radio dot (a group runs between
+// separators or section titles), a separator line, or a section title in caption-strong.
+export enum MenuEntryKind { item, checkbox, radio, separator, section }
+
+// `danger`: an item that cannot be undone, as «Delete permanently» (§ 6.3).
+export enum MenuItemVariant { normal, danger }
+
+// Which item a menu highlights when it opens: none (opened by the pointer), the first (↓, Enter, Space) or the last
+// (↑), as Windows does.
+export enum MenuStart { none, first, last }
+
+// One entry. Only `kind` and `label` are needed; the rest is empty or false by default.
+export struct MenuEntry {
+    // What `activated` hands back: the screen's own key for the command.
+    id: string,
+    kind: MenuEntryKind,
+    label: string,
+    // A second text in `ink-faint` after the label (a path and a size in the command palette).
+    hint: string,
+    // Never shown: other words a combobox's search finds the item by (cmdk's `keywords`: synonyms, extensions),
+    // space-separated.
+    keywords: string,
+    icon: image,
+    shortcut: string,
+    variant: MenuItemVariant,
+    disabled: bool,
+    // Why it is disabled: said in the row's tooltip and read by screen readers (`accessible-description`).
+    reason: string,
+    // A check box or radio item's state; the screen owns it and changes it on `activated`.
+    checked: bool,
+    // The item opens a submenu: `Menu.submenu(entry)` gives its entries.
+    submenu: bool,
+    // A small `UsageBar` after the label, `meter` of `meter-max` (a drive's space in DiskDome's drive picker,
+    // `crates/ui/ui/components/drive-picker.slint`); none while `meter-max` is 0.
+    meter: float,
+    meter-max: float,
+}
+
+// The answers Slint cannot compute (`crates/dome-ui/src/menu.rs`).
+export global MenuNav {
+    // The next item from `from` going `step` entries (±1, or a page), skipping separators and titles; `wrap` goes
+    // round the ends. With no item at all, -1.
+    pure callback step(entries: [MenuEntry], from: int, step: int, wrap: bool) -> int;
+    // The first or the last item.
+    pure callback edge(entries: [MenuEntry], last: bool) -> int;
+    // The next item after `from` whose label starts with `typed` (case and accents ignored), going round; when
+    // `typed` is one letter repeated, the next one starting with it. -1 if none.
+    pure callback typeahead(entries: [MenuEntry], from: int, typed: string) -> int;
+    // Whether a key's text is a letter or digit for the type-ahead, not a control key.
+    pure callback printable(text: string) -> bool;
+    // Whether an entry is drawn: a separator is not at the start, at the end or after another separator.
+    pure callback shown(entries: [MenuEntry], index: int) -> bool;
+    // The top of the entry at `index` as the list stacks its rows (`row` tall, a drawn separator `separator`, one not
+    // drawn nothing); at `entries.length`, the whole list's height.
+    pure callback top-of(entries: [MenuEntry], index: int, row: length, separator: length) -> length;
+    // The drawn entry at `y` from the list's top: the first above it, the last below it; -1 with none.
+    pure callback index-at(entries: [MenuEntry], y: length, row: length, separator: length) -> int;
+    // The entry indices from `first`, `count` of them: a new model each time, so the rows shown are built again when they
+    // show other entries (`docs/slint.md` › Slint 1.19 traps) and no highlight fades over from the entry a row showed.
+    pure callback span(first: int, count: int) -> [int];
+    // The entries after the one with `id` was chosen: a check box flips, a radio item is checked and the rest of its
+    // group (the radio items next to it) cleared. A screen keeps its entries with `entries = MenuNav.toggled(...)`
+    // in `activated`; the menu never changes them itself.
+    pure callback toggled(entries: [MenuEntry], id: string) -> [MenuEntry];
+    // A section from plain texts: its `title`, then one item per text with `icon` (the SearchField's recent
+    // searches), each item's `id` its index among `texts`.
+    pure callback section(title: string, texts: [string], icon: image) -> [MenuEntry];
+}
+
+// The keys of a menu, read wherever one is driven or opened from the keyboard.
+export global MenuKeys {
+    // The keys that move a list's highlight: ↑ ↓ one item, PgUp PgDn a page, Home End the ends. Read by the list
+    // and by a field that drives a list from outside it (the SearchField's suggestions, a combobox's search).
+    public pure function moves(key: string) -> bool {
+        return key == Key.DownArrow || key == Key.UpArrow || key == Key.PageDown || key == Key.PageUp
+            || key == Key.Home || key == Key.End;
+    }
+
+    // The keys that open a combo box's list, and close it keeping the highlighted item: F4, Alt+↓ and Alt+↑
+    // (Windows'). Read by the closed select and by the open list (`MenuList.combo-keys`).
+    public pure function toggles-combo(event: KeyEvent) -> bool {
+        return event.text == Key.F4 || (event.modifiers.alt && (event.text == Key.DownArrow || event.text == Key.UpArrow));
+    }
+
+    // The keys that open a context menu: the Menu key and Shift+F10 (Windows' own pair). Read by every area that
+    // opens one from the keyboard (`ContextMenu`, the table's rows and header, the map).
+    public pure function opens-context(event: KeyEvent) -> bool {
+        return event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift);
+    }
+
+    // A key that types a letter into a type-ahead or a search: printable, with neither Ctrl nor Alt held (Shift may
+    // have typed a capital). Read by the list, the closed select and the table's rows.
+    public pure function types-letter(event: KeyEvent) -> bool {
+        return !event.modifiers.control && !event.modifiers.alt && MenuNav.printable(event.text);
+    }
+
+    // Where a key that `moves` takes the highlight from `from` (-1: none yet); -1 when there is no item.
+    public pure function target(entries: [MenuEntry], from: int, key: string, page: int, wrap: bool) -> int {
+        return key == Key.DownArrow ? MenuNav.step(entries, from, 1, wrap)
+            : key == Key.UpArrow ? MenuNav.step(entries, from, -1, wrap)
+            : key == Key.PageDown ? MenuNav.step(entries, from, page, false)
+            : key == Key.PageUp ? MenuNav.step(entries, from, -page, false)
+            : MenuNav.edge(entries, key == Key.End);
+    }
+}
+
+// The look of a menu's rows; the Select reads where a row's label starts and how tall a separator is, to lay its
+// item-aligned list over itself.
+export global MenuLook {
+    // From a row's left edge to its label: the row's padding, the leading slot and the gap after it, as `MenuRow` lays
+    // them out.
+    public pure function label-x() -> length {
+        return Spacing.item-pad-x + Size.icon + Spacing.label-gap;
+    }
+
+    public pure function interactive(kind: MenuEntryKind) -> bool {
+        return kind != MenuEntryKind.separator && kind != MenuEntryKind.section;
+    }
+
+    public pure function height(kind: MenuEntryKind, row: length) -> length {
+        return kind == MenuEntryKind.separator ? Border.border-hairline + 2 * Spacing.space-4 : row;
+    }
+
+    public pure function tone(variant: MenuItemVariant) -> InkTone {
+        return variant == MenuItemVariant.danger ? InkTone.danger : InkTone.normal;
+    }
+
+    public pure function icon-tone(variant: MenuItemVariant) -> InkTone {
+        return variant == MenuItemVariant.danger ? InkTone.danger : InkTone.muted;
+    }
+}

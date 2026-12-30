@@ -45,6 +45,7 @@ const POINTER_OWNERS: &[&str] = &[
     "dome-ui/components/menu/anchored-popup.slint",
     "dome-ui/components/menu/context-menu.slint",
     "dome-ui/components/menu/menu-list.slint",
+    "dome-ui/components/menu/menu-row.slint",
     "dome-ui/components/notice/toast.slint",
     "dome-ui/components/scroll-bar/scroll-bar.slint",
     "dome-ui/components/search-field/search-field.slint",
@@ -98,7 +99,7 @@ const TIMER_OWNERS: &[&str] = &["dome-ui/primitives/wait.slint"];
 
 /// The file that reads the Menu key (rule `context-key`): `MenuKeys.opens-context` answers the Menu key and Shift+F10
 /// for every area that opens a context menu.
-const MENU_KEY_OWNERS: &[&str] = &["dome-ui/components/menu/menu-list.slint"];
+const MENU_KEY_OWNERS: &[&str] = &["dome-ui/components/menu/menu-types.slint"];
 
 /// The input tests a primitive answers once (rule `input-helper`), each with the one file that writes it: Tab in either
 /// direction (`FocusKeys.moves-focus`, `backwards`; also caught written as `Key.Tab || FocusKeys.backwards`), a letter typed into a type-ahead (`MenuKeys.types-letter`) and a
@@ -111,7 +112,7 @@ const INPUT_HELPERS: &[(&str, &str)] = &[
     ),
     (
         r"\bMenuNav\.printable\b",
-        "dome-ui/components/menu/menu-list.slint",
+        "dome-ui/components/menu/menu-types.slint",
     ),
     (
         r"\bSize\.drag-start(?:[^\w-]|$)",
@@ -1218,7 +1219,7 @@ fn input_helper_lets_the_owners_and_the_kit_test_by_hand() {
     let drag = "if (abs(dx) >= Size.drag-start) { }";
     let either = "if (event.text == Key.Tab || FocusKeys.backwards(event)) { }";
     assert_eq!(count("dome-ui/primitives/focus-keys.slint", tab), 0);
-    assert_eq!(count("dome-ui/components/menu/menu-list.slint", letter), 0);
+    assert_eq!(count("dome-ui/components/menu/menu-types.slint", letter), 0);
     assert_eq!(count("dome-ui/primitives/pointer-drag.slint", drag), 0);
     // Each owner writes only its own test.
     assert_eq!(count("dome-ui/primitives/focus-keys.slint", drag), 1);
