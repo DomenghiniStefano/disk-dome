@@ -3,6 +3,8 @@
 
 use diskdome_platform::volumes::{VolumeSpace, volume_space};
 
+use crate::export::SEP;
+
 /// § 12 test 5: used + free = capacity within 1 %.
 const TOLERANCE_PERCENT: f64 = 1.0;
 
@@ -38,7 +40,7 @@ pub fn run(path: &str) -> Result<(), String> {
 
 /// After a scan of `drive`: the bytes the scan found on it against Windows' free space and capacity.
 pub fn check_scan(drive: char, used: u64) {
-    let root = format!("{drive}:\\");
+    let root = format!("{drive}:{SEP}");
     let Some(space) = volume_space(&root) else {
         println!("space: Windows reports no space for {root}");
         return;

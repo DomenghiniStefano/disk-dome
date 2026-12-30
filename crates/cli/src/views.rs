@@ -5,12 +5,15 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use diskdome_core::cleanup::{can_free_total, groups};
 use diskdome_core::views::{big_and_old, dates, places, statistics};
 use diskdome_core::{LocalDays, Tree};
 use diskdome_platform::places::user_places;
+
+use super::export::SEP;
+use super::{best_after_first, mb, ms, now_u32};
 
 /// The first round also builds the tree's derived data (the folders' order, the extension numbers), which the app's
 /// first filter or statistics build anyway; the others show a view computed again.
@@ -73,14 +76,6 @@ fn reset_peak() -> usize {
     live
 }
 
-fn ms(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
-
-fn mb(bytes: usize) -> f64 {
-    bytes as f64 / (1024.0 * 1024.0)
-}
-
 /// Runs `view` [`ROUNDS`] times and prints its first and best time and the most it held above what was live before;
 /// returns the best time and that memory.
 fn measure<T>(name: &str, mut view: impl FnMut() -> T) -> (Duration, usize) {
@@ -93,22 +88,20 @@ fn measure<T>(name: &str, mut view: impl FnMut() -> T) -> (Duration, usize) {
         times.push(start.elapsed());
         extra = extra.max(PEAK.load(Ordering::Relaxed).saturating_sub(before));
     }
-    let best = times.iter().skip(1).min().copied().unwrap_or_default();
+    let best = best_after_first(&times);
     println!(
         "{name}: first {:.0} ms, then best {:.0} ms of {}; extra memory {:.1} MB",
         ms(times[0]),
         ms(best),
         ROUNDS - 1,
-        mb(extra)
+        mb(extra as u64)
     );
     (best, extra)
 }
 
 /// `scanned` is the drive the tree stands for (`C:\`), where Clean-up looks for this user's Temp and Downloads.
 pub fn run(tree: &Tree, entries: u32, scanned: &str) -> Result<(), String> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX));
+    let now = now_u32();
     // Each moment's own local day, as the app's Timeline counts it.
     let local = LocalDays::new(diskdome_platform::clock::offset_at);
     let local_day = |t: u32| local.day(t);
@@ -125,7 +118,7 @@ pub fn run(tree: &Tree, entries: u32, scanned: &str) -> Result<(), String> {
     println!(
         "all four: {:.0} ms (target ≤ 1000), the largest extra memory {:.1} MB (target ≤ 50)",
         ms(total),
-        mb(peak)
+        mb(peak as u64)
     );
     let user = user_places(scanned);
     measure("clean-up groups", || groups(tree, root, &user, now, None));
@@ -134,7 +127,7 @@ pub fn run(tree: &Tree, entries: u32, scanned: &str) -> Result<(), String> {
     for &folder in &p.where_space_goes {
         println!(
             "  where the space goes: {} ({:.2} GB)",
-            tree.path(folder, '\\'),
+            tree.path(folder, SEP),
             tree.size[folder as usize] as f64 / 1e9
         );
     }
@@ -169,7 +162,7 @@ pub fn run(tree: &Tree, entries: u32, scanned: &str) -> Result<(), String> {
         can_free_total(&g, 0) as f64 / 1e9
     );
     for &folder in g.rebuildable.iter().take(5) {
-        println!("  rebuildable: {}", tree.path(folder, '\\'));
+        println!("  rebuildable: {}", tree.path(folder, SEP));
     }
     Ok(())
 }

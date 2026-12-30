@@ -3,24 +3,19 @@
 //! and the statistics of what passes. The words that are no filter are the name search, read as the search field reads
 //! them with both toggles off (words and wildcards, case ignored).
 
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use diskdome_core::{Case, FilteredTotals, MatchMode, NameQuery, Tree, parse_search};
+
+use super::{best_after_first, ms, now_u32, print_memory};
 
 /// Touches every part of the recompute: a type, a size, an attribute folders pass down and an excluded folder.
 pub const DEFAULT: &str = "type:video,image,document size:>1MB -attr:system -path:Windows";
 /// The first round also allocates the arrays; the others show a filter change.
 const ROUNDS: usize = 5;
 
-fn ms(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
-
 pub fn run(tree: &Tree, entries: u32, text: &str) -> Result<(), String> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX));
-    let mut parsed = parse_search(text, now, diskdome_platform::clock::offset_at);
+    let mut parsed = parse_search(text, now_u32(), diskdome_platform::clock::offset_at);
     if !parsed.errors.is_empty() {
         return Err(format!("filter {text:?}: {:?}", parsed.errors));
     }
@@ -47,14 +42,13 @@ pub fn run(tree: &Tree, entries: u32, text: &str) -> Result<(), String> {
         totals.passed[root].files,
         totals.passed[root].size as f64 / 1e9
     );
-    let best = rounds.iter().skip(1).min().copied().unwrap_or_default();
     println!(
         "recompute: first {:.0} ms (allocates the arrays), then best {:.0} ms of {}; statistics {:.0} ms",
         ms(rounds[0]),
-        ms(best),
+        ms(best_after_first(&rounds)),
         ROUNDS - 1,
         ms(statistics)
     );
-    crate::print_memory("memory after the filter");
+    print_memory("memory after the filter");
     Ok(())
 }

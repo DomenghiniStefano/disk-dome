@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use diskdome_core::changes::FileChange;
 use diskdome_platform::usn::Journal;
 
-use super::{Args, drive_letter, secs};
+use super::{Args, drive_arg, secs};
 
 const DEFAULT_SECONDS: u64 = 30;
 /// How often the timer looks whether the reading ended on its own (an error).
@@ -33,11 +33,7 @@ struct Seen {
 }
 
 pub fn run(args: &Args) -> Result<(), String> {
-    let letter = args
-        .positional
-        .get(1)
-        .and_then(|s| drive_letter(s))
-        .ok_or("which drive? e.g. C:")?;
+    let letter = drive_arg(args)?;
     let seconds = match args.positional.get(2) {
         Some(s) => s
             .parse::<u64>()
