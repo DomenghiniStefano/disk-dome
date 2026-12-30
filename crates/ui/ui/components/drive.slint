@@ -174,6 +174,11 @@ export global DriveLook {
         return drive.total-text == "" ? drive.used-text : @tr("{0} of {1} used", drive.used-text, drive.total-text);
     }
 
+    // A usage bar's name, «C: used», wherever a drive's bar shows (its card, its call to action, the Overview).
+    public pure function used-label(name: string) -> string {
+        return @tr("{0} used", name);
+    }
+
     // How it is read (`crates/ui/ui/components/drive-card.slint`): «NTFS · fast scan», «exFAT · folder by folder».
     public pure function scan-mode(drive: Drive) -> string {
         return drive.fast ? @tr("{0} · fast scan", drive.file-system) : @tr("{0} · folder by folder", drive.file-system);

@@ -38,6 +38,7 @@ import {
     TypeStep,
     UsageBar,
 } from "@dome-ui";
+import { DriveLook } from "../components/drive.slint";
 import { ExploreView } from "../components/view-switch.slint";
 import { ChangesApi } from "changes-api.slint";
 import { SinceLastScan } from "since-last-scan.slint";
@@ -187,7 +188,7 @@ export component OverviewScreen inherits Rectangle {
             if OverviewApi.has-capacity: UsageBar {
                 value: OverviewApi.used;
                 maximum: OverviewApi.capacity;
-                label: @tr("{0} used", OverviewApi.drive);
+                label: DriveLook.used-label(OverviewApi.drive);
                 value-label: @tr("{0} of {1}", NavApi.used-text, OverviewApi.capacity-text);
             }
 
