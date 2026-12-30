@@ -110,78 +110,18 @@ pub fn compare(before: &Summary, after: &Summary) -> Comparison {
 
 /// The folders of two summaries matched by reference (every folder of both holds one): the changes, each under its
 /// newest path, and the folders moved to another parent, the largest first. The older summary is compared as if each
-/// moved folder had already been where the newer one has it: its older totals are taken off the folders above its old
-/// place and given to those above its new place. So the move itself changes no folder, what grew inside it shows on it
-/// and on every folder above it now, and the rows add up to the drive's change.
+/// moved folder had already been where the newer one has it ([`Relocation`]). So the move itself changes no folder,
+/// what grew inside it shows on it and on every folder above it now, and the rows add up to the drive's change.
 fn by_reference(before: &Summary, after: &Summary) -> (Vec<Change<String>>, Vec<MovedFolder>) {
     let (before_paths, after_paths) = (before.paths(MAIN_SEPARATOR), after.paths(MAIN_SEPARATOR));
     let sides = Sides::new(before, after);
-    let parent =
-        |summary: &Summary, refs: &[u64], i: usize| refs[summary.folders[i].parent as usize];
-    // (index before, index after) of each folder in both whose parent changed; the root never moves.
-    let moves: Vec<(usize, usize)> = (1..after.folders.len())
-        .filter_map(|a| {
-            let &b = sides.at_before.get(&sides.after_refs[a])?;
-            let moved =
-                parent(before, &sides.before_refs, b) != parent(after, &sides.after_refs, a);
-            (b != 0 && moved).then_some((b, a))
-        })
-        .collect();
-    let mut taken: HashMap<u64, Totals> = HashMap::new();
-    let mut given: HashMap<u64, Totals> = HashMap::new();
-    // Folders above a new place that the older summary does not list: rows of their own, in the order met.
-    let mut unlisted: Vec<u64> = Vec::new();
-    for &(b, a) in &moves {
-        let amount = before.folders[b].totals;
-        for reference in sides.above(false, b) {
-            taken.entry(reference).or_default().merge(amount);
-        }
-        for reference in sides.above(true, a) {
-            given.entry(reference).or_default().merge(amount);
-            let listed =
-                sides.at_before.contains_key(&reference) || reference == sides.after_refs[0];
-            if !listed && !unlisted.contains(&reference) {
-                unlisted.push(reference);
-            }
-        }
-    }
-    let relocated = |reference: u64, totals: Totals| {
-        let mut out = totals;
-        if let Some(&plus) = given.get(&reference) {
-            out.merge(plus);
-        }
-        let minus = taken.get(&reference).copied().unwrap_or_default();
-        Totals {
-            files: out.files.saturating_sub(minus.files),
-            size: out.size.saturating_sub(minus.size),
-            alloc: out.alloc.saturating_sub(minus.alloc),
-        }
-    };
-    let before_rows: Vec<(u64, Totals)> = sides
-        .before_refs
-        .iter()
-        .zip(&before.folders)
-        .skip(1)
-        .map(|(&reference, folder)| (reference, folder.totals))
-        .chain(
-            unlisted
-                .into_iter()
-                .map(|reference| (reference, Totals::default())),
-        )
-        .map(|(reference, totals)| (reference, relocated(reference, totals)))
-        .collect();
-    let after_rows: Vec<(u64, Totals)> = sides
-        .after_refs
-        .iter()
-        .zip(&after.folders)
-        .skip(1)
-        .map(|(&reference, folder)| (reference, folder.totals))
-        .collect();
+    let moves = sides.moves();
+    let relocation = Relocation::new(&sides, &moves);
     // The newer path wins: a renamed folder keeps its new name.
     let mut path_of: HashMap<u64, &String> = HashMap::with_capacity(after.folders.len());
     path_of.extend(sides.before_refs.iter().copied().zip(&before_paths));
     path_of.extend(sides.after_refs.iter().copied().zip(&after_paths));
-    let folders = changes(before_rows, after_rows)
+    let folders = changes(sides.rows_before(relocation), sides.rows_after())
         .into_iter()
         .map(|change| Change {
             key: path_of
@@ -201,6 +141,13 @@ fn by_reference(before: &Summary, after: &Summary) -> (Vec<Change<String>>, Vec<
         .collect();
     moved.sort_by_key(|folder| std::cmp::Reverse(folder.totals.alloc));
     (folders, moved)
+}
+
+/// Which of the two summaries a folder index is read in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum When {
+    Before,
+    After,
 }
 
 /// Two summaries whose every folder holds a reference: the references in the order of `folders`, and where each is.
@@ -232,19 +179,76 @@ impl<'a> Sides<'a> {
         }
     }
 
-    /// The references of the folders above folder `i` of the newer summary (`newer`) or the older one, up to the root.
-    /// Past the first step, a folder the newer summary lists is followed to its parent there: the places every move
-    /// leads to, so the chains of nested moves meet.
-    fn above(&self, mut newer: bool, mut i: usize) -> Vec<u64> {
+    /// (index before, index after) of each folder in both whose parent changed; the root never moves.
+    fn moves(&self) -> Vec<(usize, usize)> {
+        let parent =
+            |summary: &Summary, refs: &[u64], i: usize| refs[summary.folders[i].parent as usize];
+        (1..self.after.folders.len())
+            .filter_map(|a| {
+                let &b = self.at_before.get(&self.after_refs[a])?;
+                let moved = parent(self.before, &self.before_refs, b)
+                    != parent(self.after, &self.after_refs, a);
+                (b != 0 && moved).then_some((b, a))
+            })
+            .collect()
+    }
+
+    /// The older summary's folders below the root as `relocation` moves them, then the folders above a new place that
+    /// it does not list, as rows of nothing moved.
+    fn rows_before(&self, relocation: Relocation) -> Vec<(u64, Totals)> {
+        let Relocation {
+            taken,
+            given,
+            unlisted,
+        } = relocation;
+        let moved = |reference: u64, totals: Totals| {
+            let mut out = totals;
+            if let Some(&plus) = given.get(&reference) {
+                out.merge(plus);
+            }
+            let minus = taken.get(&reference).copied().unwrap_or_default();
+            Totals {
+                files: out.files.saturating_sub(minus.files),
+                size: out.size.saturating_sub(minus.size),
+                alloc: out.alloc.saturating_sub(minus.alloc),
+            }
+        };
+        self.before_refs
+            .iter()
+            .zip(&self.before.folders)
+            .skip(1)
+            .map(|(&reference, folder)| (reference, folder.totals))
+            .chain(
+                unlisted
+                    .into_iter()
+                    .map(|reference| (reference, Totals::default())),
+            )
+            .map(|(reference, totals)| (reference, moved(reference, totals)))
+            .collect()
+    }
+
+    /// The newer summary's folders below the root, as they are.
+    fn rows_after(&self) -> Vec<(u64, Totals)> {
+        self.after_refs
+            .iter()
+            .zip(&self.after.folders)
+            .skip(1)
+            .map(|(&reference, folder)| (reference, folder.totals))
+            .collect()
+    }
+
+    /// The references of the folders above folder `i` of the summary `when`, up to the root. Past the first step, a
+    /// folder the newer summary lists is followed to its parent there: the places every move leads to, so the chains
+    /// of nested moves meet.
+    fn above(&self, mut when: When, mut i: usize) -> Vec<u64> {
         let mut out = Vec::new();
         // Every folder's parent comes before it (the file's reader checks it), so this reaches the root; a summary
         // built otherwise, with a reference twice, stops at this many steps instead of looping.
         let most = self.before_refs.len() + self.after_refs.len();
         while out.len() < most {
-            let (summary, refs) = if newer {
-                (self.after, &self.after_refs)
-            } else {
-                (self.before, &self.before_refs)
+            let (summary, refs) = match when {
+                When::After => (self.after, &self.after_refs),
+                When::Before => (self.before, &self.before_refs),
             };
             let Some(parent) = summary
                 .folders
@@ -256,10 +260,44 @@ impl<'a> Sides<'a> {
             };
             let reference = refs[parent];
             out.push(reference);
-            (newer, i) = match self.at_after.get(&reference) {
-                Some(&j) => (true, j),
-                None => (false, parent),
+            (when, i) = match self.at_after.get(&reference) {
+                Some(&j) => (When::After, j),
+                None => (When::Before, parent),
             };
+        }
+        out
+    }
+}
+
+/// What the moves shift in the older summary: each moved folder's older totals taken off the folders above its old
+/// place and given to those above its new place.
+struct Relocation {
+    taken: HashMap<u64, Totals>,
+    given: HashMap<u64, Totals>,
+    /// Folders above a new place that the older summary does not list: rows of their own, in the order met.
+    unlisted: Vec<u64>,
+}
+
+impl Relocation {
+    fn new(sides: &Sides, moves: &[(usize, usize)]) -> Self {
+        let mut out = Relocation {
+            taken: HashMap::new(),
+            given: HashMap::new(),
+            unlisted: Vec::new(),
+        };
+        for &(b, a) in moves {
+            let amount = sides.before.folders[b].totals;
+            for reference in sides.above(When::Before, b) {
+                out.taken.entry(reference).or_default().merge(amount);
+            }
+            for reference in sides.above(When::After, a) {
+                out.given.entry(reference).or_default().merge(amount);
+                let listed =
+                    sides.at_before.contains_key(&reference) || reference == sides.after_refs[0];
+                if !listed && !out.unlisted.contains(&reference) {
+                    out.unlisted.push(reference);
+                }
+            }
         }
         out
     }
