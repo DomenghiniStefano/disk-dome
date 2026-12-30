@@ -138,13 +138,14 @@ fn an_expanded_licence_text_scrolls_by_the_keyboard() {
         .get_expanded_text()
         .row_data(0)
         .expect("the text's first paragraph");
-    let top = || {
-        only(&window, &first, AccessibleRole::Text)
-            .absolute_position()
-            .y
-    };
-    let before = top();
+    // Held from before End: once End scrolls it out of the area, Slint's test API no longer finds a clipped element by
+    // its name, but its handle still reads where it went.
+    let paragraph = only(&window, &first, AccessibleRole::Text);
+    let before = paragraph.absolute_position().y;
     headless.key(Key::End);
     headless.settle();
-    assert!(top() < before, "End scrolls the text");
+    assert!(
+        paragraph.absolute_position().y < before,
+        "End scrolls the text"
+    );
 }
