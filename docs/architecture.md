@@ -207,7 +207,8 @@ API hides the inner flags of cloud placeholders), hard links for 99.97%. `verify
    parse: reading and parsing overlap with no queue.
 3. Each record is parsed in place (fixup, `$STANDARD_INFORMATION`, `$FILE_NAME`, unnamed `$DATA`) into its
    own slot: the record number is the index, so no hash map and no lock (`ntfs-reader`'s benchmark: 3.8 s with
-   a `Vec`, 5.3 s with a `HashMap`). Names go to a per-chunk buffer, joined into one at the end.
+   a `Vec`, 5.3 s with a `HashMap`). Names go to a per-chunk buffer, which becomes a page of the tree's names at the
+   end: nothing is copied.
 4. Extension records (attribute lists) and second hard links are collected per chunk and merged after. So is each
    record's side data (`crates/scan-ntfs/src/side.rs`), keyed by its base record: a folder's sequence number, the
    named `$DATA` streams (Windows' `WofCompressedData` is storage, not an alternate stream), the resident reparse
