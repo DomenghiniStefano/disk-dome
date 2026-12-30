@@ -69,6 +69,16 @@ struct Pending {
     surface: [f64; 4],
 }
 
+/// What every child of a folder being divided is placed in.
+struct Room {
+    /// The folder's rectangle, snapped: a child's edges on it keep their pixels, the others give up the gap.
+    parent: Rect,
+    /// Pixels between children at this depth (`LayoutOptions::gaps`).
+    gap: i32,
+    /// Height of the cushion ridge each child adds.
+    ridge: f64,
+}
+
 /// The layout of one map: its rectangles in drawing order (a frame before what it holds), plus the
 /// reusable buffers that compute it.
 #[derive(Debug, Default)]
@@ -206,15 +216,7 @@ impl Layout {
         let child_depth = folder.depth.saturating_add(1);
         let area = folder.rect.width() * folder.rect.height();
 
-        self.kids.clear();
-        let mut total = 0u64;
-        for &child in source.children(folder.entry) {
-            let size = source.size(child);
-            if size > 0 {
-                self.kids.push((size, child));
-                total += size;
-            }
-        }
+        let total = self.collect_kids(source, folder.entry);
         if total == 0 {
             let surface = folder.surface;
             self.push(
@@ -227,14 +229,7 @@ impl Layout {
             );
             return;
         }
-        // Only children of at least MIN_SIDE² pixels can show: at most area / 4 of them.
-        let cap = (area / (MIN_SIDE * MIN_SIDE)) as usize + 1;
-        if self.kids.len() > cap {
-            self.kids.select_nth_unstable_by(cap, |a, b| b.0.cmp(&a.0));
-            self.kids.truncate(cap);
-        }
-        self.kids.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
-        let kept: u64 = self.kids.iter().map(|k| k.0).sum();
+        let kept = self.keep_visible_kids(area);
 
         self.placed.clear();
         self.remainders.clear();
@@ -247,103 +242,158 @@ impl Layout {
             &mut self.remainders,
         );
 
-        let parent = folder.rect.snap();
-        let gap = options
-            .gaps
-            .get(usize::from(folder.depth))
-            .copied()
-            .map_or(0, i32::from);
-        let height = CUSHION_HEIGHT * CUSHION_FALLOFF.powi(i32::from(child_depth));
-
+        let room = Room {
+            parent: folder.rect.snap(),
+            gap: options
+                .gaps
+                .get(usize::from(folder.depth))
+                .copied()
+                .map_or(0, i32::from),
+            ridge: CUSHION_HEIGHT * CUSHION_FALLOFF.powi(i32::from(child_depth)),
+        };
         for k in 0..self.placed.len() {
-            let (frect, child) = self.placed[k];
-            let mut rect = frect.snap();
-            if gap > 0 {
-                if rect.x1 < parent.x1 && rect.width() > gap {
-                    rect.x1 -= gap;
-                }
-                if rect.y1 < parent.y1 && rect.height() > gap {
-                    rect.y1 -= gap;
-                }
-            }
-            let mut surface = folder.surface;
-            add_ridge(&mut surface, frect, height);
-            if !source.is_dir(child) {
-                self.push(
-                    rect,
-                    child,
-                    (
-                        source.category(child),
-                        source.shade(child),
-                        source.mtime(child),
-                    ),
-                    child_depth,
-                    RectKind::File,
-                    &surface,
-                );
-            } else if f64::from(rect.width()) < MIN_SIDE || f64::from(rect.height()) < MIN_SIDE {
-                self.push(
-                    rect,
-                    child,
-                    (source.category(child), 0, source.mtime(child)),
-                    child_depth,
-                    RectKind::Piece,
-                    &surface,
-                );
-            } else {
-                let framed = options.frames
-                    && child_depth <= LayoutOptions::FRAME_LEVELS
-                    && rect.width() >= LayoutOptions::FRAME_MIN.0
-                    && rect.height() >= LayoutOptions::FRAME_MIN.1;
-                let inner = if framed {
-                    self.push(
-                        rect,
-                        child,
-                        (source.category(child), 0, source.mtime(child)),
-                        child_depth,
-                        RectKind::Frame,
-                        &surface,
-                    );
-                    self.headers.push(Header {
-                        rect: Rect::new(rect.x0, rect.y0, rect.x1, rect.y0 + LayoutOptions::HEADER),
-                        entry: child,
-                        level: child_depth,
-                    });
-                    FRect::from_rect(Rect::new(
-                        rect.x0 + LayoutOptions::FRAME_INSET,
-                        rect.y0 + LayoutOptions::HEADER,
-                        rect.x1 - LayoutOptions::FRAME_INSET,
-                        rect.y1 - LayoutOptions::FRAME_INSET,
-                    ))
-                } else if gap > 0 {
-                    FRect::from_rect(rect)
-                } else {
-                    frect
-                };
-                self.stack.push(Pending {
-                    entry: child,
-                    rect: inner,
-                    depth: child_depth,
-                    surface,
-                });
+            let placed = self.placed[k];
+            self.place_child(source, &folder, &room, placed, options);
+        }
+        self.push_remainders(&folder, (category, mtime), room.ridge);
+    }
+
+    /// Fills `kids` with the children of `entry` that hold bytes and returns their total.
+    fn collect_kids<S: MapSource>(&mut self, source: &S, entry: u32) -> u64 {
+        self.kids.clear();
+        let mut total = 0u64;
+        for &child in source.children(entry) {
+            let size = source.size(child);
+            if size > 0 {
+                self.kids.push((size, child));
+                total += size;
             }
         }
+        total
+    }
 
-        // Nothing placed: the whole folder is one piece.
-        let kind = if self.placed.is_empty() {
-            RectKind::Piece
+    /// Keeps the kids that can show in `area` pixels, largest first, and returns their total.
+    fn keep_visible_kids(&mut self, area: f64) -> u64 {
+        // Only children of at least MIN_SIDE² pixels can show: at most area / 4 of them.
+        let cap = (area / (MIN_SIDE * MIN_SIDE)) as usize + 1;
+        if self.kids.len() > cap {
+            self.kids.select_nth_unstable_by(cap, |a, b| b.0.cmp(&a.0));
+            self.kids.truncate(cap);
+        }
+        self.kids.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
+        self.kids.iter().map(|k| k.0).sum()
+    }
+
+    /// Pushes `child`, placed at `frect` in `folder`: a file as itself, a folder too small to divide as one piece, any
+    /// other folder onto the stack, behind its frame and header when the style frames it.
+    fn place_child<S: MapSource>(
+        &mut self,
+        source: &S,
+        folder: &Pending,
+        room: &Room,
+        (frect, child): (FRect, u32),
+        options: &LayoutOptions,
+    ) {
+        let child_depth = folder.depth.saturating_add(1);
+        let gap = room.gap;
+        let mut rect = frect.snap();
+        if gap > 0 {
+            if rect.x1 < room.parent.x1 && rect.width() > gap {
+                rect.x1 -= gap;
+            }
+            if rect.y1 < room.parent.y1 && rect.height() > gap {
+                rect.y1 -= gap;
+            }
+        }
+        let mut surface = folder.surface;
+        add_ridge(&mut surface, frect, room.ridge);
+        if !source.is_dir(child) {
+            self.push(
+                rect,
+                child,
+                (
+                    source.category(child),
+                    source.shade(child),
+                    source.mtime(child),
+                ),
+                child_depth,
+                RectKind::File,
+                &surface,
+            );
+        } else if f64::from(rect.width()) < MIN_SIDE || f64::from(rect.height()) < MIN_SIDE {
+            self.push(
+                rect,
+                child,
+                (source.category(child), 0, source.mtime(child)),
+                child_depth,
+                RectKind::Piece,
+                &surface,
+            );
         } else {
-            RectKind::Remainder
+            let framed = options.frames
+                && child_depth <= LayoutOptions::FRAME_LEVELS
+                && rect.width() >= LayoutOptions::FRAME_MIN.0
+                && rect.height() >= LayoutOptions::FRAME_MIN.1;
+            let inner = if framed {
+                self.push_frame(source, child, rect, child_depth, &surface)
+            } else if gap > 0 {
+                FRect::from_rect(rect)
+            } else {
+                frect
+            };
+            self.stack.push(Pending {
+                entry: child,
+                rect: inner,
+                depth: child_depth,
+                surface,
+            });
+        }
+    }
+
+    /// Pushes the frame of folder `child` over `rect` and its header, and returns the room inside them for its
+    /// children.
+    fn push_frame<S: MapSource>(
+        &mut self,
+        source: &S,
+        child: u32,
+        rect: Rect,
+        depth: u8,
+        surface: &[f64; 4],
+    ) -> FRect {
+        self.push(
+            rect,
+            child,
+            (source.category(child), 0, source.mtime(child)),
+            depth,
+            RectKind::Frame,
+            surface,
+        );
+        self.headers.push(Header {
+            rect: Rect::new(rect.x0, rect.y0, rect.x1, rect.y0 + LayoutOptions::HEADER),
+            entry: child,
+            level: depth,
+        });
+        FRect::from_rect(Rect::new(
+            rect.x0 + LayoutOptions::FRAME_INSET,
+            rect.y0 + LayoutOptions::HEADER,
+            rect.x1 - LayoutOptions::FRAME_INSET,
+            rect.y1 - LayoutOptions::FRAME_INSET,
+        ))
+    }
+
+    /// Pushes the folder's remainders, `(category, mtime)` its own, each with its cushion ridge of height `ridge`: the
+    /// rest of a folder that placed children, at their depth, or, nothing placed, the whole folder as one piece at its
+    /// own depth.
+    fn push_remainders(&mut self, folder: &Pending, (category, mtime): (u8, u32), ridge: f64) {
+        let (kind, depth) = if self.placed.is_empty() {
+            (RectKind::Piece, folder.depth)
+        } else {
+            (RectKind::Remainder, folder.depth.saturating_add(1))
         };
         for k in 0..self.remainders.len() {
             let frect = self.remainders[k];
             let mut surface = folder.surface;
-            add_ridge(&mut surface, frect, height);
-            let depth = if self.placed.is_empty() {
-                folder.depth
-            } else {
-                child_depth
-            };
+            add_ridge(&mut surface, frect, ridge);
             self.push(
                 frect.snap(),
                 folder.entry,
@@ -459,70 +509,41 @@ fn squarify(
             remainders.push(free);
             return;
         }
+        // The row is laid out as a column in `room`, which is `free` itself when vertical and `free` with x and y
+        // swapped otherwise; `orient` turns a rectangle of `room` back into the map's (swapping is exact).
+        let orient = |r: FRect| if vertical { r } else { r.swapped() };
+        let room = orient(free);
+        let x1 = if last { room.x1 } else { room.x0 + thickness };
+        let mut y = room.y0;
         let mut tiny = false;
-        if vertical {
-            let x1 = if last { free.x1 } else { free.x0 + thickness };
-            let mut y = free.y0;
-            for (k, kid) in kids.iter().enumerate().take(i).skip(start) {
-                let y1 = if k + 1 == i {
-                    free.y1
-                } else {
-                    y + kid.0 as f64 * scale / thickness
-                };
-                if y1 - y < MIN_SIDE {
-                    remainders.push(FRect {
-                        x0: free.x0,
-                        y0: y,
-                        x1,
-                        y1: free.y1,
-                    });
-                    tiny = true;
-                    break;
-                }
-                placed.push((
-                    FRect {
-                        x0: free.x0,
-                        y0: y,
-                        x1,
-                        y1,
-                    },
-                    kid.1,
-                ));
-                y = y1;
+        for (k, kid) in kids.iter().enumerate().take(i).skip(start) {
+            let y1 = if k + 1 == i {
+                room.y1
+            } else {
+                y + kid.0 as f64 * scale / thickness
+            };
+            if y1 - y < MIN_SIDE {
+                remainders.push(orient(FRect {
+                    x0: room.x0,
+                    y0: y,
+                    x1,
+                    y1: room.y1,
+                }));
+                tiny = true;
+                break;
             }
-            free.x0 = x1;
-        } else {
-            let y1 = if last { free.y1 } else { free.y0 + thickness };
-            let mut x = free.x0;
-            for (k, kid) in kids.iter().enumerate().take(i).skip(start) {
-                let x1 = if k + 1 == i {
-                    free.x1
-                } else {
-                    x + kid.0 as f64 * scale / thickness
-                };
-                if x1 - x < MIN_SIDE {
-                    remainders.push(FRect {
-                        x0: x,
-                        y0: free.y0,
-                        x1: free.x1,
-                        y1,
-                    });
-                    tiny = true;
-                    break;
-                }
-                placed.push((
-                    FRect {
-                        x0: x,
-                        y0: free.y0,
-                        x1,
-                        y1,
-                    },
-                    kid.1,
-                ));
-                x = x1;
-            }
-            free.y0 = y1;
+            placed.push((
+                orient(FRect {
+                    x0: room.x0,
+                    y0: y,
+                    x1,
+                    y1,
+                }),
+                kid.1,
+            ));
+            y = y1;
         }
+        free = orient(FRect { x0: x1, ..room });
         if tiny {
             break;
         }
@@ -536,6 +557,7 @@ fn squarify(
 #[cfg(test)]
 mod tests {
     use super::{Layout, RectKind};
+    use crate::CATEGORIES;
     use crate::source::{MapSource, SimpleTree};
     use crate::style::{LayoutOptions, MapStyle};
 
@@ -557,7 +579,7 @@ mod tests {
                     t.add_file(
                         sub,
                         1000 + (d * 37 + s * 11 + f * 101) % 900,
-                        (f % 12) as u8,
+                        (f % CATEGORIES as u64) as u8,
                         8,
                     );
                 }

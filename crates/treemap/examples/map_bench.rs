@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use diskdome_treemap::{
-    AgeRamp, Colouring, Dim, Fill, LabelMetrics, LayersLayout, Layout, MapStyle, NamePlacer,
-    NamesMode, Palette, Rect, RectKind, Renderer, RingsLayout, SimpleTree, Theme, rgba,
+    AgeRamp, CATEGORIES, Colouring, Dim, Fill, LabelMetrics, LayersLayout, Layout, MapStyle,
+    NamePlacer, NamesMode, Palette, Rect, RectKind, Renderer, RingsLayout, SimpleTree, Theme, rgba,
 };
 
 const WIDTH: u32 = 1920;
@@ -121,7 +121,7 @@ fn generate(files: usize, sigma: f64, seed: u64) -> SimpleTree {
         cumulative.push(acc);
     }
     // Weighted categories: other, documents, code, images, build output, data…
-    const CATEGORY_WEIGHTS: [u64; 12] = [4, 8, 2, 10, 2, 8, 8, 14, 10, 4, 1, 29];
+    const CATEGORY_WEIGHTS: [u64; CATEGORIES] = [4, 8, 2, 10, 2, 8, 8, 14, 10, 4, 1, 29];
     let category_total: u64 = CATEGORY_WEIGHTS.iter().sum();
     for _ in 0..files {
         let pick = rng.unit();

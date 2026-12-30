@@ -17,8 +17,8 @@ use crate::style::MapStyle;
 use crate::{CATEGORIES, SHADES};
 
 /// Rows per band: small enough to spread the work over the cores, large enough that a band holds
-/// many rectangles.
-const BAND: usize = 16;
+/// many rectangles. The rings draw in bands of the same height.
+pub(crate) const BAND: usize = 16;
 
 /// The pixel of a `0xRRGGBB` colour, opaque.
 pub const fn rgba(rgb: u32) -> u32 {
@@ -45,6 +45,25 @@ pub struct Theme {
 /// [`crate::MapSource::shade`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Palette(pub [[u32; SHADES]; CATEGORIES]);
+
+/// A shade of a category: its column in a [`Palette`] row is its place in [`Shade::ALL`], which is also the order the
+/// side panel hands the shades to a category's largest extensions (`docs/slint.md` › Colour «Shades per extension»).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shade {
+    Base,
+    Lighter,
+    Darker,
+}
+
+impl Shade {
+    /// Every shade, in its column's order.
+    pub const ALL: [Shade; 3] = [Shade::Base, Shade::Lighter, Shade::Darker];
+
+    /// The shade's column in a [`Palette`] row, as [`crate::MapSource::shade`] gives it.
+    pub const fn column(self) -> u8 {
+        self as u8
+    }
+}
 
 impl Palette {
     /// Every shade of a category in its one colour `base[category]`: a map that draws no shades.
@@ -84,6 +103,20 @@ impl Dim<'_> {
             mix(ground, colour, self.opacity)
         }
     }
+}
+
+/// The pixel of item `item` in `colour`, blended toward `ground` when a `dim` does not keep it: the rings and the
+/// layers dim per item, not per pixel.
+pub(crate) fn item_pixel(dim: Option<&Dim>, item: usize, ground: Rgb, colour: Rgb) -> u32 {
+    pack(dim.map_or(colour, |dim| dim.over(item, ground, colour)))
+}
+
+/// A buffer of `width` × `height` pixels as sizes, when `pixels` holds them all; none for an empty or too small one,
+/// which draws nothing.
+pub(crate) fn drawable(width: i32, height: i32, pixels: &[u32]) -> Option<(usize, usize)> {
+    let width = width.max(0) as usize;
+    let height = height.max(0) as usize;
+    (width > 0 && height > 0 && pixels.len() >= width * height).then_some((width, height))
 }
 
 pub(crate) type Rgb = [f32; 3];
@@ -263,11 +296,9 @@ impl Renderer {
         dim: Option<&Dim>,
         pixels: &mut [u32],
     ) {
-        let width = layout.width().max(0) as usize;
-        let height = layout.height().max(0) as usize;
-        if width == 0 || height == 0 || pixels.len() < width * height {
+        let Some((width, height)) = drawable(layout.width(), layout.height(), pixels) else {
             return;
-        }
+        };
         self.sort_into_bands(layout, height);
 
         let bg = channels(theme.bg);
@@ -544,18 +575,13 @@ fn free_space(band: &mut Band, r: &Rect, clip: Rect, paint: &Paint) {
 mod tests {
     use diskdome_core::DAY;
 
-    use super::{Dim, Palette, Renderer, Theme, rgba};
+    use super::{Dim, Renderer, rgba};
+    use crate::CATEGORIES;
     use crate::colouring::{AgeRamp, Colouring, Fill};
     use crate::layout::Layout;
     use crate::source::SimpleTree;
     use crate::style::MapStyle;
-
-    const THEME: Theme = Theme {
-        bg: 0x0f1113,
-        ink: 0xe8eaec,
-        surface: 0x161719,
-        line: 0x282a2d,
-    };
+    use crate::testing::{SHADED, THEME, grey_palette, shaded_palette};
 
     #[test]
     fn pixel_format_is_rgba_in_memory() {
@@ -568,11 +594,11 @@ mod tests {
         for d in 0..4 {
             let dir = t.add_dir(SimpleTree::ROOT, 5);
             for f in 0..20u64 {
-                t.add_file(dir, 100 + f * 13 + d, (f % 12) as u8, 5);
+                t.add_file(dir, 100 + f * 13 + d, (f % CATEGORIES as u64) as u8, 5);
             }
         }
         t.finish();
-        let palette = Palette::flat([0x808080; 12]);
+        let palette = grey_palette();
         let mut layout = Layout::new();
         let mut renderer = Renderer::new();
         let mut pixels = vec![0u32; 320 * 200];
@@ -588,15 +614,6 @@ mod tests {
     }
 
     const SIZE: (u32, u32) = (320, 200);
-    /// Category 3's three shades, and the base of the others.
-    const SHADED: [u32; 3] = [0x5a86ce, 0x6f9ce5, 0x4671b7];
-    const OTHER: u32 = 0x808080;
-
-    fn shaded_palette() -> Palette {
-        let mut palette = Palette::flat([OTHER; 12]);
-        palette.0[3] = SHADED;
-        palette
-    }
 
     /// Two files of category 3 at the root, the larger in the darker shade (2), the smaller in the base; laid out at
     /// `SIZE` in Flat.
