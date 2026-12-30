@@ -1,7 +1,6 @@
 // The ViewSwitch's test window (`tests/view_switch_headless.rs`, `crates/ui/ui/components/view-switch.slint`): the
 // switch centred in a bar of Explore's height (`tabbar`) at x = `inset`, y = `inset`; an area below that holds the
-// focus as a screen's content would and sends the window's keys to the switch; and what the last event said. Kit only;
-// the texts are the test's own.
+// focus as a screen's content would; and what the last event said. Kit only; the texts are the test's own.
 
 import { DomeWindow, Size, Spacing, Theme } from "@dome-ui";
 import { ExploreView, ViewSwitch } from "../components/view-switch.slint";
@@ -60,11 +59,7 @@ export component KitViewSwitchHarness inherits DomeWindow {
             height: Size.toolbar;
             background: Theme.surface;
 
-            content := FocusScope {
-                key-pressed(event) => {
-                    return switch.shortcut(event);
-                }
-            }
+            content := FocusScope { }
         }
     }
 }

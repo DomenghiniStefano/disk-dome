@@ -423,6 +423,30 @@ msgctxt "ColumnList"
 msgid "Restore"
 msgstr "Ripristina"
 
+msgctxt "ColumnTitles"
+msgid "Allocated"
+msgstr "Spazio occupato"
+
+msgctxt "ColumnTitles"
+msgid "Created"
+msgstr "Creato"
+
+msgctxt "ColumnTitles"
+msgid "Folder"
+msgstr "Cartella"
+
+msgctxt "ColumnTitles"
+msgid "Modified"
+msgstr "Modificato"
+
+msgctxt "ColumnTitles"
+msgid "Name"
+msgstr "Nome"
+
+msgctxt "ColumnTitles"
+msgid "Size"
+msgstr "Dimensione"
+
 msgctxt "CommandTexts"
 msgid "About DiskDome"
 msgstr "Informazioni su DiskDome"
@@ -704,8 +728,16 @@ msgid "The scan is running"
 msgstr "L'analisi è in corso"
 
 msgctxt "CommandTexts"
+msgid "The tab cannot move further that way"
+msgstr "La scheda non può spostarsi oltre da quella parte"
+
+msgctxt "CommandTexts"
 msgid "The table, with the map under it"
 msgstr "La tabella, con la mappa sotto"
+
+msgctxt "CommandTexts"
+msgid "This tab stays open"
+msgstr "Questa scheda resta aperta"
 
 msgctxt "CommandTexts"
 msgid "Timeline"
@@ -1077,14 +1109,6 @@ msgctxt "DriveLook"
 msgid "{0} · folder by folder"
 msgstr "{0} · cartella per cartella"
 
-msgctxt "DrivePicker"
-msgid "Ctrl+T"
-msgstr "Ctrl+T"
-
-msgctxt "DrivePicker"
-msgid "Open a drive or folder"
-msgstr "Apri un disco o una cartella"
-
 msgctxt "DriveTab"
 msgid "Close {0}"
 msgstr "Chiudi {0}"
@@ -1102,14 +1126,6 @@ msgid "% of the folder"
 msgstr "% della cartella"
 
 msgctxt "ExploreApi"
-msgid "Allocated"
-msgstr "Spazio occupato"
-
-msgctxt "ExploreApi"
-msgid "Created"
-msgstr "Creato"
-
-msgctxt "ExploreApi"
 msgid "File list columns"
 msgstr "Colonne dell'elenco file"
 
@@ -1118,24 +1134,8 @@ msgid "Files"
 msgstr "File"
 
 msgctxt "ExploreApi"
-msgid "Folder"
-msgstr "Cartella"
-
-msgctxt "ExploreApi"
 msgid "Free space"
 msgstr "Spazio libero"
-
-msgctxt "ExploreApi"
-msgid "Modified"
-msgstr "Modificato"
-
-msgctxt "ExploreApi"
-msgid "Name"
-msgstr "Nome"
-
-msgctxt "ExploreApi"
-msgid "Size"
-msgstr "Dimensione"
 
 msgctxt "ExploreApi"
 msgid "Tree columns"
@@ -1152,10 +1152,6 @@ msgstr "nuova analisi {0}"
 msgctxt "ExploreApi"
 msgid "{} of the drive"
 msgstr "{} dell'unità"
-
-msgctxt "ExploreBar"
-msgid "Ctrl+Alt+P"
-msgstr "Ctrl+Alt+P"
 
 msgctxt "ExploreBar"
 msgid "Every file, largest first"
@@ -3018,28 +3014,8 @@ msgstr[0] "{n} elemento di sistema"
 msgstr[1] "{n} elementi di sistema"
 
 msgctxt "SelectionTexts"
-msgid "Allocated"
-msgstr "Spazio occupato"
-
-msgctxt "SelectionTexts"
 msgid "Bytes"
 msgstr "Byte"
-
-msgctxt "SelectionTexts"
-msgid "Folder"
-msgstr "Cartella"
-
-msgctxt "SelectionTexts"
-msgid "Modified"
-msgstr "Modificato"
-
-msgctxt "SelectionTexts"
-msgid "Name"
-msgstr "Nome"
-
-msgctxt "SelectionTexts"
-msgid "Size"
-msgstr "Dimensione"
 
 msgctxt "SelectionTexts"
 msgid "{0} item · {1}"
@@ -4302,18 +4278,6 @@ msgid "Both"
 msgstr "Entrambi"
 
 msgctxt "ViewSwitch"
-msgid "Ctrl+Alt+1"
-msgstr "Ctrl+Alt+1"
-
-msgctxt "ViewSwitch"
-msgid "Ctrl+Alt+2"
-msgstr "Ctrl+Alt+2"
-
-msgctxt "ViewSwitch"
-msgid "Ctrl+Alt+3"
-msgstr "Ctrl+Alt+3"
-
-msgctxt "ViewSwitch"
 msgid "Layout"
 msgstr "Vista"
 
@@ -4322,20 +4286,8 @@ msgid "Map"
 msgstr "Mappa"
 
 msgctxt "ViewSwitch"
-msgid "Only the map"
-msgstr "Solo la mappa"
-
-msgctxt "ViewSwitch"
-msgid "Only the table"
-msgstr "Solo la tabella"
-
-msgctxt "ViewSwitch"
 msgid "Table"
 msgstr "Tabella"
-
-msgctxt "ViewSwitch"
-msgid "The table, with the map under it"
-msgstr "La tabella, con la mappa sotto"
 
 msgctxt "Windows language"
 msgid "English"

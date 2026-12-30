@@ -65,7 +65,8 @@ that cannot follow the design is replaced by ours, without waiting for the owner
   and its one family about files (data colours, Treemap, the Table's entry kinds) is there on purpose
   (`crates/dome-ui/README.md`).
 - **The app's own components** (those that know a drive, a scan or a view: `DriveTabs`, `DrivePicker`, `DriveCard`)
-  are in `crates/ui/ui/components/`, built only from `@dome-ui`. For them `index.slint` also exports the primitives
+  are in `crates/ui/ui/components/`, built only from `@dome-ui` (and the commands' words, `screens/commands.slint`, so
+  a tooltip says a command's name and shortcut from the one list). For them `index.slint` also exports the primitives
   that give a control its behaviour (`Pressable`, `FocusTarget`, `RovingGroup`, `FocusRing`, `ProgressRing`), the
   hover and press veil (`StateLook`), the current tab's mark (`TabMark`), a tab's focus ring (`TabFocusRing`) and
   the drag's start (`PointerDrag`);
@@ -502,7 +503,8 @@ meet.
   in the USB drive» and «Advance the scans»; a bar with one tab per state and bars in the hover, pressed and focus states; the
   «+» full, empty and disabled; a drive card per state, which answer their actions.
 - «Views and operations» (`crates/ui/ui/components/view-switch.slint`, `crates/ui/ui/components/action-progress.slint`),
-  after the drives: the ViewSwitch in Explore's bar, wired to a label and to Ctrl+Alt+1 / 2 / 3, and in the hover,
+  after the drives: the ViewSwitch in Explore's bar, wired to a label and to Ctrl+Alt+1 / 2 / 3 (a fake command list
+  over the app's shortcuts, `src/kit.rs`), and in the hover,
   pressed, focus and disabled states; ActionProgress in a status bar over a fake queue in Rust
   (`src/kit_operations.rs`), with «Start a move / a delete / a scan», «Advance», «Finish one», «Fail one» and «Stop
   all»; each operation that ends raises its notice in a Toast above the status bar, as a screen does; the same status

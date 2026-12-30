@@ -1,7 +1,7 @@
 // What the screens show of this PC's drives and what they ask of them (§ 2.1, § 6.16), answered by Rust
 // (`src/main_window.rs`): the drive tabs, the drives of the «+» menu, the current tab and the recommended drive.
 
-import { Drive } from "../components/drive.slint";
+import { Drive, TabCommand } from "../components/drive.slint";
 
 export global DrivesApi {
     // The local drives, one tab each after Start, in the letters' order; a drive opened from the «+» joins them,
@@ -17,6 +17,10 @@ export global DrivesApi {
     // The recent folders, then the recent network paths, newest first, those with a tab left out (§ 6.16 «Recent»): in
     // the «+» menu and on Start.
     in property <[Drive]> recent;
+    // A tab command run from the app's list (`src/commands.rs`: its keys, the palette, § 6.2): Rust names it in
+    // `tab-command` and raises `tab-asked`, and the title bar's tabs run it (`DriveTabs.run`).
+    in property <TabCommand> tab-command;
+    in property <int> tab-asked;
 
     // «Scan» on a drive: its card, its call to action or its row among the other drives.
     callback scan-requested(drive: Drive);

@@ -4,6 +4,7 @@
 // items (`open-many-dialog.slint`); and the words Rust builds with (`SelectionTexts`).
 
 import { FileCategory, MenuEntry } from "@dome-ui";
+import { ColumnTitles } from "explore-api.slint";
 
 export global SelectionApi {
     // The items, a nested one counted once (`count-text`: its digits grouped by Rust), their size as § 4.1 writes it,
@@ -41,13 +42,13 @@ export global SelectionApi {
 
 // The selection's words.
 export global SelectionTexts {
-    // «Copy the selection as a list»: its header row (§ 6.3).
-    out property <string> name-title: @tr("Name");
-    out property <string> folder-title: @tr("Folder");
-    out property <string> size-title: @tr("Size");
+    // «Copy the selection as a list»: its header row (§ 6.3), the columns' own titles.
+    out property <string> name-title: ColumnTitles.name;
+    out property <string> folder-title: ColumnTitles.folder;
+    out property <string> size-title: ColumnTitles.size;
     out property <string> bytes-title: @tr("Bytes");
-    out property <string> allocated-title: @tr("Allocated");
-    out property <string> modified-title: @tr("Modified");
+    out property <string> allocated-title: ColumnTitles.allocated;
+    out property <string> modified-title: ColumnTitles.modified;
 
     // Several items as the bar and the menu's header say them (§ 6.1): «2 items · 349 GB».
     public pure function items(count: int, count-text: string, size-text: string) -> string {

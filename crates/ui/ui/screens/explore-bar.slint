@@ -25,7 +25,7 @@ export component ExploreBar inherits PanelHeader {
             text: @tr("File types panel"),
             icon: Icons.panel-right,
             icon-only: true,
-            tooltip-shortcut: @tr("Ctrl+Alt+P"),
+            tooltip-shortcut: CommandTexts.shortcut(CommandName.side-panel),
             checked: !ExploreApi.panel-hidden,
         },
     ];

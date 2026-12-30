@@ -74,6 +74,12 @@ export component TitleBar inherits Rectangle {
         return tabs.shortcut(event);
     }
 
+    // A tab command from the app's list (`DrivesApi.tab-command`, `src/commands.rs`): the tabs run it.
+    property <int> tab-asked: DrivesApi.tab-asked;
+    changed tab-asked => {
+        tabs.run(DrivesApi.tab-command);
+    }
+
     height: Size.titlebar;
     background: Theme.frame;
     // The window's first focus stop: the drive tabs.
