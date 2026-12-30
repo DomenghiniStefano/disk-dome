@@ -1,5 +1,6 @@
 //! Operating-system services outside the scanners. For now: the process's memory, which every
-//! benchmark reports, a volume's free space, the volumes of this PC ([`volumes`]), Windows' own tools
+//! benchmark reports, a file's metadata, the volumes of this PC and their space ([`volumes`]), the known
+//! folders and the local application data ([`places`]), Windows' own tools
 //! ([`windows_tools`]), the window's own title bar ([`titlebar`]), the local time zone ([`clock`]),
 //! the folder listing of the directory walk ([`listing`]), the elevated scan's launch and
 //! hand-over ([`elevated`]), where the scan summaries go ([`summaries`]), and the file actions
@@ -17,6 +18,8 @@ pub mod clock;
 mod com;
 pub mod elevated;
 pub mod file_ops;
+#[cfg(windows)]
+mod filetime;
 pub mod listing;
 pub mod network;
 pub mod notify;
@@ -27,55 +30,9 @@ pub mod summaries;
 pub mod titlebar;
 pub mod usn;
 pub mod volumes;
+#[cfg(windows)]
+mod wide;
 pub mod windows_tools;
-
-/// A FILETIME counts 100 ns steps since 1601-01-01; Unix seconds start 11,644,473,600 s later.
-#[cfg(windows)]
-const FILETIME_STEPS_PER_SECOND: u64 = 10_000_000;
-#[cfg(windows)]
-const UNIX_FROM_1601: u64 = 11_644_473_600;
-
-/// A Windows known folder's path (`SHGetKnownFolderPath`), `None` when Windows cannot say.
-#[cfg(windows)]
-pub(crate) fn known_folder(id: &windows_sys::core::GUID) -> Option<std::path::PathBuf> {
-    use std::ptr::null_mut;
-
-    use windows_sys::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
-
-    let mut path = null_mut();
-    // SAFETY: a known folder id; `path` receives a NUL-terminated string, taken and freed below even on failure.
-    let result = unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT as u32, null_mut(), &mut path) };
-    // SAFETY: null or the string SHGetKnownFolderPath allocated for the caller, taken once.
-    let folder = unsafe { take_co_task_path(path) };
-    folder.filter(|_| result >= 0)
-}
-
-/// The path in a NUL-terminated string a Windows call allocated for the caller (`CoTaskMemAlloc`), which is freed here;
-/// `None` for a null pointer.
-///
-/// # Safety
-/// `text` is null or a NUL-terminated string from `CoTaskMemAlloc` that nothing else frees or uses afterwards.
-#[cfg(windows)]
-pub(crate) unsafe fn take_co_task_path(
-    text: windows_sys::core::PWSTR,
-) -> Option<std::path::PathBuf> {
-    use std::ffi::OsString;
-    use std::os::windows::ffi::OsStringExt;
-
-    use windows_sys::Win32::System::Com::CoTaskMemFree;
-
-    let path = (!text.is_null()).then(|| {
-        // SAFETY: `text` is NUL-terminated (the caller's promise).
-        let len = (0..).take_while(|&i| unsafe { *text.add(i) } != 0).count();
-        // SAFETY: `len` characters before the NUL.
-        std::path::PathBuf::from(OsString::from_wide(unsafe {
-            std::slice::from_raw_parts(text, len)
-        }))
-    });
-    // SAFETY: allocated with CoTaskMemAlloc for the caller, freed once; null is allowed.
-    unsafe { CoTaskMemFree(text.cast()) };
-    path
-}
 
 /// Memory of the current process, in bytes.
 #[derive(Debug, Clone, Copy, Default)]
@@ -111,22 +68,17 @@ pub struct FileInfo {
 /// from the file, nothing changes on disk.
 #[cfg(windows)]
 pub fn file_info(path: &str) -> Option<FileInfo> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::ptr::null_mut;
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
         FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
         GetCompressedFileSizeW, OPEN_EXISTING,
     };
 
-    // The long-path prefix `\\?\`, so paths over 260 characters open too.
-    const LONG: &str = concat!(r"\", r"\?\");
-    let long = if path.starts_with(LONG) {
-        path.to_string()
-    } else {
-        format!("{LONG}{path}")
-    };
-    let wide: Vec<u16> = long.encode_utf16().chain(std::iter::once(0)).collect();
+    // The long form `\\?\` (`\\?\UNC\` for a share), so paths over 260 characters open too.
+    let wide = file_ops::win::long_path(std::path::Path::new(path)).ok()?;
     // SAFETY: `wide` is NUL-terminated and outlives the call.
     let handle = unsafe {
         CreateFileW(
@@ -142,9 +94,10 @@ pub fn file_info(path: &str) -> Option<FileInfo> {
     if handle == INVALID_HANDLE_VALUE {
         return None;
     }
-    let info = handle_info(handle);
-    // SAFETY: the handle came from CreateFileW and is closed once.
-    unsafe { CloseHandle(handle) };
+    // SAFETY: the handle came from CreateFileW, is open, and is closed once, on drop.
+    let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+    let info = handle_info(handle.as_raw_handle());
+    drop(handle);
     let mut high = 0u32;
     // SAFETY: `wide` is NUL-terminated; `high` receives the upper 32 bits.
     let low = unsafe { GetCompressedFileSizeW(wide.as_ptr(), &mut high) };
@@ -187,18 +140,12 @@ pub(crate) fn handle_info(handle: windows_sys::Win32::Foundation::HANDLE) -> Opt
     if !ok {
         return None;
     }
-    // FILETIME (100 ns since 1601) to the model's Unix seconds.
-    let unix = |ft: i64| {
-        let secs = (u64::try_from(ft).unwrap_or(0) / FILETIME_STEPS_PER_SECOND)
-            .saturating_sub(UNIX_FROM_1601);
-        u32::try_from(secs).unwrap_or(u32::MAX)
-    };
     Some(FileInfo {
         size: u64::try_from(standard.EndOfFile).unwrap_or(0),
         alloc: u64::try_from(standard.AllocationSize).unwrap_or(0),
         compressed: 0,
-        mtime: unix(basic.LastWriteTime),
-        ctime: unix(basic.CreationTime),
+        mtime: filetime::to_unix_secs(basic.LastWriteTime),
+        ctime: filetime::to_unix_secs(basic.CreationTime),
         attributes: basic.FileAttributes,
         links: standard.NumberOfLinks,
     })
@@ -207,48 +154,6 @@ pub(crate) fn handle_info(handle: windows_sys::Win32::Foundation::HANDLE) -> Opt
 /// Reads a file's metadata: not implemented on this platform yet.
 #[cfg(not(windows))]
 pub fn file_info(_path: &str) -> Option<FileInfo> {
-    None
-}
-
-/// A volume's space as Windows reports it (`docs/screens.md` § 4.4: the map's free block, the drive tabs).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct VolumeSpace {
-    /// The volume's size.
-    pub capacity: u64,
-    /// Free bytes on the volume: what the map shows as free space.
-    pub free: u64,
-    /// Free bytes this user may still write: less than `free` under a disk quota, said in the tooltip.
-    pub free_to_user: u64,
-}
-
-impl VolumeSpace {
-    /// A disk quota leaves this user less room than the volume has.
-    pub fn quota_limited(&self) -> bool {
-        self.free_to_user < self.free
-    }
-}
-
-/// The space of the volume holding `path` (a drive root, a folder, a `\\server\share\`), with the user's own
-/// rights. `None` when Windows cannot answer (no such path, no access).
-#[cfg(windows)]
-pub fn volume_space(path: &str) -> Option<VolumeSpace> {
-    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
-
-    let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-    let (mut free_to_user, mut capacity, mut free) = (0u64, 0u64, 0u64);
-    // SAFETY: `wide` is NUL-terminated and outlives the call; the three outputs are local `u64`s.
-    let ok =
-        unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free_to_user, &mut capacity, &mut free) };
-    (ok != 0).then_some(VolumeSpace {
-        capacity,
-        free,
-        free_to_user,
-    })
-}
-
-/// A volume's space: not implemented on this platform yet.
-#[cfg(not(windows))]
-pub fn volume_space(_path: &str) -> Option<VolumeSpace> {
     None
 }
 
@@ -288,39 +193,19 @@ pub fn memory() -> Option<Memory> {
 
 #[cfg(test)]
 mod tests {
+    /// The long form is built as the file actions build it: `/` becomes `\` (the verbatim form takes `/` literally),
+    /// which a hand-made `\\?\` prefix did not do.
     #[test]
-    fn volume_space_is_consistent_on_windows() {
-        let here = std::env::current_dir().expect("a working directory");
-        let space = super::volume_space(&here.to_string_lossy());
+    fn file_info_reads_a_path_written_with_forward_slashes_on_windows() {
+        let path =
+            std::env::temp_dir().join(format!("diskdome-platform-slashes-{}", std::process::id()));
+        std::fs::write(&path, b"four").expect("make the file");
+        let slashed = path.to_string_lossy().replace('\\', "/");
+        let info = super::file_info(&slashed);
+        let _ = std::fs::remove_file(&path);
         if cfg!(windows) {
-            let s = space.expect("available on Windows");
-            assert!(s.capacity > 0, "a volume has a size");
-            assert!(s.free <= s.capacity, "free within the capacity: {s:?}");
-            assert!(
-                s.free_to_user <= s.free,
-                "the user's share within the free space: {s:?}"
-            );
+            assert_eq!(info.map(|info| info.size), Some(4), "{slashed}");
         }
-        let missing = here.join("no-such-folder-for-diskdome");
-        assert!(
-            super::volume_space(&missing.to_string_lossy()).is_none(),
-            "no answer for a missing folder"
-        );
-    }
-
-    #[test]
-    fn a_quota_shows_as_less_room_for_the_user() {
-        let open = super::VolumeSpace {
-            capacity: 100,
-            free: 40,
-            free_to_user: 40,
-        };
-        let quota = super::VolumeSpace {
-            free_to_user: 10,
-            ..open
-        };
-        assert!(!open.quota_limited());
-        assert!(quota.quota_limited());
     }
 
     #[test]

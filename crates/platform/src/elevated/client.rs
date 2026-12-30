@@ -126,7 +126,20 @@ pub fn scan_volume(
         }
         Some(Status::Stopped) => Err(ElevatedError::Stopped),
         Some(Status::NotNtfs) => Err(ElevatedError::NotNtfs),
-        Some(Status::Running | Status::NotAdmin | Status::Failed) | None => {
+        status @ (Some(
+            Status::Running
+            | Status::NotAdmin
+            | Status::Failed
+            | Status::BadMft
+            | Status::OutOfMemory
+            | Status::Unsupported,
+        )
+        | None) => {
+            // The scanner has no log of its own: its reason is logged here, never shown as a sentence.
+            eprintln!(
+                "elevated scan: the scanner ended with {status:?}, OS error {}",
+                block.os_error()
+            );
             Err(ElevatedError::ScannerFailed)
         }
     }

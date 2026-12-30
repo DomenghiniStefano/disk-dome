@@ -139,7 +139,8 @@ pub fn properties(path: &Path) -> bool {
 
     use windows_sys::Win32::UI::Shell::{SHOP_FILEPATH, SHObjectProperties};
 
-    use crate::file_ops::win::{nul_terminated, plain_units};
+    use crate::file_ops::win::plain_units;
+    use crate::wide::nul_terminated;
 
     let _com = crate::com::Com::join();
     let wide = nul_terminated(&plain_units(path));
@@ -229,17 +230,14 @@ mod win {
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
     use super::Arch;
-    use crate::file_ops::win::{last_error, nul_terminated, plain_units};
+    use crate::file_ops::win::{last_error, plain_units};
+    use crate::wide::{from_wide_nul, nul_terminated, wide};
 
     /// The longest path the shell opens, its NUL included.
     pub(super) const MAX_PATH_UNITS: usize = MAX_PATH as usize;
 
     /// Where Windows records its version.
     const VERSION_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
-
-    fn wide(text: &str) -> Vec<u16> {
-        nul_terminated(&text.encode_utf16().collect::<Vec<_>>())
-    }
 
     /// Runs `file` (UTF-16, no NUL) with the shell's `open` verb and the user's own rights, in `directory` when given.
     /// A program that asks for administrator rights shows its own UAC prompt: DiskDome never asks (rule 4). Windows'
@@ -349,8 +347,7 @@ mod win {
         if read(text.as_mut_ptr(), &mut size) != ERROR_SUCCESS {
             return None;
         }
-        let len = text.iter().position(|&u| u == 0).unwrap_or(text.len());
-        Some(String::from_utf16_lossy(&text[..len]))
+        Some(from_wide_nul(&text))
     }
 
     /// The processor architecture Windows runs on, also from an x86 build under emulation.

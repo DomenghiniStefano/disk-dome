@@ -40,10 +40,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use diskdome_core::{ScanProgress, Summary, Tree};
-use diskdome_platform::VolumeSpace;
 use diskdome_platform::clock::local_offset_seconds;
 use diskdome_platform::elevated::{ElevatedError, Owner};
 use diskdome_platform::titlebar::{Event, MenuPlace};
+use diskdome_platform::volumes::VolumeSpace;
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use diskdome_ui::generated::{

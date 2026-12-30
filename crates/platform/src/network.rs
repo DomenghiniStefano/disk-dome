@@ -91,7 +91,7 @@ fn connected(path: &Path) -> bool {
     let Some(share) = share_of(&path.to_string_lossy()) else {
         return false;
     };
-    let remote: Vec<u16> = share.encode_utf16().chain(std::iter::once(0)).collect();
+    let remote = crate::wide::wide(share);
     let mut name = [0u16; NAME_ROOM];
     let mut length = u32::try_from(NAME_ROOM).unwrap_or(0);
     // SAFETY: `remote` is NUL-terminated and `name` holds `length` characters; both outlive the call.
@@ -120,7 +120,7 @@ pub fn sign_in(owner: Option<Owner>, path: &Path) -> Reach {
     let Some(share) = share_of(&path.to_string_lossy()) else {
         return Reach::Unreachable;
     };
-    let mut remote: Vec<u16> = share.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut remote = crate::wide::wide(share);
     let resource = NETRESOURCEW {
         dwType: RESOURCETYPE_DISK,
         lpRemoteName: remote.as_mut_ptr(),

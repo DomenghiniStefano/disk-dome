@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 
 use diskdome_core::{KEPT_LAST, Summary, to_prune};
 
+use crate::places::local_app_data;
+use crate::volumes::volume_serial;
+
 /// The app's folder under the local application data (the settings' too), and the summaries' folder inside it.
 pub const APP: &str = "DiskDome";
 const SCANS: &str = "scans";
@@ -202,59 +205,13 @@ pub fn prune(folder: &Path) -> io::Result<()> {
     result
 }
 
-/// `%LOCALAPPDATA%` from the known folder, not the environment variable a parent process could set.
-#[cfg(windows)]
-pub fn local_app_data() -> Option<PathBuf> {
-    crate::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData)
-}
-
-/// The local application data: not implemented on this platform yet.
-#[cfg(not(windows))]
-pub fn local_app_data() -> Option<PathBuf> {
-    None
-}
-
-/// The serial number of the volume whose root is `root` («C:\», «\\server\share\»), with the user's own rights;
-/// `None` when Windows cannot answer.
-#[cfg(windows)]
-pub fn volume_serial(root: &str) -> Option<u32> {
-    use std::ptr::null_mut;
-
-    use windows_sys::Win32::Storage::FileSystem::GetVolumeInformationW;
-
-    let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
-    let mut serial = 0u32;
-    // SAFETY: `wide` is NUL-terminated and outlives the call; `serial` is a local `u32`; the outputs not wanted are
-    // null with zero lengths, which the function accepts.
-    let ok = unsafe {
-        GetVolumeInformationW(
-            wide.as_ptr(),
-            null_mut(),
-            0,
-            &mut serial,
-            null_mut(),
-            null_mut(),
-            null_mut(),
-            0,
-        )
-    };
-    (ok != 0).then_some(serial)
-}
-
-/// A volume's serial number: not implemented on this platform yet.
-#[cfg(not(windows))]
-pub fn volume_serial(_root: &str) -> Option<u32> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{
-        Kept, SavedScan, delete_in, list_all_in, list_in, local_app_data, prune, scans_folder_in,
-        volume_serial,
-    };
+    use super::{Kept, SavedScan, delete_in, list_all_in, list_in, prune, scans_folder_in};
+    use crate::places::local_app_data;
+    use crate::volumes::volume_serial;
 
     /// A base folder of the test's own under the system's temporary folder, never the real local application data.
     fn test_base(name: &str) -> PathBuf {

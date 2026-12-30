@@ -380,7 +380,7 @@ pub fn on_title_bar_event(window: &MainWindow, event: Event) {
 
 #[cfg(test)]
 mod tests {
-    use diskdome_platform::VolumeSpace;
+    use diskdome_platform::volumes::VolumeSpace;
     use diskdome_platform::volumes::{Volume, VolumeKind};
 
     use super::recommended;

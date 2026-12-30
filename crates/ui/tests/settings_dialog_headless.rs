@@ -11,7 +11,7 @@
 
 mod support;
 
-use diskdome_platform::VolumeSpace;
+use diskdome_platform::volumes::VolumeSpace;
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use diskdome_treemap::MapStyle;
 use diskdome_ui::generated::{

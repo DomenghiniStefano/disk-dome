@@ -413,7 +413,7 @@ pub fn after_close(current: i32, closed: i32, count: i32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use diskdome_platform::VolumeSpace;
+    use diskdome_platform::volumes::VolumeSpace;
     use diskdome_platform::volumes::{Volume, VolumeKind};
 
     use slint::{Image, SharedPixelBuffer};

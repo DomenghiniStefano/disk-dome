@@ -569,7 +569,7 @@ pub fn write(s: &Settings) -> String {
 
 /// DiskDome's folder, `%LOCALAPPDATA%\DiskDome`, where the settings file lives; `None` when Windows cannot say.
 pub fn folder() -> Option<PathBuf> {
-    diskdome_platform::summaries::local_app_data()
+    diskdome_platform::places::local_app_data()
         .map(|base| base.join(diskdome_platform::summaries::APP))
 }
 

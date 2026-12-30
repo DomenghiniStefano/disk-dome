@@ -1,7 +1,7 @@
 //! A volume's space as Windows reports it (`docs/screens.md` § 4.4, § 12 test 5): `space PATH` prints it, and a
 //! scan of a drive checks that what it found plus Windows' free space adds up to the capacity, within 1 %.
 
-use diskdome_platform::{VolumeSpace, volume_space};
+use diskdome_platform::volumes::{VolumeSpace, volume_space};
 
 /// § 12 test 5: used + free = capacity within 1 %.
 const TOLERANCE_PERCENT: f64 = 1.0;

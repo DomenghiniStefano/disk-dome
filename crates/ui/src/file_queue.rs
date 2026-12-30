@@ -134,7 +134,8 @@ impl FileOps for SystemFileOps {
     }
 
     fn free_space(&self, path: &Path) -> Option<u64> {
-        diskdome_platform::volume_space(&path.display().to_string()).map(|space| space.free_to_user)
+        diskdome_platform::volumes::volume_space(&path.display().to_string())
+            .map(|space| space.free_to_user)
     }
 
     fn move_within(

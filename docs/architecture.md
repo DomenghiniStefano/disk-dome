@@ -401,9 +401,9 @@ prints the changes; `cargo run -p diskdome-core --release --example changes_benc
 Mode 1 (`diskdome_platform::elevated`, the binary `diskdome-scanner` of `crates/scanner`):
 
 - The interface calls `scan_volume(letter, owner, &ScanProgress)` on a worker thread. It creates a control block, a
-  named mapping of a few atomics (magic, version, status, stop, taken, heartbeat, files, folders, bytes, records read,
-  records total), under a random name `Local\DiskDome-<32 hex>` (128 bits from `BCryptGenRandom`), and starts
-  `diskdome-scanner.exe` from its own folder with `ShellExecuteExW` and the `runas` verb: the UAC prompt. That folder
+  named mapping of a few atomics (magic, version, status, OS error, stop, taken, heartbeat, files, folders, bytes,
+  records read, records total), under a random name `Local\DiskDome-<32 hex>` (128 bits from `BCryptGenRandom`), and
+  starts `diskdome-scanner.exe` from its own folder with `ShellExecuteExW` and the `runas` verb: the UAC prompt. That folder
   is the one the protected-folder check approved: the executable's path is resolved once (`elevated::protected`'s
   `executable`, `canonicalize` kept in a `OnceLock`), and the check and every launch read that value, so a junction or
   `subst` drive retargeted after the check cannot change what is elevated. The `\\?\` prefix of a drive path is
@@ -426,7 +426,9 @@ Mode 1 (`diskdome_platform::elevated`, the binary `diskdome-scanner` of `crates/
 - At the end it writes the tree into a second mapping, `<name>-tree`, of exactly the tree's size, in the flat format
   of `elevated::handover` (version 4: a header with the lengths and the volume's facts, then every array of the model
   and of its side tables 8-aligned, the name pages end to end), sets the status and waits until the interface has
-  opened it (or its heartbeat stops), then exits.
+  opened it (or its heartbeat stops), then exits. A scan that fails says why in codes (`control::ScanEnd`): its status
+  (an OS call failed, a bad `$MFT`, no memory, not NTFS, no admin) and a failed OS call's error code, which the
+  interface logs, since the windowless scanner has no log of its own.
 - Both mappings carry the descriptor `O:<user>D:P(A;;GA;;;<user>)`: owned by this user and open to this user only;
   creating over an existing name fails. Each side checks the owner of the mapping it opens (`GetSecurityInfo`,
   `EqualSid`): a scanner elevated as another account refuses (`CallerRejected`). The tree's mapping also carries the

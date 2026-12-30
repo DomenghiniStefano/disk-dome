@@ -194,7 +194,7 @@ pub fn files() -> Option<(Vec<PathBuf>, ClipEffect)> {
 }
 
 /// Puts an image on the clipboard: `rgba` holds `width × height` pixels, rows top to bottom, 4 bytes each. `false`
-/// when the size does not match.
+/// when the size does not match. Not called yet: it is the map menu's «Copy as image» (§ 4.4), built with that menu.
 #[cfg(windows)]
 pub fn set_image(rgba: &[u8], width: u32, height: u32) -> bool {
     use windows_sys::Win32::System::Ole::CF_DIB;
