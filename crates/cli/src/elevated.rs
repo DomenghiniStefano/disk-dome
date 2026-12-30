@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use diskdome_core::{ScanProgress, flag};
 use diskdome_platform::elevated::scan_volume;
 
-use super::{Args, drive_letter, export, mb, print_memory, secs};
+use super::{Args, drive_arg, export_folders, mb, print_memory, secs};
 
 /// How often the live counters are read: the resolution of the «from the first counts» time.
 const POLL: Duration = Duration::from_millis(100);
@@ -15,11 +15,7 @@ const POLL: Duration = Duration::from_millis(100);
 const PRINT_EVERY: u32 = 10;
 
 pub fn run(args: &Args) -> Result<(), String> {
-    let letter = args
-        .positional
-        .get(1)
-        .and_then(|s| drive_letter(s))
-        .ok_or("which drive? e.g. C:")?;
+    let letter = drive_arg(args)?;
     let progress = ScanProgress::default();
     let launch = Instant::now();
     let mut first_counts = None;
@@ -78,14 +74,5 @@ pub fn run(args: &Args) -> Result<(), String> {
         tree.alloc_bytes(tree.root) as f64 / 1e9
     );
     print_memory("memory of this process (the interface's side)");
-    if let Some(path) = &args.export {
-        let start = Instant::now();
-        let count = export::folders_csv(&tree, letter, path).map_err(|e| e.to_string())?;
-        println!(
-            "exported {count} folders to {} in {:.2} s",
-            path.display(),
-            secs(start.elapsed())
-        );
-    }
-    Ok(())
+    export_folders(&tree, letter, args.export.as_deref())
 }

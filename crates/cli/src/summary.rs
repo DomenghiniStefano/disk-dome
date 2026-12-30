@@ -4,19 +4,17 @@
 
 use std::fs::File;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use diskdome_core::{Change, MatchedBy, Summary, Tree, compare};
 use diskdome_platform::summaries::SavedScan;
+
+use super::{ms, now, print_memory};
 
 const MB: f64 = 1e6;
 /// `summary-list --synthetic`: the volume serial its files are under, and the first one's time (November 2023).
 const SYNTHETIC_SERIAL: u32 = 1;
 const SYNTHETIC_TIME: u64 = 1_700_000_000;
-
-fn ms(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
 
 /// Writes the summary of `tree` (its volume's capacity and free space when known) to `out`, then reads it back.
 pub fn run(tree: &Tree, capacity_free: Option<(u64, u64)>, out: &Path) -> Result<(), String> {
@@ -52,7 +50,7 @@ pub fn run(tree: &Tree, capacity_free: Option<(u64, u64)>, out: &Path) -> Result
         ms(counted),
         ms(read_time)
     );
-    crate::print_memory("memory after the summary");
+    print_memory("memory after the summary");
     Ok(())
 }
 
@@ -153,10 +151,4 @@ fn print_changes<K>(title: &str, changes: &[Change<K>], top: usize, name: impl F
 fn read(path: &Path) -> Result<Summary, String> {
     let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     Summary::read_from(file).map_err(|e| format!("{}: {e:?}", path.display()))
-}
-
-fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
 }
