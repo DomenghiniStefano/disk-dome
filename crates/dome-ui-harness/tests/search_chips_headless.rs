@@ -11,7 +11,7 @@
 //! Backspace removing the chosen one, Esc or typing back to the text), the chosen chip wearing the focus ring and
 //! said as the text's description.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves a few chips and many, in both themes.
+//! `DOME_UI_SHOTS=<folder>` also saves a few chips and many, in both themes.
 
 use std::cell::RefCell;
 use std::rc::Rc;

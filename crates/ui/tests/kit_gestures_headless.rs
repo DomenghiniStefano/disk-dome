@@ -9,7 +9,7 @@
 //! Two tests, each on a Kit of its own (its own thread, so its own headless platform): the second starts at the
 //! smallest window, where the page scrolls both ways, and drags the table's columns from their defaults again.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves a shot after each part, for a look.
+//! `DOME_UI_SHOTS=<folder>` also saves a shot after each part, for a look.
 
 #![cfg(feature = "kit")]
 

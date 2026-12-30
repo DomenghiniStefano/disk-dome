@@ -11,7 +11,7 @@
 //! and goes when typing takes its row away; the list fades out, at once under reduced motion, and Tab closes it before
 //! the focus moves on; a busy field's ring turns, and stays still with reduced motion.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the list open under and above a field, with the error, and the busy ring.
+//! `DOME_UI_SHOTS=<folder>` also saves the list open under and above a field, with the error, and the busy ring.
 
 dome_ui_harness::test_window!("kit-search-suggestions-harness");
 

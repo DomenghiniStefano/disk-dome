@@ -13,7 +13,7 @@
 //! `closed` comes after the choice, and the focus it moves stays; a searchable menu highlights the first of entries
 //! given after the text, and closes at the first Esc without `escape-clears`.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the menus open near both corners, for a look.
+//! `DOME_UI_SHOTS=<folder>` also saves the menus open near both corners, for a look.
 
 use crate::generated::{
     KitMenuHarness, KitMenuProbe, MenuEntry, Placement, PopupAlign, PopupAnchor, PopupSide,

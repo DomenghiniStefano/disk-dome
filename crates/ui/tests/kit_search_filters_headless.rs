@@ -7,7 +7,7 @@
 //! closes the list, then empties the field. The busy switch turns the ring, the reduced-motion switch stills it. Every
 //! gesture is a sequence of events with a frame between them.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the keys, the values, the chips with the error, the busy ring, and the
+//! `DOME_UI_SHOTS=<folder>` also saves the keys, the values, the chips with the error, the busy ring, and the
 //! section in the light theme, and in the dark one at the preferred size and at the smallest window.
 
 #![cfg(feature = "kit")]

@@ -5,7 +5,7 @@
 //! page, a click chooses the row under the pointer, Esc closes without choosing, and a search with no match chooses
 //! nothing. Every gesture is a sequence of events with a frame between them.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the Kit with the list open, narrowed and empty, for a look.
+//! `DOME_UI_SHOTS=<folder>` also saves the Kit with the list open, narrowed and empty, for a look.
 
 #![cfg(feature = "kit")]
 

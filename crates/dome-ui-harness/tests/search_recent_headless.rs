@@ -5,7 +5,7 @@
 //! highlight stays on the row that takes its place (the new last one when the last went); a row's `x` drops it without
 //! choosing it; Esc closes the list and ↓ opens it again.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the list open.
+//! `DOME_UI_SHOTS=<folder>` also saves the list open.
 
 use crate::generated::{KitSearchRecentHarness, KitSearchRecentProbe};
 use dome_ui_headless::Headless;

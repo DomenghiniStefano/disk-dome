@@ -16,7 +16,7 @@
 //! the right-click menu (Shift+F10 from the text) copies the whole notice, a bar's title with its text; a bar's text
 //! is a Tab stop before its buttons and the copy area none; a toast stays while its text is selected or its menu open.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with a toast, for a look.
+//! `DOME_UI_SHOTS=<folder>` also saves the window with a toast, for a look.
 
 use std::ops::Range;
 use std::time::Duration;

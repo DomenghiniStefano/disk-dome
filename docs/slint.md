@@ -527,7 +527,7 @@ meet.
   would in a screen (a check box in a menu flips, a choice is shown, a scroll bar scrolls real content), and the
   owner checks it by hand there. A sample says which option it shows (`KitScrollDemo`'s `name`).
 - **A visual change is looked at in the off-screen shots** before it is called done:
-  `DISKDOME_KIT_SHOTS=<folder> cargo test -p diskdome-ui --features kit --test kit_headless`. The shots are a local
+  `DOME_UI_SHOTS=<folder> cargo test -p diskdome-ui --features kit --test kit_headless`. The shots are a local
   look only: never committed, never compared by a test. To find a new section, compare the shot with develop's:
   the first row that differs is where it starts. `--test kit_gestures_headless` saves a shot after each gesture it
   makes on the Kit.

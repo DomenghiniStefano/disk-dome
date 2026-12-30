@@ -24,7 +24,7 @@
 //! folders a walk could not read says how to count them and «Scan with the index» reads the drive's index, elsewhere it
 //! says only an administrator can read them.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves Start, the call to action and the progress view at 960 × 600 and
+//! `DOME_UI_SHOTS=<folder>` also saves Start, the call to action and the progress view at 960 × 600 and
 //! 1920 × 1080, dark and light, normal and compact, for a look.
 
 #![cfg(feature = "kit")]

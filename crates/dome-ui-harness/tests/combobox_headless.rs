@@ -11,7 +11,7 @@
 //! the list; a click on another control over the open list keeping the focus there; «No results» announced; the
 //! search field named by its placeholder and the highlighted row said as the selected list item.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the combobox closed, open, filtered, empty and opened above, in both
+//! `DOME_UI_SHOTS=<folder>` also saves the combobox closed, open, filtered, empty and opened above, in both
 //! themes, for a look.
 
 use crate::generated::{KitComboboxHarness, KitComboboxProbe, Theme, ThemeMode};

@@ -13,7 +13,7 @@
 //! over the open list keeping the focus there; what a screen reader hears: the name (the label, else the placeholder),
 //! the value (the shown text) and whether the list is expanded.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the select open, the long list open on its chosen item, and the
+//! `DOME_UI_SHOTS=<folder>` also saves the select open, the long list open on its chosen item, and the
 //! item-aligned lists, for a look.
 
 use std::ops::Range;
