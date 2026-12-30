@@ -32,7 +32,7 @@
 mod support;
 
 use std::cell::RefCell;
-use std::path::{MAIN_SEPARATOR, Path};
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -59,6 +59,7 @@ use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
+use support::scan::root_of;
 use support::table::cell_text;
 use support::tree::{add, empty};
 
@@ -809,7 +810,7 @@ fn fake_index() -> (scan::IndexScan, FakeIndex) {
             progress.read_records(C_RECORDS / 2);
             progress.add(FILES, FOLDERS, HALF_OF_C);
             let result = match heard.wait(progress) {
-                Some(Outcome::Done) => Ok(small_tree(&format!("{letter}:\\"), GIB)),
+                Some(Outcome::Done) => Ok(small_tree(&root_of(&format!("{letter}:")), GIB)),
                 Some(Outcome::Fail(error)) => Err(error),
                 None => Err(ElevatedError::Stopped),
             };
@@ -1202,11 +1203,6 @@ fn scanned_c() -> (Headless, MainWindow, FakeWalk) {
 fn a_finished_scan_fills_explores_table() {
     let (_headless, window, _fake) = scanned_c();
     assert_eq!(explore_names(&window), [c_root().as_str(), "pagefile.sys"]);
-}
-
-/// A fake drive's root as the app names it: the drive's name and this OS's separator (`drives.rs`).
-fn root_of(drive: &str) -> String {
-    format!("{drive}{MAIN_SEPARATOR}")
 }
 
 /// Where C:'s walk starts.
