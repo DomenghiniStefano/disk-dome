@@ -35,22 +35,22 @@ use crate::generated::{
 use crate::map_view::DriveRead;
 use crate::settings::{self, SavedColumn, SavedColumns};
 use crate::table_cells::{cell, date_cell, flat_row, missing_cell, size_cell};
-use crate::table_columns::{ColumnSpec, ColumnsState};
+use crate::table_columns::{ColumnId, ColumnSpec, ColumnsState};
 
-/// The columns' ids, in the order of `ExploreApi.list-column-specs`: Name, Size, Allocated, Modified, Folder, Type,
-/// Created.
-const NAME: &str = "name";
-const SIZE: &str = "size";
-const ALLOCATED: &str = "allocated";
-const MODIFIED: &str = "modified";
-const FOLDER: &str = "folder";
-const TYPE: &str = "type";
-const CREATED: &str = "created";
-const COLUMNS: [&str; 7] = [NAME, SIZE, ALLOCATED, MODIFIED, FOLDER, TYPE, CREATED];
+/// The columns, in the order of `ExploreApi.list-column-specs`: Name, Size, Allocated, Modified, Folder, Type, Created.
+const COLUMNS: [ColumnId; 7] = [
+    ColumnId::Name,
+    ColumnId::Size,
+    ColumnId::Allocated,
+    ColumnId::Modified,
+    ColumnId::Folder,
+    ColumnId::Type,
+    ColumnId::Created,
+];
 /// The columns § 4.9 leaves hidden in the File list until the user shows them.
-const HIDDEN: [&str; 2] = [TYPE, CREATED];
+const HIDDEN: [ColumnId; 2] = [ColumnId::Type, ColumnId::Created];
 /// The columns that take the room the others leave: Folder, or Name while Folder is hidden (§ 4.9).
-const ELASTIC: [&str; 2] = [NAME, FOLDER];
+const ELASTIC: [ColumnId; 2] = [ColumnId::Name, ColumnId::Folder];
 
 /// How often the interface looks whether the worker has listed the files: a frame.
 pub const POLL: Duration = Duration::from_millis(16);
@@ -354,7 +354,7 @@ pub(crate) struct Lister<C: ExploreWindow> {
     columns: ColumnsState,
     sort: Cell<ListSort>,
     /// The column the list is sorted by, which keeps its header's arrow wherever the user moves it.
-    sorted: Cell<&'static str>,
+    sorted: Cell<ColumnId>,
     shown: RefCell<Option<Shown>>,
     pending: RefCell<Option<Pending>>,
     tickets: Cell<u64>,
@@ -373,7 +373,7 @@ pub(crate) fn wire<C: ExploreWindow>(explorer: &Rc<Explorer<C>>, api: &ExploreAp
         explorer: explorer.clone(),
         columns: columns_of(api.get_list_column_specs()),
         sort: Cell::new(ListSort::DEFAULT),
-        sorted: Cell::new(SIZE),
+        sorted: Cell::new(ColumnId::Size),
         shown: RefCell::default(),
         pending: RefCell::default(),
         tickets: Cell::new(0),
@@ -453,9 +453,9 @@ fn columns_of(specs: ModelRc<TableColumn>) -> ColumnsState {
             .map(|(&id, spec)| {
                 let shown = !HIDDEN.contains(&id);
                 if ELASTIC.contains(&id) {
-                    Column::elastic(id, spec.width, spec.min_width, shown)
+                    Column::elastic(id.as_str(), spec.width, spec.min_width, shown)
                 } else {
-                    Column::new(id, spec.width, shown).with_min(spec.min_width)
+                    Column::new(id.as_str(), spec.width, shown).with_min(spec.min_width)
                 }
             })
             .collect(),
@@ -473,15 +473,17 @@ fn columns_of(specs: ModelRc<TableColumn>) -> ColumnsState {
 }
 
 /// What a column sorts by.
-fn list_key(id: &str) -> ListKey {
+fn list_key(id: ColumnId) -> ListKey {
     match id {
-        NAME => ListKey::Name,
-        ALLOCATED => ListKey::Allocated,
-        MODIFIED => ListKey::Modified,
-        CREATED => ListKey::Created,
-        FOLDER => ListKey::Folder,
-        TYPE => ListKey::Type,
-        _ => ListKey::Size,
+        ColumnId::Name => ListKey::Name,
+        ColumnId::Size => ListKey::Size,
+        ColumnId::Allocated => ListKey::Allocated,
+        ColumnId::Modified => ListKey::Modified,
+        ColumnId::Created => ListKey::Created,
+        ColumnId::Folder => ListKey::Folder,
+        ColumnId::Type => ListKey::Type,
+        // Not among the File list's `COLUMNS`: never shown, so never clicked.
+        ColumnId::Share | ColumnId::Files | ColumnId::Attributes => ListKey::Size,
     }
 }
 
@@ -590,14 +592,15 @@ impl<C: ExploreWindow> Lister<C> {
         let tree = drive.tree();
         let at = entry as usize;
         let cells = self.columns.cells(|id| match id {
-            NAME => cell(tree.name(entry).to_owned(), InkTone::Normal),
-            SIZE => size_cell(tree.size[at], InkTone::Normal),
-            ALLOCATED => size_cell(tree.alloc_bytes(entry), InkTone::Normal),
-            MODIFIED => date_cell(tree.mtime[at]),
-            FOLDER => cell(folder_text(drive, entry), InkTone::Normal),
-            TYPE => type_cell(tree.name(entry)),
-            CREATED => date_cell(tree.ctime[at]),
-            _ => TableCell::default(),
+            ColumnId::Name => cell(tree.name(entry).to_owned(), InkTone::Normal),
+            ColumnId::Size => size_cell(tree.size[at], InkTone::Normal),
+            ColumnId::Allocated => size_cell(tree.alloc_bytes(entry), InkTone::Normal),
+            ColumnId::Modified => date_cell(tree.mtime[at]),
+            ColumnId::Folder => cell(folder_text(drive, entry), InkTone::Normal),
+            ColumnId::Type => type_cell(tree.name(entry)),
+            ColumnId::Created => date_cell(tree.ctime[at]),
+            // Not among the File list's `COLUMNS`.
+            ColumnId::Share | ColumnId::Files | ColumnId::Attributes => TableCell::default(),
         });
         flat_row(cells, explore.selection.contains(entry))
     }

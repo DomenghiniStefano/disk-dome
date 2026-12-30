@@ -13,15 +13,64 @@ use slint::{ModelRc, SharedString, VecModel};
 use crate::generated::{MenuEntry, MenuEntryKind, TableCell, TableColumn, TableColumnKind};
 
 #[cfg(feature = "kit")]
-pub use kit::{
-    COLUMN_ATTRIBUTES, COLUMN_FILES, COLUMN_MODIFIED, COLUMN_NAME, COLUMN_SHARE, COLUMN_SIZE,
-    harness_columns, section_columns, wire_harness, wire_section,
-};
+pub use kit::{harness_columns, section_columns, wire_harness, wire_section};
+
+/// A column of the app's tables: Explore's Tree and File list, and the Kit's (Attributes is the Kit's own). Its id
+/// (`as_str`) is how `dome_ui::table_columns`, the Columns… menu and `settings.txt` know it, so an id never changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnId {
+    Name,
+    Size,
+    Share,
+    Allocated,
+    Files,
+    Modified,
+    Created,
+    Folder,
+    Type,
+    Attributes,
+}
+
+impl ColumnId {
+    const ALL: [Self; 10] = [
+        Self::Name,
+        Self::Size,
+        Self::Share,
+        Self::Allocated,
+        Self::Files,
+        Self::Modified,
+        Self::Created,
+        Self::Folder,
+        Self::Type,
+        Self::Attributes,
+    ];
+
+    /// The id the column is known by outside Rust (the settings keep it).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Size => "size",
+            Self::Share => "share",
+            Self::Allocated => "allocated",
+            Self::Files => "files",
+            Self::Modified => "modified",
+            Self::Created => "created",
+            Self::Folder => "folder",
+            Self::Type => "type",
+            Self::Attributes => "attributes",
+        }
+    }
+
+    /// The column known by `id`, if it is one.
+    pub fn parse(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|column| column.as_str() == id)
+    }
+}
 
 /// What a column shows: its title and what it holds, which decides the rest (`TableColumnKind`).
 #[derive(Clone, Debug)]
 pub struct ColumnSpec {
-    pub id: &'static str,
+    pub id: ColumnId,
     pub title: SharedString,
     pub kind: TableColumnKind,
 }
@@ -81,9 +130,13 @@ impl ColumnsState {
     }
 
     /// A row's cells in the order the table draws them (`crates/dome-ui/ui/components/table/table.slint`): one per
-    /// shown column, `cell` giving the cell of a column by its id. Every table's rows are built through this.
-    pub fn cells(&self, cell: impl FnMut(&'static str) -> TableCell) -> ModelRc<TableCell> {
-        let cells = self.state().model.shown_cells(cell);
+    /// shown column, `cell` giving the cell of a column. Every table's rows are built through this.
+    pub fn cells(&self, mut cell: impl FnMut(ColumnId) -> TableCell) -> ModelRc<TableCell> {
+        // Every column was made from a `ColumnId`'s id, so each one parses.
+        let cells = self
+            .state()
+            .model
+            .shown_cells(|id| ColumnId::parse(id).map_or_else(TableCell::default, &mut cell));
         ModelRc::new(VecModel::from(cells))
     }
 
@@ -103,7 +156,7 @@ impl ColumnsState {
                 state
                     .specs
                     .iter()
-                    .find(|spec| spec.id == id)
+                    .find(|spec| spec.id.as_str() == id)
                     .map(|spec| TableColumn {
                         title: spec.title.clone(),
                         width,
@@ -133,7 +186,7 @@ impl ColumnsState {
             let label = state
                 .specs
                 .iter()
-                .find(|spec| spec.id == column.id)
+                .find(|spec| spec.id.as_str() == column.id)
                 .map_or_else(SharedString::default, |spec| spec.title.clone());
             let pinned = position == 0;
             entries.push(MenuEntry {
@@ -159,23 +212,23 @@ impl ColumnsState {
         state.model.total_width(state.room)
     }
 
-    /// The id of the shown column at visible position `visible`, if there is one.
-    pub fn id_at(&self, visible: i32) -> Option<&'static str> {
+    /// The shown column at visible position `visible`, if there is one.
+    pub fn id_at(&self, visible: i32) -> Option<ColumnId> {
         let position = usize::try_from(visible).ok()?;
         let state = self.state();
         state
             .model
             .displayed(state.room)
             .get(position)
-            .map(|(id, _)| *id)
+            .and_then(|(id, _)| ColumnId::parse(id))
     }
 
     /// The visible position of the column `id`, -1 while it is hidden: what the table's `sort-column` takes.
-    pub fn position_of(&self, id: &str) -> i32 {
+    pub fn position_of(&self, id: ColumnId) -> i32 {
         self.state()
             .model
             .visible()
-            .position(|column| column.id == id)
+            .position(|column| column.id == id.as_str())
             .and_then(|position| i32::try_from(position).ok())
             .unwrap_or(-1)
     }
@@ -183,14 +236,14 @@ impl ColumnsState {
     /// The table asked for a width: the column at `visible` is `width` wide, never under its minimum.
     pub fn resize(&self, visible: i32, width: f32) {
         if let Some(id) = self.id_at(visible) {
-            self.state_mut().model.set_width(id, width);
+            self.state_mut().model.set_width(id.as_str(), width);
         }
     }
 
     /// The table moved a column from `from` to `to` (both visible positions, `to` the place after the move).
     pub fn move_column(&self, from: i32, to: i32) {
         if let (Some(id), Ok(to)) = (self.id_at(from), usize::try_from(to)) {
-            self.state_mut().model.move_to(id, to);
+            self.state_mut().model.move_to(id.as_str(), to);
             self.order_changed();
         }
     }
@@ -250,18 +303,10 @@ mod kit {
     use dome_ui::table_columns::{Column, TableColumns};
     use slint::{ComponentHandle, ModelRc, SharedString};
 
-    use super::{ColumnSpec, ColumnsState};
+    use super::{ColumnId, ColumnSpec, ColumnsState};
     use crate::generated::{
         KitColumns, KitTableData, KitTableHarness, KitWindow, MenuEntry, TableColumnKind,
     };
-
-    /// The ids the Kit's columns are known by, in `dome_ui::table_columns`, the Columns… menu and the rows' cells.
-    pub const COLUMN_NAME: &str = "name";
-    pub const COLUMN_SIZE: &str = "size";
-    pub const COLUMN_FILES: &str = "files";
-    pub const COLUMN_MODIFIED: &str = "modified";
-    pub const COLUMN_ATTRIBUTES: &str = "attributes";
-    pub const COLUMN_SHARE: &str = "share";
 
     /// The Name's minimum in the File list (§ 4.9: 160; the Tree's is 200): the elastic column keeps at least this.
     const NAME_MIN: f32 = 160.0;
@@ -284,20 +329,20 @@ mod kit {
     pub fn section_columns() -> ColumnsState {
         ColumnsState::new(
             TableColumns::new(vec![
-                Column::elastic(COLUMN_NAME, NAME_WIDTH, NAME_MIN, true),
-                Column::new(COLUMN_SIZE, SIZE_WIDTH, true),
-                Column::new(COLUMN_FILES, COUNT_WIDTH, true).with_min(COUNT_MIN),
-                Column::new(COLUMN_MODIFIED, DATE_WIDTH, true),
-                Column::new(COLUMN_ATTRIBUTES, ATTRIBUTES_WIDTH, true),
-                Column::new(COLUMN_SHARE, SHARE_WIDTH, true),
+                Column::elastic(ColumnId::Name.as_str(), NAME_WIDTH, NAME_MIN, true),
+                Column::new(ColumnId::Size.as_str(), SIZE_WIDTH, true),
+                Column::new(ColumnId::Files.as_str(), COUNT_WIDTH, true).with_min(COUNT_MIN),
+                Column::new(ColumnId::Modified.as_str(), DATE_WIDTH, true),
+                Column::new(ColumnId::Attributes.as_str(), ATTRIBUTES_WIDTH, true),
+                Column::new(ColumnId::Share.as_str(), SHARE_WIDTH, true),
             ]),
             vec![
-                spec(COLUMN_NAME, "Name", TableColumnKind::Text),
-                spec(COLUMN_SIZE, "Size", TableColumnKind::Size),
-                spec(COLUMN_FILES, "Files", TableColumnKind::Number),
-                spec(COLUMN_MODIFIED, "Modified", TableColumnKind::Date),
-                spec(COLUMN_ATTRIBUTES, "Attributes", TableColumnKind::Flags),
-                spec(COLUMN_SHARE, "% of the folder", TableColumnKind::Percent),
+                spec(ColumnId::Name, "Name", TableColumnKind::Text),
+                spec(ColumnId::Size, "Size", TableColumnKind::Size),
+                spec(ColumnId::Files, "Files", TableColumnKind::Number),
+                spec(ColumnId::Modified, "Modified", TableColumnKind::Date),
+                spec(ColumnId::Attributes, "Attributes", TableColumnKind::Flags),
+                spec(ColumnId::Share, "% of the folder", TableColumnKind::Percent),
             ],
         )
     }
@@ -307,19 +352,19 @@ mod kit {
     pub fn harness_columns() -> ColumnsState {
         ColumnsState::new(
             TableColumns::new(vec![
-                Column::elastic(COLUMN_NAME, NAME_WIDTH, NAME_MIN, true),
-                Column::new(COLUMN_SIZE, SIZE_WIDTH, true),
-                Column::new(COLUMN_FILES, COUNT_WIDTH, true).with_min(COUNT_MIN),
+                Column::elastic(ColumnId::Name.as_str(), NAME_WIDTH, NAME_MIN, true),
+                Column::new(ColumnId::Size.as_str(), SIZE_WIDTH, true),
+                Column::new(ColumnId::Files.as_str(), COUNT_WIDTH, true).with_min(COUNT_MIN),
             ]),
             vec![
-                spec(COLUMN_NAME, "Name", TableColumnKind::Text),
-                spec(COLUMN_SIZE, "Size", TableColumnKind::Size),
-                spec(COLUMN_FILES, "Files", TableColumnKind::Number),
+                spec(ColumnId::Name, "Name", TableColumnKind::Text),
+                spec(ColumnId::Size, "Size", TableColumnKind::Size),
+                spec(ColumnId::Files, "Files", TableColumnKind::Number),
             ],
         )
     }
 
-    fn spec(id: &'static str, title: &'static str, kind: TableColumnKind) -> ColumnSpec {
+    fn spec(id: ColumnId, title: &'static str, kind: TableColumnKind) -> ColumnSpec {
         ColumnSpec {
             id,
             title: SharedString::from(title),
@@ -426,5 +471,39 @@ mod kit {
         if let Some(window) = weak.upgrade() {
             refresh(&window, state);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ColumnId;
+
+    /// The ids `settings.txt` keeps, in `ColumnId::ALL`'s order: a renamed one would lose the user's columns.
+    const SAVED: [&str; 10] = [
+        "name",
+        "size",
+        "share",
+        "allocated",
+        "files",
+        "modified",
+        "created",
+        "folder",
+        "type",
+        "attributes",
+    ];
+
+    #[test]
+    fn every_column_keeps_the_id_the_settings_saved() {
+        assert_eq!(ColumnId::ALL.len(), SAVED.len(), "one saved id per column");
+        for (column, id) in ColumnId::ALL.into_iter().zip(SAVED) {
+            assert_eq!(column.as_str(), id);
+            assert_eq!(ColumnId::parse(id), Some(column));
+        }
+    }
+
+    #[test]
+    fn an_unknown_id_is_no_column() {
+        assert_eq!(ColumnId::parse("Name"), None);
+        assert_eq!(ColumnId::parse(""), None);
     }
 }

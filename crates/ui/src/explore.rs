@@ -35,20 +35,21 @@ use crate::generated::{
 use crate::map_view::{MapView, TreeDrive};
 use crate::settings::{self, SavedColumn, SavedColumns, SavedLayout, SavedSort, Settings};
 use crate::table_cells::{cell, count_cell, date_cell, flat_row, percent_cell, size_cell};
-use crate::table_columns::{ColumnSpec, ColumnsState};
+use crate::table_columns::{ColumnId, ColumnSpec, ColumnsState};
 
-/// The columns' ids, in the order of `ExploreApi.column-specs`: Name, Size, % of the folder, Allocated, Files,
-/// Modified, Created.
-const NAME: &str = "name";
-const SIZE: &str = "size";
-const SHARE: &str = "share";
-const ALLOCATED: &str = "allocated";
-const FILES: &str = "files";
-const MODIFIED: &str = "modified";
-const CREATED: &str = "created";
-const COLUMNS: [&str; 7] = [NAME, SIZE, SHARE, ALLOCATED, FILES, MODIFIED, CREATED];
+/// The columns, in the order of `ExploreApi.column-specs`: Name, Size, % of the folder, Allocated, Files, Modified,
+/// Created.
+const COLUMNS: [ColumnId; 7] = [
+    ColumnId::Name,
+    ColumnId::Size,
+    ColumnId::Share,
+    ColumnId::Allocated,
+    ColumnId::Files,
+    ColumnId::Modified,
+    ColumnId::Created,
+];
 /// The columns § 4.9 leaves hidden in the Tree until the user shows them.
-const HIDDEN: [&str; 1] = [CREATED];
+const HIDDEN: [ColumnId; 1] = [ColumnId::Created];
 
 /// A window that shows Explore: the main window, and its test window.
 pub trait ExploreWindow: ComponentHandle + 'static {
@@ -263,7 +264,7 @@ pub fn remember(window: &MainWindow) {
         })
         .collect();
     let sort = SavedSort {
-        id: explorer.sorted.get().to_owned(),
+        id: explorer.sorted.get().as_str().to_owned(),
         descending: explorer.sort.get().descending,
     };
     // A splitter the user never moved keeps no value, so a new default reaches them.
@@ -593,7 +594,7 @@ pub fn install_on<C: ExploreWindow>(window: &C) {
         window: window.as_weak(),
         columns: columns_of(api.get_column_specs()),
         sort: Cell::new(Sort::DEFAULT),
-        sorted: Cell::new(SIZE),
+        sorted: Cell::new(ColumnId::Size),
         scans: RefCell::default(),
         notify: ModelNotify::default(),
     });
@@ -707,16 +708,17 @@ impl Explore {
             .map_or(own.size, |folder| figures(&tree, totals, folder).size);
         let cells = columns.cells(|id| {
             let made = match id {
-                NAME => cell(tree.name(entry).to_owned(), InkTone::Normal),
-                SIZE => size_cell(own.size, InkTone::Normal),
-                SHARE => percent_cell(own.size, folder_size),
-                ALLOCATED => size_cell(own.alloc, InkTone::Normal),
-                FILES => count_cell(own.files),
-                MODIFIED => date_cell(tree.mtime[at]),
-                CREATED => date_cell(tree.ctime[at]),
-                _ => TableCell::default(),
+                ColumnId::Name => cell(tree.name(entry).to_owned(), InkTone::Normal),
+                ColumnId::Size => size_cell(own.size, InkTone::Normal),
+                ColumnId::Share => percent_cell(own.size, folder_size),
+                ColumnId::Allocated => size_cell(own.alloc, InkTone::Normal),
+                ColumnId::Files => count_cell(own.files),
+                ColumnId::Modified => date_cell(tree.mtime[at]),
+                ColumnId::Created => date_cell(tree.ctime[at]),
+                // Not among the Tree's `COLUMNS`.
+                ColumnId::Folder | ColumnId::Type | ColumnId::Attributes => TableCell::default(),
             };
-            if reading && id != NAME {
+            if reading && id != ColumnId::Name {
                 TableCell {
                     tone: InkTone::Faint,
                     ..made
@@ -764,10 +766,11 @@ fn columns_of(specs: ModelRc<TableColumn>) -> ColumnsState {
             .iter()
             .zip(&specs)
             .map(|(&id, spec)| {
-                if id == NAME {
-                    Column::elastic(id, spec.width, spec.min_width, true)
+                if id == ColumnId::Name {
+                    Column::elastic(id.as_str(), spec.width, spec.min_width, true)
                 } else {
-                    Column::new(id, spec.width, !HIDDEN.contains(&id)).with_min(spec.min_width)
+                    Column::new(id.as_str(), spec.width, !HIDDEN.contains(&id))
+                        .with_min(spec.min_width)
                 }
             })
             .collect(),
@@ -829,7 +832,7 @@ pub(crate) struct Explorer<C: ExploreWindow> {
     /// The table's sort, the window's too: a drive shown again is sorted by it.
     sort: Cell<Sort>,
     /// The column the rows are sorted by, which keeps its header's arrow wherever the user moves it.
-    sorted: Cell<&'static str>,
+    sorted: Cell<ColumnId>,
     pub(crate) scans: RefCell<Scans>,
     pub(crate) notify: ModelNotify,
 }
@@ -884,7 +887,7 @@ impl<C: ExploreWindow> Explorer<C> {
             .collect();
         self.columns.arrange(&saved);
         if let Some(sort) = &settings.tree_sort
-            && let Some(&id) = COLUMNS.iter().find(|&&id| id == sort.id)
+            && let Some(id) = ColumnId::parse(&sort.id).filter(|id| COLUMNS.contains(id))
         {
             self.sort.set(Sort {
                 key: sort_key(id),
@@ -1215,14 +1218,16 @@ impl<C: ExploreWindow> Explorer<C> {
 }
 
 /// What a column sorts by: the share of the folder as the size (§ 4.3).
-fn sort_key(id: &str) -> SortKey {
+fn sort_key(id: ColumnId) -> SortKey {
     match id {
-        NAME => SortKey::Name,
-        ALLOCATED => SortKey::Allocated,
-        FILES => SortKey::Files,
-        MODIFIED => SortKey::Modified,
-        CREATED => SortKey::Created,
-        _ => SortKey::Size,
+        ColumnId::Name => SortKey::Name,
+        ColumnId::Size | ColumnId::Share => SortKey::Size,
+        ColumnId::Allocated => SortKey::Allocated,
+        ColumnId::Files => SortKey::Files,
+        ColumnId::Modified => SortKey::Modified,
+        ColumnId::Created => SortKey::Created,
+        // Not among the Tree's `COLUMNS`: never shown, so never clicked.
+        ColumnId::Folder | ColumnId::Type | ColumnId::Attributes => SortKey::Size,
     }
 }
 
