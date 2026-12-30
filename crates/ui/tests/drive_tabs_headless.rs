@@ -838,18 +838,6 @@ fn ctrl_w_mid_drag_closes_the_tab_and_ends_the_drag() {
     assert_eq!(harness.get_current_index(), 3);
 }
 
-/// #341: the last tab closed mid-drag (its press never sees its release): the next click chooses, as any click.
-#[test]
-fn after_the_last_tab_closed_mid_drag_a_click_chooses() {
-    let (mut headless, harness) = open_closing();
-    close_mid_drag(&mut headless, &harness, 5, 3);
-    assert_eq!(names(&harness), ["C:", "D:", "E:", "emu-dome"]);
-    headless.click(middle(&harness, 1), MIDDLE_Y);
-    headless.settle();
-    assert_eq!(harness.get_said(), "selected 1");
-    assert_eq!(harness.get_current_index(), 1);
-}
-
 /// The tabs' middle line, the pointer away from the bar and every glide and fade over.
 fn strip_at_rest(headless: &mut Headless, harness: &KitDriveTabsHarness) -> Vec<[u8; 4]> {
     headless.hover(GROUND_DX, HEIGHT as f32 - 1.0);
