@@ -12,7 +12,7 @@ use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use diskdome_core::attr;
+use diskdome_core::{Tree, attr};
 use diskdome_platform::file_ops::{
     Conflict, CopyFailed, Existing, FileError, FileProgress, Moved, Recycled,
 };
@@ -25,11 +25,16 @@ use dome_ui_headless::waits::PAST_BASE;
 use slint::ComponentHandle;
 
 use super::gate::Gate;
-use super::scan::{open_main, scan_to_the_end, tab, wait_until};
+use super::scan::{found, open_main_with, scan_to_the_end, tab, wait_until};
 
 /// The main window with C: scanned to its end and shown in Explore, the fake file actions, and C:'s name.
 pub fn scanned() -> (Headless, MainWindow, Arc<FakeOps>, String) {
-    let (mut headless, window, _walks) = open_main();
+    scanned_with(found)
+}
+
+/// [`scanned`] with the walk finding the tree `found` builds for the root it reads.
+pub fn scanned_with(found: fn(&str) -> Tree) -> (Headless, MainWindow, Arc<FakeOps>, String) {
+    let (mut headless, window, _walks) = open_main_with(found);
     scan_to_the_end(&mut headless, &window, 0);
     window.global::<NavApi>().invoke_go(Section::Explore);
     headless.wait(PAST_BASE);

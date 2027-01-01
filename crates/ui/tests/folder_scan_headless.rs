@@ -509,3 +509,45 @@ fn a_scan_that_ends_behind_another_window_is_told_by_windows() {
     assert_eq!(heard.len(), 1, "{heard:?}");
     assert!(heard[0].starts_with("Analysis of D: complete"), "{heard:?}");
 }
+
+/// #339 (UAT step 1), § 6.1, rule 3: an item inside C:'s Windows folder, selected, is a system item on the bar.
+#[cfg(windows)]
+#[test]
+fn an_item_inside_the_windows_folder_is_a_system_item() {
+    use diskdome_ui::generated::SelectionApi;
+    use support::scan::{WINDOWS, found_with_windows};
+    let (mut headless, window, _ops, drive) = support::file_ops::scanned_with(found_with_windows);
+    // «explorer.exe», the first entry after Windows in the tree.
+    support::scan::select(&mut headless, &window, &drive, &[WINDOWS + 1]);
+    assert_eq!(window.global::<SelectionApi>().get_system(), 1);
+}
+
+/// #339 (UAT steps 2–3), rule 3: C:'s Windows folder opened in a tab as `\\?\C:\Windows` is still Windows: F2 on an
+/// item there asks a second time, and «Cancel» renames nothing.
+#[cfg(windows)]
+#[test]
+fn a_folder_tab_of_windows_spelled_verbatim_asks_twice_before_a_rename() {
+    use diskdome_ui::generated::{RenameApi, SystemApi, SystemAsk};
+    use support::file_ops::{FakeOps, done};
+    use support::scan::USERS_ROW;
+    let (mut headless, window, _walks) = open_main();
+    drives::open_folder(&window, Path::new(r"\\?\C:\Windows"));
+    wait_until(&mut headless, || {
+        tab(&window, 2).state == DriveScanState::Scanned
+    });
+    headless.settle();
+    let ops = FakeOps::install();
+    let drive = tab(&window, 2).name.to_string();
+    support::scan::select(&mut headless, &window, &drive, &[USERS]);
+    commands::run(&window, Command::Rename);
+    headless.settle();
+    window
+        .global::<RenameApi>()
+        .invoke_committed(USERS_ROW, "Homes".into());
+    let system = window.global::<SystemApi>();
+    assert!(system.get_shown(), "the second question");
+    assert_eq!(system.get_ask(), SystemAsk::Rename);
+    system.invoke_answered(false);
+    done(&mut headless);
+    assert!(ops.renamed().is_empty(), "Cancel renames nothing");
+}

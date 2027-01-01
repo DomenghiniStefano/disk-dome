@@ -111,6 +111,25 @@ pub fn found(root: &str) -> Tree {
     tree
 }
 
+/// What a walk of `root` finds on a drive holding Windows: «Windows», with a 1 GB «explorer.exe», and «Users», with a
+/// 2 GB «photo.jpg». Of C:\ on Windows, «Windows» is the PC's own Windows folder (`FOLDERID_Windows`, read, never
+/// touched), a system place however its items are marked.
+pub fn found_with_windows(root: &str) -> Tree {
+    let mut tree = empty();
+    let top = add(&mut tree, root, 0, 0, true);
+    let windows = add(&mut tree, "Windows", top, 0, true);
+    add(&mut tree, "explorer.exe", windows, GIB, false);
+    let users = add(&mut tree, "Users", top, 0, true);
+    add(&mut tree, "photo.jpg", users, 2 * GIB, false);
+    tree.finish(top);
+    tree
+}
+
+/// The entries of [`found_with_windows`]' tree, and the rows of its table, sorted by size: the root, «Users», «Windows».
+pub const WINDOWS: u32 = 1;
+pub const WINDOWS_USERS: u32 = 3;
+pub const WINDOWS_ROW: i32 = 2;
+
 /// The table's rows of a walk's tree, from the top.
 pub const ROOT_ROW: i32 = 0;
 pub const USERS_ROW: i32 = 1;

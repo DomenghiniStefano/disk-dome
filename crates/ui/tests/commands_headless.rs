@@ -446,3 +446,28 @@ fn a_reopened_tab_closed_mid_walk_leaves_no_section_behind() {
         "a folder's scan opens on Explore"
     );
 }
+
+/// #331 (UAT step 3): in Italian, «pannello» typed in the palette finds the side panel's command enabled, and choosing
+/// it hides the panel as Ctrl+Alt+P does.
+#[test]
+fn in_italian_the_palette_finds_the_side_panel_enabled_and_runs_it() {
+    use diskdome_ui::generated::PaletteApi;
+    use diskdome_ui::settings::{self, Language};
+    use dome_ui_headless::waits::PAST_BASE;
+    let (mut headless, window) = scanned_c();
+    settings::use_language(Language::Italian);
+    headless.settle();
+    headless.chord(&[Key::Control], "k");
+    headless.wait(PAST_BASE);
+    headless.type_keys("pannello");
+    let palette = window.global::<PaletteApi>();
+    let row = palette
+        .get_entries()
+        .iter()
+        .find(|entry| entry.label == "Mostra o nascondi il pannello laterale")
+        .expect("the side panel's command is found");
+    assert!(!row.disabled, "it is enabled");
+    palette.invoke_chosen(row.id);
+    headless.settle();
+    assert!(window.global::<ExploreApi>().get_panel_hidden());
+}

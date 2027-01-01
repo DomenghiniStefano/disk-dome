@@ -19,16 +19,20 @@ use diskdome_ui::commands::{self, Command, CommandState};
 use diskdome_ui::explore_tree::read;
 use diskdome_ui::generated::{
     CommandReason, DriveScanState, DrivesApi, ExploreApi, ExploreView, InkTone, MainWindow, NavApi,
-    NoticeWhat, OperationsApi, RenameApi, ScanApi, Section, TableRow, TableRowState,
+    NoticeWhat, OperationsApi, RenameApi, ScanApi, Section, Size, TableRow, TableRowState,
 };
 use diskdome_ui::{drives, explore, notices, scan};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::only;
 use dome_ui_headless::waits::PAST_BASE;
+use i_slint_backend_testing::AccessibleRole;
+use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 use support::file_ops::{FakeOps, done};
 use support::scan::{
     GIB, USERS_ROW, Walks, open_main, open_main_with, scan_to_the_end, select, tab, wait_until,
 };
+use support::table::{HEADER, ROW};
 use support::tree::{add, empty};
 
 /// The entries of the fake walk's tree (`support::scan::found`), in the order they were pushed.
@@ -37,6 +41,8 @@ const USERS: u32 = 1;
 const PHOTO: u32 = 2;
 /// The link `found_with_link` puts inside «Users».
 const LINK: u32 = 4;
+/// «Users»' depth in the tree: inside the root.
+const USERS_DEPTH: i32 = 1;
 
 /// The folders the drive's walk says it could not list, «Users» among them, and those the walk of «Users» again says it
 /// could not list (`the_drives_unreadable_count_trades_the_folders_old_for_its_new`).
@@ -393,4 +399,69 @@ fn rename_photo(headless: &mut Headless, window: &MainWindow, drive: &str) {
         .global::<RenameApi>()
         .invoke_popup_committed("picture.jpg".into());
     done(headless);
+}
+
+/// [`scanned_with_ops`] with «Users» selected and the walks held, then the F5 key pressed as the owner presses it, and
+/// the polls until the folder's walk has started.
+fn f5_held(headless: &mut Headless, window: &MainWindow, walks: &Walks, drive: &str) {
+    walks.hold();
+    select(headless, window, drive, &[USERS]);
+    headless.key(Key::F5);
+    wait_until(headless, || walks.reached());
+    headless.settle();
+}
+
+/// #294 (UAT step 2): the F5 key on a folder of Explore veils its box in the map while it is read, and the veil goes
+/// once the folder is swapped in.
+#[test]
+fn the_f5_key_veils_the_folders_box_in_the_map_while_it_is_read() {
+    let (mut headless, window, walks, _ops, drive) = scanned_with_ops();
+    f5_held(&mut headless, &window, &walks, &drive);
+    let api = window.global::<ExploreApi>();
+    let veiled = api.get_map_reading_rect();
+    assert!(
+        veiled.width > 0 && veiled.height > 0,
+        "Users' box veiled: {veiled:?}"
+    );
+    walks.open();
+    rescan_ended(&mut headless, &drive);
+    headless.settle();
+    let after = api.get_map_reading_rect();
+    assert!(
+        after.width <= 0 || after.height <= 0,
+        "no veil once it is read: {after:?}"
+    );
+}
+
+/// The gap between the Name cell's icon slot and what is beside it (`Spacing.space-4`).
+const ICON_GAP: f32 = 4.0;
+
+/// The pixels of the icon slot of the tree's row `row`, at `depth`: after the cell's padding, the indent and the
+/// chevron's place (`table-name.slint`), where a folder's icon or a progress ring is drawn.
+fn icon_slot(headless: &Headless, window: &MainWindow, row: i32, depth: i32) -> Vec<[u8; 4]> {
+    let tree = only(window, "Tree", AccessibleRole::Table);
+    let at = tree.absolute_position();
+    let size = window.global::<Size>();
+    let left = at.x + size.get_cell_pad_x() + size.get_indent() * depth as f32 + size.get_icon();
+    let top = at.y + HEADER + ROW * row as f32;
+    headless.pixels_in(
+        left as usize..(left + size.get_icon() + 2.0 * ICON_GAP) as usize,
+        top as usize..(top + ROW) as usize,
+    )
+}
+
+/// #294 (UAT step 2), § 6.17 «Its row shows the 16 px progress ring instead of the icon»: while «Users» is read again
+/// its row draws the ring where the folder's icon was.
+#[test]
+#[ignore = "bug: a folder read again shows no progress ring in its row (the Table draws the ring only for a pending row)"]
+fn a_folder_read_again_shows_the_ring_in_its_row() {
+    let (mut headless, window, walks, _ops, drive) = scanned_with_ops();
+    select(&mut headless, &window, &drive, &[USERS]);
+    headless.settle();
+    let at_rest = icon_slot(&headless, &window, USERS_ROW, USERS_DEPTH);
+    f5_held(&mut headless, &window, &walks, &drive);
+    let reading = icon_slot(&headless, &window, USERS_ROW, USERS_DEPTH);
+    walks.open();
+    rescan_ended(&mut headless, &drive);
+    assert_ne!(reading, at_rest, "the ring in place of the folder's icon");
 }

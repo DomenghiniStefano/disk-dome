@@ -686,3 +686,28 @@ fn move_to_needs_a_selection() {
     select(&mut headless, &window, &drive, &[PAGEFILE]);
     assert!(commands::state(&window, Command::MoveTo).enabled);
 }
+
+/// #342 (UAT step 2), § 6.5, skill `dome-wording`: in Italian, a name Windows refuses, typed key by key in the field,
+/// is said under it in Italian, naming the character, and renames nothing.
+#[test]
+fn in_italian_a_refused_name_is_said_in_italian() {
+    use dome_ui_headless::access::named;
+    use i_slint_backend_testing::AccessibleRole;
+    let (mut headless, window, ops, drive) = scanned();
+    settings::use_language(settings::Language::Italian);
+    headless.settle();
+    rename(&mut headless, &window, &drive, USERS);
+    headless.type_keys("a:b");
+    headless.settle();
+    assert!(
+        !named(
+            &window,
+            "Carattere non consentito nel nome: :",
+            AccessibleRole::Text
+        )
+        .is_empty(),
+        "the refusal in Italian under the field"
+    );
+    done(&mut headless);
+    assert!(ops.renamed().is_empty());
+}

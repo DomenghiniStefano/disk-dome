@@ -149,3 +149,35 @@ fn an_expanded_licence_text_scrolls_by_the_keyboard() {
         "End scrolls the text"
     );
 }
+
+/// #291 (UAT step 2): the Licence tab's text is a Tab stop after the tabs, and ↓, Page Down and End each scroll it
+/// further (WCAG 2.1.1).
+#[test]
+fn the_licence_text_scrolls_by_down_page_down_and_end() {
+    let (mut headless, window, _opened) = open_about();
+    show_tab(&mut headless, &window, "Licence");
+    headless.key(Key::Tab);
+    assert_eq!(
+        delegated_focus(window.window()).as_deref(),
+        Some("Licence"),
+        "the text takes the focus"
+    );
+    // Held before it scrolls: once out of the area Slint's test API no longer finds it by name, its handle still
+    // reads where it went.
+    let note = only(
+        &window,
+        "The English text is the one that applies.",
+        AccessibleRole::Text,
+    );
+    let mut last = note.absolute_position().y;
+    for key in [Key::DownArrow, Key::PageDown, Key::End] {
+        headless.key(key);
+        headless.settle();
+        let now = note.absolute_position().y;
+        assert!(
+            now < last,
+            "{key:?} scrolls the licence: {now} after {last}"
+        );
+        last = now;
+    }
+}

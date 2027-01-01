@@ -647,3 +647,29 @@ fn a_link_is_named_in_the_confirmation() {
     assert_eq!(api.get_special(), DeleteSpecial::Link);
     assert_eq!(api.get_special_name().as_str(), "Projects");
 }
+
+/// #326 (UAT steps 2–3), § 6.4 point 3, rule 3: Del on C:'s Windows folder, a system place by where it is (its items
+/// carry no system attribute), leaves it out until ticked, asks a second time once ticked, and «Cancel» there sends
+/// nothing to the Recycle Bin.
+#[cfg(windows)]
+#[test]
+fn the_windows_folder_is_asked_about_twice_and_cancel_deletes_nothing() {
+    use support::scan::{WINDOWS, found_with_windows};
+    let (mut headless, window, ops, drive) = support::file_ops::scanned_with(found_with_windows);
+    ask_recycle(&mut headless, &window, &drive, &[WINDOWS]);
+    let api = window.global::<DeleteApi>();
+    assert_eq!(api.get_system(), 1, "Windows is a system item");
+    assert_eq!(
+        api.get_block(),
+        DeleteBlock::System,
+        "left out until ticked"
+    );
+    api.set_include_system(CheckboxState::Checked);
+    api.invoke_include_toggled();
+    api.invoke_answered(true);
+    headless.settle();
+    assert!(api.get_system_shown(), "the second question");
+    api.invoke_system_answered(false);
+    done(&mut headless);
+    assert!(ops.recycled().is_empty(), "Cancel deletes nothing");
+}

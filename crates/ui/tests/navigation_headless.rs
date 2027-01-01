@@ -324,3 +324,39 @@ fn the_toolbar_scans_again_and_stops() {
     assert!(tool_button(&window, "Scan again").is_some());
     walks.open();
 }
+
+/// The names on the drive tabs, in order.
+fn tab_names(window: &MainWindow) -> Vec<String> {
+    let tabs = window.global::<DrivesApi>().get_tabs();
+    tabs.iter().map(|tab| tab.name.to_string()).collect()
+}
+
+/// #340 (UAT steps 1–3), § 6.2: two folder tabs opened and closed by their «×», the Ctrl+Shift+T key reopens the last
+/// closed first, walked again to its end, then the one closed before it.
+#[test]
+fn ctrl_shift_t_reopens_the_closed_tabs_last_first_with_their_content() {
+    let (mut headless, window, walks) = open_main();
+    for folder in [r"D:\a", r"D:\b"] {
+        diskdome_ui::drives::open_folder(&window, std::path::Path::new(folder));
+    }
+    wait_until(&mut headless, || walks.walked().len() == 2);
+    let api = window.global::<DrivesApi>();
+    api.invoke_close_requested(4);
+    api.invoke_close_requested(3);
+    headless.settle();
+    assert_eq!(tab_names(&window), ["C:", "D:"], "b closed, then a");
+
+    headless.chord(&[Key::Control, Key::Shift], "T");
+    wait_until(&mut headless, || {
+        tab_names(&window).len() == 3 && tab(&window, 2).state == DriveScanState::Scanned
+    });
+    assert_eq!(
+        tab_names(&window),
+        ["C:", "D:", "a"],
+        "the last closed first"
+    );
+    assert_eq!(walks.walked().len(), 3, "walked again");
+    headless.chord(&[Key::Control, Key::Shift], "T");
+    headless.settle();
+    assert_eq!(tab_names(&window), ["C:", "D:", "a", "b"]);
+}

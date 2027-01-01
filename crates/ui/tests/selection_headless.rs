@@ -299,3 +299,36 @@ fn cancel_opens_nothing() {
         .invoke_open_many_answered(false);
     assert!(heard.borrow().opened.is_empty(), "nothing opened");
 }
+
+/// #327 (UAT steps 1–2), § 6.1, rule 3: C:'s Windows folder selected with another folder, the bar counts one system
+/// item, by the same rule Del uses: Windows is a system place by where it is, not by its items' attributes.
+#[cfg(windows)]
+#[test]
+fn the_bar_counts_the_windows_folder_selected_with_another_as_one_system_item() {
+    use support::scan::{WINDOWS, WINDOWS_USERS, found_with_windows};
+    let (mut headless, window, _ops, drive) = support::file_ops::scanned_with(found_with_windows);
+    select(&mut headless, &window, &drive, &[WINDOWS, WINDOWS_USERS]);
+    assert_eq!(window.global::<SelectionApi>().get_system(), 1);
+}
+
+/// #327 (UAT step 4), § 6.5, rule 3: F2 on C:'s Windows folder asks a second time before the rename, and «Cancel» there
+/// renames nothing.
+#[cfg(windows)]
+#[test]
+fn f2_on_the_windows_folder_asks_twice_and_cancel_renames_nothing() {
+    use diskdome_ui::generated::{RenameApi, SystemApi, SystemAsk};
+    use support::scan::{WINDOWS, WINDOWS_ROW, found_with_windows};
+    let (mut headless, window, ops, drive) = support::file_ops::scanned_with(found_with_windows);
+    select(&mut headless, &window, &drive, &[WINDOWS]);
+    commands::run(&window, Command::Rename);
+    headless.settle();
+    window
+        .global::<RenameApi>()
+        .invoke_committed(WINDOWS_ROW, "Win".into());
+    let system = window.global::<SystemApi>();
+    assert!(system.get_shown(), "the second question");
+    assert_eq!(system.get_ask(), SystemAsk::Rename);
+    system.invoke_answered(false);
+    support::file_ops::done(&mut headless);
+    assert!(ops.renamed().is_empty(), "Cancel renames nothing");
+}

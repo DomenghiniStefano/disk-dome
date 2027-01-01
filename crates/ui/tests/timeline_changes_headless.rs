@@ -81,8 +81,13 @@ fn c_then(photo: u64) -> Tree {
 
 /// Saves `tree`'s summary at `time` among C:'s.
 fn save(base: &Path, tree: &Tree, time: u64) -> PathBuf {
+    save_free(base, tree, time, FREE)
+}
+
+/// [`save`] with the drive's free space then `free`.
+fn save_free(base: &Path, tree: &Tree, time: u64, free: u64) -> PathBuf {
     let folder = scans_folder_in(base, SERIAL).expect("C:'s summaries' folder");
-    let summary = Summary::of(tree, &stats(tree), time, Some((CAPACITY, FREE)));
+    let summary = Summary::of(tree, &stats(tree), time, Some((CAPACITY, free)));
     let path = folder.join(summary.file_name());
     summary
         .write_to(std::fs::File::create(&path).expect("a summary file"))
@@ -107,6 +112,12 @@ fn scanned(scratch: &Scratch, section: Section) -> (Headless, MainWindow, Saved)
         week: (week, save(&scratch.0, &c_then(GIB + GIB / 2), week)),
     };
     save(&scratch.0, &found(&root()), now);
+    let (headless, window) = scanned_over(scratch, section);
+    (headless, window, saved)
+}
+
+/// C: scanned over the summaries already saved in `scratch`, `section` shown and the comparison counted.
+fn scanned_over(scratch: &Scratch, section: Section) -> (Headless, MainWindow) {
     let (mut headless, window, _walks) = open_main_with(found);
     use_store(Some(Store {
         base: scratch.0.clone(),
@@ -117,7 +128,7 @@ fn scanned(scratch: &Scratch, section: Section) -> (Headless, MainWindow, Saved)
     window.global::<NavApi>().invoke_go(section);
     let api = window.global::<ChangesApi>();
     wait_until(&mut headless, || api.get_counted() && api.get_available());
-    (headless, window, saved)
+    (headless, window)
 }
 
 /// The scan «compared with…» has checked, by its time.
@@ -297,5 +308,91 @@ fn history_reads_the_capacity_from_the_store() {
     assert_eq!(
         window.global::<ChangesApi>().get_y_axis().max,
         CAPACITY as f32
+    );
+}
+
+/// What changed's rows: each one's name and its change as written.
+fn delta_rows(window: &MainWindow) -> Vec<(String, String)> {
+    window
+        .global::<ChangesApi>()
+        .get_deltas()
+        .iter()
+        .map(|row| (row.label.to_string(), row.value_text.to_string()))
+        .collect()
+}
+
+/// #284 (UAT step 3): another scan chosen in «compared with…» is the one compared, and What changed's rows change
+/// with it: «Users» grew 0.5 GB since a week ago, 1 GB since two weeks ago.
+#[test]
+fn another_scan_chosen_changes_the_rows() {
+    let scratch = Scratch::new("chosen");
+    let (mut headless, window, saved) = scanned(&scratch, Section::Timeline);
+    let before = delta_rows(&window);
+    assert!(
+        before.iter().any(|(name, _)| name.contains("Users")),
+        "the week's rows name Users: {before:?}"
+    );
+    window
+        .global::<ChangesApi>()
+        .invoke_scan_chosen(saved.two_weeks.0.to_string().into());
+    wait_until(&mut headless, || {
+        compared(&window) == Some(saved.two_weeks.0)
+    });
+    wait_until(&mut headless, || delta_rows(&window) != before);
+    let after = delta_rows(&window);
+    assert!(
+        after.iter().any(|(name, _)| name.contains("Users")),
+        "the rows still name Users: {after:?}"
+    );
+}
+
+/// How many weeks of scans History has in [`history_draws_a_point_per_scan_and_its_trend`]: at least the 4 the forecast
+/// needs (§ 4.7).
+const WEEKS: u64 = 5;
+
+/// #284 (UAT step 4), § 4.7: with a scan a week for five weeks before the scan of now (whose own summary is saved, as
+/// a scan read to its end leaves one), the used space growing 1 GB a week, History draws a point per scan and the scan
+/// of now, the trend line over them, and the forecast.
+#[test]
+fn history_draws_a_point_per_scan_and_its_trend() {
+    let scratch = Scratch::new("trend");
+    let now = u64::try_from(now()).expect("after 1970");
+    for week in 1..=WEEKS {
+        save_free(
+            &scratch.0,
+            &c_then(GIB),
+            now - week * 7 * DAY,
+            FREE + week * GIB,
+        );
+    }
+    save(&scratch.0, &found(&root()), now);
+    let (_headless, window) = scanned_over(&scratch, Section::Timeline);
+    let api = window.global::<ChangesApi>();
+    assert_eq!(
+        api.get_points().row_count(),
+        WEEKS as usize + 1,
+        "one point per scan and the scan of now"
+    );
+    assert!(api.get_trend().row_count() >= 2, "the trend line is drawn");
+    assert!(api.get_forecast(), "the forecast is said");
+    assert!(api.get_growing(), "the used space grows");
+}
+
+/// § 4.8 «The default is the scan before»: when the scan shown left no summary of its own (a stopped scan saves none,
+/// a save can fail), the newest saved scan is the scan before and stays: compared by default and a point of History.
+#[test]
+#[ignore = "bug: the newest saved scan is dropped as the scan of now even when the scan shown left no summary (timeline_changes.rs `count`: `tree.generation() > 0` is always true after `Tree::finish`)"]
+fn the_newest_saved_scan_stays_when_the_scan_shown_left_no_summary() {
+    let scratch = Scratch::new("unsaved");
+    let now = u64::try_from(now()).expect("after 1970");
+    let (two_weeks, week) = (now - 14 * DAY, now - 7 * DAY);
+    save(&scratch.0, &c_then(GIB), two_weeks);
+    save(&scratch.0, &c_then(GIB + GIB / 2), week);
+    let (_headless, window) = scanned_over(&scratch, Section::Timeline);
+    assert_eq!(compared(&window), Some(week), "the scan before is compared");
+    assert_eq!(
+        window.global::<ChangesApi>().get_points().row_count(),
+        3,
+        "the two scans and now"
     );
 }

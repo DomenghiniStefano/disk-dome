@@ -12,6 +12,7 @@ mod support;
 
 use diskdome_ui::commands::{self, Command};
 use diskdome_ui::explore_tree::read;
+use diskdome_ui::settings::Language;
 use std::path::Path;
 
 use diskdome_ui::generated::{
@@ -30,6 +31,8 @@ use support::scan::{open_main, scan_to_the_end, wait_until};
 
 /// The palette's field, named by its placeholder (§ 6.19).
 const FIELD: &str = "Type a command, a folder or a filter…";
+/// The same field in Italian (`lang/it/LC_MESSAGES/diskdome-ui.po`).
+const FIELD_IT: &str = "Scrivi un comando, una cartella o un filtro…";
 
 /// Ctrl+K, and the palette risen with the focus in its field.
 fn open_palette(headless: &mut Headless) {
@@ -408,4 +411,39 @@ fn a_shortcut_with_alternatives_is_found_by_either() {
         .map(|keys| keys.spoken.to_string())
         .collect();
     assert_eq!(spoken, ["Backspace", "Alt+↑"]);
+}
+
+/// #285 (UAT step 2): in Italian, «impostazioni» typed as the owner types it and Enter open Settings, and the palette
+/// closes.
+#[test]
+fn in_italian_impostazioni_and_enter_open_settings() {
+    let (mut headless, window, _walks) = open_main();
+    settings::use_language(Language::Italian);
+    headless.settle();
+    open_palette(&mut headless);
+    headless.type_keys("impostazioni");
+    headless.key(Key::Return);
+    headless.wait(PAST_FAST);
+    assert!(window.global::<SettingsApi>().get_shown(), "Settings open");
+    assert!(
+        named(&window, FIELD_IT, AccessibleRole::TextInput).is_empty(),
+        "the palette closed"
+    );
+}
+
+/// #285 (UAT step 5): Esc closes the keyboard shortcuts; with a search typed, the first Esc clears it (the search field's
+/// own rule, `SearchField`) and the second closes the dialog.
+#[test]
+fn esc_clears_the_shortcuts_search_then_closes_them() {
+    let (mut headless, window, _walks) = open_main();
+    headless.chord(&[Key::Control], "\\");
+    headless.wait(PAST_BASE);
+    headless.type_keys("alt");
+    headless.key(Key::Escape);
+    headless.wait(PAST_FAST);
+    let api = window.global::<ShortcutsApi>();
+    assert!(api.get_shown(), "the first Esc clears the search");
+    headless.key(Key::Escape);
+    headless.wait(PAST_FAST);
+    assert!(!api.get_shown(), "the second closes the dialog");
 }
