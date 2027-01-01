@@ -101,6 +101,10 @@ const TIMER_OWNERS: &[&str] = &["dome-ui/primitives/wait.slint"];
 /// for every area that opens a context menu.
 const MENU_KEY_OWNERS: &[&str] = &["dome-ui/components/menu/menu-types.slint"];
 
+/// The file that names the hand (rule `pointer-cursor`): `Cursor.clickable`, which `Pressable` and every other clickable
+/// pointer area read.
+const CURSOR_OWNERS: &[&str] = &["dome-ui/primitives/cursor.slint"];
+
 /// The input tests a primitive answers once (rule `input-helper`), each with the one file that writes it: Tab in either
 /// direction (`FocusKeys.moves-focus`, `backwards`; also caught written as `Key.Tab || FocusKeys.backwards`), a letter typed into a type-ahead (`MenuKeys.types-letter`) and a
 /// press moved far enough to be a drag (`PointerDrag.past-start`).
@@ -122,19 +126,59 @@ const INPUT_HELPERS: &[(&str, &str)] = &[
 
 /// Breaks the tree keeps on purpose, with their reason: `count` hits of `rule` that are exactly `hit` in the file at
 /// `path`. One more such hit fails, and so does one fewer, so the list only shrinks. Sorted by rule, path and hit.
-#[allow(
-    dead_code,
-    reason = "no break is kept on purpose today; the list stays for the next one"
-)]
 struct Allowed {
     rule: &'static str,
     path: &'static str,
     hit: &'static str,
     count: usize,
+    #[allow(dead_code, reason = "read by people: why the break stays")]
     reason: &'static str,
 }
 
-const ALLOWED: &[Allowed] = &[];
+const ALLOWED: &[Allowed] = &[
+    Allowed {
+        rule: "pointer-cursor",
+        path: "dome-ui/components/field/field-label.slint",
+        hit: "TouchArea {",
+        count: 1,
+        reason: "a field's label moves the focus to its field and acts on nothing: the arrow, as Windows' labels",
+    },
+    Allowed {
+        rule: "pointer-cursor",
+        path: "dome-ui/components/menu/anchored-popup.slint",
+        hit: "TouchArea {",
+        count: 1,
+        reason: "the press outside the popup, which closes it: the arrow over what lies under",
+    },
+    Allowed {
+        rule: "pointer-cursor",
+        path: "dome-ui/components/menu/context-menu.slint",
+        hit: "TouchArea {",
+        count: 1,
+        reason: "the right click and the press and hold on an area that has its own controls and cursor",
+    },
+    Allowed {
+        rule: "pointer-cursor",
+        path: "dome-ui/components/menu/menu-list.slint",
+        hit: "TouchArea {",
+        count: 1,
+        reason: "the moves and the press outside the rows, handed to the menu levels under them",
+    },
+    Allowed {
+        rule: "pointer-cursor",
+        path: "dome-ui/components/scroll-bar/scroll-bar.slint",
+        hit: "TouchArea {",
+        count: 1,
+        reason: "a scroll bar drags and pages: the arrow, as Windows' own bars",
+    },
+    Allowed {
+        rule: "pointer-cursor",
+        path: "dome-ui/primitives/field-frame.slint",
+        hit: "TouchArea {",
+        count: 1,
+        reason: "a text field's box: the I-beam comes from the text area inside it",
+    },
+];
 
 /// Why the wiring of a control's primitives repeats: each line sets one input of `Pressable`, `Tooltip` or
 /// `RovingGroup` to the control's own property; nothing behavioural is left to extract.
@@ -546,6 +590,37 @@ const RULES: &[Rule] = &[
         },
     },
     Rule {
+        name: "pointer-cursor",
+        check: |s| {
+            // What acts on a click shows the hand, chosen once (`Cursor.clickable`): a pointer area with a click or
+            // pointer handler of its own sets `mouse-cursor` (a kept arrow is in `ALLOWED` with its reason), and the
+            // hand is named nowhere else. Blind spots: a handler bound on the area from outside (`area.clicked`
+            // cannot be), a component inheriting `TouchArea` whose handlers its users bind; the Kit and the test
+            // windows.
+            if !s.ships() {
+                return vec![];
+            }
+            let handler = Regex::new(
+                r"(?:^|[^\w-])(?:clicked|double-clicked|pointer-event)\s*(?:\([^)]*\))?\s*=>",
+            )
+            .expect("test data is valid");
+            let cursor = Regex::new(r"(?:^|[^\w-])mouse-cursor\s*:").expect("test data is valid");
+            let mut found: Vec<String> = Regex::new(&raw("TouchArea"))
+                .expect("test data is valid")
+                .find_iter(&s.bare)
+                .filter(|m| {
+                    let own = own_statements(&s.bare, m.end());
+                    handler.is_match(&own) && !cursor.is_match(&own)
+                })
+                .map(|m| m.as_str().to_owned())
+                .collect();
+            if !CURSOR_OWNERS.contains(&s.path.as_str()) {
+                found.extend(hits(r"\bMouseCursor\.pointer\b", &s.bare));
+            }
+            found
+        },
+    },
+    Rule {
         name: "input-helper",
         check: |s| {
             // Tab in either direction, a typed letter and the drag's start are each asked of their primitive, never
@@ -788,6 +863,28 @@ fn raw(elements: &str) -> String {
     format!(r"\b(?:{elements})\s*\{{|inherits\s+(?:{elements})\b")
 }
 
+/// The statements of the element whose match of `raw` ends at `end`, without its children's: the text of its block at
+/// its own depth.
+fn own_statements(text: &str, end: usize) -> String {
+    let open = if text[..end].ends_with('{') {
+        end
+    } else {
+        text[end..].find('{').map_or(text.len(), |i| end + i + 1)
+    };
+    let mut depth = 0usize;
+    block_after(text, open)
+        .chars()
+        .filter(|&c| {
+            match c {
+                '{' => depth += 1,
+                '}' => depth = depth.saturating_sub(1),
+                _ => return depth == 0,
+            }
+            false
+        })
+        .collect()
+}
+
 /// Where `uncommented` looks.
 #[derive(PartialEq)]
 enum Block {
@@ -891,6 +988,7 @@ fn every_listed_path_exists() {
         .chain(FLICKABLE_OWNERS)
         .chain(TIMER_OWNERS)
         .chain(MENU_KEY_OWNERS)
+        .chain(CURSOR_OWNERS)
         .chain(INPUT_HELPERS.iter().map(|(_, owner)| owner))
         .chain(SORTED_EXPORTS)
         .chain(&[KIT_DATA])
@@ -1136,6 +1234,55 @@ fn the_screens_include_the_app_components_and_root_files() {
 }
 
 #[test]
+fn pointer_cursor_wants_the_shared_hand_on_a_clickable_area() {
+    let rule = rule("pointer-cursor");
+    let count = |path: &str, code: &str| (rule.check)(&Source::new(path, code)).len();
+    let row = "dome-ui/components/row/row.slint";
+    assert_eq!(
+        count(row, "TouchArea { pointer-event(e) => { } }"),
+        1,
+        "a pointer handler with the arrow"
+    );
+    assert_eq!(
+        count(
+            row,
+            "component R inherits TouchArea { double-clicked => { } }"
+        ),
+        1,
+        "an inherited area"
+    );
+    assert_eq!(
+        count(
+            row,
+            "TouchArea { mouse-cursor: Cursor.clickable; clicked => { } }"
+        ),
+        0
+    );
+    assert_eq!(
+        count(row, "TouchArea { changed has-hover => { } }"),
+        0,
+        "an area that only watches the hover"
+    );
+    assert_eq!(
+        count(row, "TouchArea { mouse-cursor: MouseCursor.pointer; }"),
+        1,
+        "the hand named outside its owner"
+    );
+    assert_eq!(
+        count(
+            "dome-ui/primitives/cursor.slint",
+            "global C { out property <MouseCursor> c: MouseCursor.pointer; }"
+        ),
+        0
+    );
+    assert_eq!(
+        count("kit/kit.slint", "TouchArea { clicked => { } }"),
+        0,
+        "the Kit"
+    );
+}
+
+#[test]
 fn raw_element_holds_dome_ui_to_its_owners() {
     let rule = rule("raw-element");
     let count = |path: &str, code: &str| (rule.check)(&Source::new(path, code)).len();
@@ -1187,7 +1334,7 @@ fn raw_element_holds_dome_ui_to_its_owners() {
 #[test]
 fn the_rules_own_lists_are_sorted() {
     let file_lists: Vec<&str> = SORTED_FILE_LISTS.iter().map(|(path, _)| *path).collect();
-    let lists: [&[&str]; 10] = [
+    let lists: [&[&str]; 11] = [
         TEXT_OWNERS,
         IMAGE_OWNERS,
         POINTER_OWNERS,
@@ -1196,6 +1343,7 @@ fn the_rules_own_lists_are_sorted() {
         FLICKABLE_OWNERS,
         TIMER_OWNERS,
         MENU_KEY_OWNERS,
+        CURSOR_OWNERS,
         SORTED_EXPORTS,
         &file_lists,
     ];

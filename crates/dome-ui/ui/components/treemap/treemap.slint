@@ -29,6 +29,7 @@
 
 import { InputMode } from "../../input-mode.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
+import { Cursor } from "../../primitives/cursor.slint";
 import { PointerDrag } from "../../primitives/pointer-drag.slint";
 import { Faded } from "../../primitives/faded.slint";
 import { Theme } from "../../tokens/theme.slint";
@@ -440,6 +441,7 @@ export component Treemap {
 
             touch := TouchArea {
                 enabled: root.enabled;
+                mouse-cursor: Cursor.clickable;
                 pointer-event(event) => {
                     if event.kind == PointerEventKind.move {
                         root.pointer-moved(root.to-pixel(self.mouse-x), root.to-pixel(self.mouse-y));

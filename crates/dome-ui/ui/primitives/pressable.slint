@@ -10,6 +10,7 @@
 
 import { InputMode } from "../input-mode.slint";
 import { KitState } from "../kit-state.slint";
+import { Cursor } from "cursor.slint";
 import { FocusTarget } from "focus-target.slint";
 
 export component Pressable {
@@ -64,6 +65,7 @@ export component Pressable {
 
     touch := TouchArea {
         enabled: root.enabled;
+        mouse-cursor: Cursor.clickable;
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
                 InputMode.keyboard = false;

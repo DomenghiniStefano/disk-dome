@@ -1,0 +1,15 @@
+// as: dome-ui/components/row/row.slint
+// A clickable pointer area with the arrow: the hand is missing. A child's own cursor does not count for it.
+export component Bad inherits Rectangle {
+    callback clicked;
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+
+        TouchArea {
+            mouse-cursor: MouseCursor.text;
+        }
+    }
+}
