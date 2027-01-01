@@ -12,6 +12,7 @@ import { TypeStep } from "../../tokens/type.slint";
 import { Icons } from "../../icons/icons.slint";
 import { InkTone } from "../../tones.slint";
 import { InputMode } from "../../input-mode.slint";
+import { Cursor } from "../../primitives/cursor.slint";
 import { StateLook } from "../../primitives/state-look.slint";
 import { Label } from "../label/label.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
@@ -188,6 +189,8 @@ export component MenuRow {
     }
 
     if root.item && root.shown: TouchArea {
+        // Enabled for a disabled item too, whose tooltip says why: only its pointer stays the arrow.
+        mouse-cursor: root.entry.disabled ? MouseCursor.default : Cursor.clickable;
         changed has-hover => {
             if (self.has-hover) {
                 root.pointed(self.mouse-x, self.mouse-y);

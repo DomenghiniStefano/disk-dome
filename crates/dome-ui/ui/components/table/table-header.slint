@@ -5,6 +5,7 @@ import { Size } from "../../tokens/size.slint";
 import { Border } from "../../tokens/border.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { TypeStep } from "../../tokens/type.slint";
+import { Cursor } from "../../primitives/cursor.slint";
 import { StateLook } from "../../primitives/state-look.slint";
 import { InkTone } from "../../tones.slint";
 import { Label } from "../label/label.slint";
@@ -157,6 +158,8 @@ export component TableHeaderCell {
             width: root.width - (root.resizable ? Size.table-grip : 0);
             height: 100%;
             enabled: !root.ghost && root.enabled;
+            // A header that does not sort still drags to move its column: only its pointer stays the arrow.
+            mouse-cursor: root.sortable ? Cursor.clickable : MouseCursor.default;
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                     root.pressed(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.x);

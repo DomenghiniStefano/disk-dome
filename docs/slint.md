@@ -361,6 +361,10 @@ meet.
 - **Behaviour is never rewritten**: clicks, hover, press, Enter / Space and the focus ring come from
   `primitives/` (`Pressable`, `FocusTarget`, `FocusRing`; `Pressable` also says a middle click, which closes a tab);
   the ring shows only when `InputMode.keyboard` is set. The same goes for:
+  - **The hand over what acts on a click**: `Pressable` sets it; a clickable pointer area of a component's own (a menu
+    row, a table row or header, the treemap) reads `Cursor.clickable` (`primitives/cursor.slint`), never
+    `MouseCursor.pointer`. A disabled area shows the arrow (Slint gives it no pointer), a text field the I-beam, a
+    splitter or a column grip its resize arrows.
   - **Esc on a tooltip**: `FocusTarget` hands Esc to its control first, and one the control leaves puts the control's
     own showing tooltip away (`tooltip-shown`, then `TooltipLayer.dismiss()`); no control handles it. Another
     control's tooltip (one under the pointer) stays, and Esc goes on (a dialog closes).
@@ -656,6 +660,7 @@ lists only shrink.
 | `raw-timer` | no `Timer` outside `primitives/wait.slint` (`TIMER_OWNERS`), everywhere: a wait is a `Wait`, which starts a running one again («Slint 1.19 traps» below) | – |
 | `context-key` | no `Key.Menu` outside `components/menu/menu-types.slint` (`MENU_KEY_OWNERS`), everywhere: an area that opens a context menu asks `MenuKeys.opens-context(event)` (the Menu key and Shift+F10) | Shift+F10 tested alone, without the Menu key |
 | `input-helper` | in Dome UI and the screens, no `Key.Backtab` nor `Key.Tab || FocusKeys.backwards` outside `primitives/focus-keys.slint`, no `MenuNav.printable` outside `components/menu/menu-types.slint`, no `Size.drag-start` outside `primitives/pointer-drag.slint` (`INPUT_HELPERS`): Tab in either direction is `FocusKeys.moves-focus(event)` (or `backwards`), a letter typed into a type-ahead `MenuKeys.types-letter(event)`, a press moved into a drag `PointerDrag.past-start(dx, dy)` | a test written without the key or token named (`Key.Tab` alone); the Kit and the test windows |
+| `pointer-cursor` | in Dome UI and the screens, a `TouchArea` (or a component inheriting it) with a `clicked`, `double-clicked` or `pointer-event` handler of its own sets `mouse-cursor`, and `MouseCursor.pointer` is named only in `primitives/cursor.slint` (`CURSOR_OWNERS`); the areas that keep the arrow are in `ALLOWED` with their reason | a handler its users bind on a component that inherits `TouchArea`; the Kit and the test windows |
 | `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
 | `no-fill-hover` | no `control-hover` or `control-pressed` in the same statement as `transparent`, everywhere: a control with no fill at rest takes the veil (`StateLook.veil`) | a rest colour held in a property, or `transparent` returned by another statement; a veil written by hand |
 | `token-primitive` | no `Palette` (the primitive ramps) outside Dome UI's `tokens/`, everywhere: components and screens use `Theme`'s roles; `Palette` has no `export`, so the compiler refuses an import too | a ramp's value copied as a literal (that is `literal-colour`'s) |

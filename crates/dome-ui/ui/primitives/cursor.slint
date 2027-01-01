@@ -1,0 +1,9 @@
+// The pointer's shape over what acts on a click (§ 5, states table): the hand, as a link or a button shows in Windows'
+// own apps. `Pressable` sets it for every control built on it; a component with a clickable pointer area of its own
+// (a menu row, a table row or header, the treemap) reads it here, so the shape is chosen once. A disabled pointer area
+// takes no pointer, so it shows the default arrow; a text field keeps the I-beam and a splitter its resize arrows.
+
+export global Cursor {
+    // Over an enabled control or area that acts on a click.
+    out property <MouseCursor> clickable: MouseCursor.pointer;
+}
