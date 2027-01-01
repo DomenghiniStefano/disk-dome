@@ -77,7 +77,8 @@ crates/ui/ui/components/         DiskDome's own components, built only from `@do
 ```
 
 The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop, and Esc on its control's showing tooltip),
-`Pressable` (pointer + keyboard, the states of § 5), `RovingGroup` (a group with one Tab stop: its arrows, Home / End,
+`Pressable` (pointer + keyboard, the states of § 5), `Cursor` (the hand over what acts on a click, which `Pressable` and
+every other clickable pointer area read), `RovingGroup` (a group with one Tab stop: its arrows, Home / End,
 choice and tooltip index), `FocusSentinel` (a zero-size focus stop: a focus trap's ends, a first stop), `FocusRing`,
 `ProgressRing`, `PointerShield` (an area that keeps every press, hover and wheel off what is under it: a dialog's scrim,
 a title bar under a dialog), `StateLook` (the hover and press veil of a control with no fill at rest, the steps of a
