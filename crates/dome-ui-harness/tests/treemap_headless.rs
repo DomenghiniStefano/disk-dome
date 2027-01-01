@@ -46,6 +46,9 @@ const HALF: i32 = MAP_W / 2;
 /// `Opacity.reading` and `Border.border-reading`: the veil over a box being read again, and its line's thickness.
 const READING: f32 = 0.40;
 const READING_LINE: i32 = 2;
+/// A drag of the window's corner as the tests make it: the scale grows by `SCALE_STEP` a step, both sizes with it.
+const DRAG_STEPS: i32 = 5;
+const SCALE_STEP: f32 = 0.125;
 /// A veil's opacity becomes an alpha the renderer rounds once more than a plain blend.
 const VEIL_TOLERANCE: u8 = 3;
 
@@ -210,6 +213,24 @@ fn a_new_scale_reports_the_size_in_physical_pixels() {
     set_scale(&harness, 1.0);
     headless.settle();
     assert_eq!(harness.get_pixel_width(), MAP_W);
+}
+
+/// Both sizes changing at once (a window's corner dragged, here a growing scale) are said once per step, together: the
+/// app draws once per step, not once per size.
+#[test]
+fn each_step_of_a_drag_is_reported_once_with_both_sizes() {
+    let (mut headless, harness) = open_with_halves();
+    let before = harness.get_resizes();
+    for step in 1..=DRAG_STEPS {
+        set_scale(&harness, 1.0 + step as f32 * SCALE_STEP);
+        headless.settle();
+    }
+    assert_eq!(harness.get_resizes() - before, DRAG_STEPS, "one report a step");
+    assert_eq!(
+        (harness.get_resized_width(), harness.get_resized_height()),
+        (harness.get_pixel_width(), harness.get_pixel_height()),
+        "both new sizes in it"
+    );
 }
 
 /// The point 60 × 40 logical px into the map is pixel 120 × 80, and the hover outline (1 logical px) is 2 pixels wide.

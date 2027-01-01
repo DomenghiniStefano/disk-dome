@@ -37,6 +37,7 @@ export component KitTreemapHarness inherits DomeWindow {
     out property <int> pixel-height: map.pixel-height;
     out property <int> resized-width;
     out property <int> resized-height;
+    out property <int> resizes;
     out property <int> moved-x;
     out property <int> moved-y;
     out property <int> lefts;
@@ -93,6 +94,7 @@ export component KitTreemapHarness inherits DomeWindow {
         resized(width, height) => {
             root.resized-width = width;
             root.resized-height = height;
+            root.resizes += 1;
         }
         pointer-moved(x, y) => {
             root.moved-x = x;

@@ -50,9 +50,14 @@ export component ExploreScreen inherits Rectangle {
     // Nothing passes the filters or the search (§ 6.6): the empty state stands in for the panes.
     property <bool> empty: FiltersApi.filtering && FiltersApi.passed-files == 0;
 
-    function hand-over() {
+    function hand-over-room() {
         ExploreApi.room = table.room;
         ExploreApi.room-reported(table.room);
+    }
+    // A scan shown: its map gets the pane's size (the Treemap says only a change of it). A new room alone is no new
+    // map size: the Treemap says that one.
+    function hand-over() {
+        root.hand-over-room();
         ExploreApi.map-resized(map.pixel-width, map.pixel-height);
     }
 
@@ -80,7 +85,7 @@ export component ExploreScreen inherits Rectangle {
         height: root.table-on ? root.top-h : 0;
         visible: root.table-on && !root.empty;
         room-reported => {
-            root.hand-over();
+            root.hand-over-room();
         }
         context-menu-requested(row, x, y) => {
             ExploreApi.item-menu-requested(ItemSource.table, self.x + x, self.y + y);

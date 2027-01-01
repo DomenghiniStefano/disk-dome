@@ -64,9 +64,10 @@ component MapRenameField inherits TextField {
 }
 
 export component MapPane inherits VerticalLayout {
-    // The map's size in pixels of its buffer, as the Treemap reports it.
-    out property <int> pixel-width: map.pixel-width;
-    out property <int> pixel-height: map.pixel-height;
+    // The map's size in pixels of its buffer, as the Treemap reports it; none while the pane is hidden (the «Table»
+    // layout, the empty state), so nothing is laid out or drawn for it.
+    out property <int> pixel-width: root.visible ? map.pixel-width : 0;
+    out property <int> pixel-height: root.visible ? map.pixel-height : 0;
     // A right click or the Menu key on the map, once the selection followed it: at (x, y) in the pane.
     callback item-menu-requested(x: length, y: length);
     property <[ToolBarItem]> up: [
@@ -92,6 +93,10 @@ export component MapPane inherits VerticalLayout {
     }
     changed outlines => {
         ExploreApi.map-outlines-asked();
+    }
+    // Shown again: drawn at the size it has now.
+    changed visible => {
+        ExploreApi.map-resized(root.pixel-width, root.pixel-height);
     }
 
     PanelHeader {
@@ -158,7 +163,9 @@ export component MapPane inherits VerticalLayout {
             description: ExploreApi.trail.length == 0 ? "" : TextJoin.pair(ExploreApi.trail[ExploreApi.trail.length - 1].text, @tr("{n} item selected" | "{n} items selected" % ExploreApi.selected-count));
 
             resized(width, height) => {
-                ExploreApi.map-resized(width, height);
+                if root.visible {
+                    ExploreApi.map-resized(width, height);
+                }
             }
             pointer-moved(x, y) => {
                 ExploreApi.map-pointer-moved(x, y);

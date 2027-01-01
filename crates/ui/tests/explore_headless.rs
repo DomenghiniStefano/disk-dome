@@ -66,6 +66,8 @@ const DEFAULT_TITLES: [&str; 6] = [
     "Files",
     "Modified",
 ];
+/// One step of a window's corner dragged: a few pixels each way.
+const RESIZE_STEP: u32 = 8;
 /// A header drag as the real pointer sends it: ten moves with a frame after each.
 const DRAG_STEPS: u32 = 10;
 /// The middle of the table's header.
@@ -240,6 +242,26 @@ impl Window {
             .into_iter()
             .filter(|map| map.size().height >= 1.0)
             .collect()
+    }
+
+    /// The size of the map's buffer Rust last drew, in pixels.
+    fn buffer_size(&self) -> (u32, u32) {
+        let size = self.api().get_map_buffer().size();
+        (size.width, size.height)
+    }
+
+    /// The map's size on screen, in pixels (the scale is 1).
+    fn map_size(&self) -> (u32, u32) {
+        let size = only(&self.harness, "Map", AccessibleRole::Image).size();
+        (size.width as u32, size.height as u32)
+    }
+
+    /// The window's corner dragged by `step` pixels each way, as one step of a user's drag.
+    fn shrink(&mut self, step: u32) {
+        let (width, height) = self.headless.size();
+        self.headless
+            .resize(width as u32 - step, height as u32 - step);
+        self.headless.settle();
     }
 
     /// The middle of the splitter a screen reader finds named `label`.
@@ -497,6 +519,23 @@ fn the_table_layout_has_no_map_and_the_map_layout_takes_the_tables_place() {
         maps[0].absolute_position().y < TABLE_TOP + 2.0 * HEADER + ROW,
         "the map starts under the bar and its own header, where the table was: {}",
         maps[0].absolute_position().y
+    );
+}
+
+/// A map the layout hides («Table») is not laid out or drawn as the window changes; shown again, it is drawn at its new
+/// size (#345).
+#[test]
+fn a_hidden_map_is_drawn_only_once_it_shows_again() {
+    let mut window = Window::open();
+    window.set_layout(ExploreView::Table);
+    let drawn = window.buffer_size();
+    window.shrink(RESIZE_STEP);
+    assert_eq!(window.buffer_size(), drawn, "nothing drawn while hidden");
+    window.set_layout(ExploreView::Both);
+    assert_eq!(
+        window.buffer_size(),
+        window.map_size(),
+        "drawn at its new size once shown"
     );
 }
 

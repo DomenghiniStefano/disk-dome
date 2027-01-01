@@ -31,6 +31,7 @@ import { InputMode } from "../../input-mode.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
 import { PointerDrag } from "../../primitives/pointer-drag.slint";
 import { Faded } from "../../primitives/faded.slint";
+import { Wait } from "../../primitives/wait.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { PhysicalPixel, Size } from "../../tokens/size.slint";
 import { Border } from "../../tokens/border.slint";
@@ -219,11 +220,20 @@ export component Treemap {
             root.resized(root.pixel-width, root.pixel-height);
         }
     }
+    // Both sizes change in one step of a corner drag, not always in one turn of the loop: each starts the same wait,
+    // which says the size once, both read together.
     changed pixel-width => {
-        root.resized(root.pixel-width, root.pixel-height);
+        settle.start();
     }
     changed pixel-height => {
-        root.resized(root.pixel-width, root.pixel-height);
+        settle.start();
+    }
+
+    settle := Wait {
+        interval: 0;
+        elapsed => {
+            root.resized(root.pixel-width, root.pixel-height);
+        }
     }
 
     Faded {
